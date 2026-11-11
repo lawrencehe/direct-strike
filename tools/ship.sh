@@ -53,6 +53,13 @@ grep -q "<small>$CUR</small>" index.html || die "index.html 的版本号和 READ
 BR=$(git branch --show-current)
 [ -n "$BR" ] || die "当前不在任何分支上"
 git add -A
+# 防误提交大文件：git add -A 会把工作区里所有没被 gitignore 的新文件都带上（曾经把 329MB 的音效库提交并部署出去）。
+# 超过 MAX_MB 的文件一律拒绝：大的原始素材放 assets-src/ 并加进 .gitignore，进仓库的是压缩后的
+MAX_MB=${SHIP_MAX_FILE_MB:-5}
+BIG=$(git diff --cached --name-only --diff-filter=AM -z | xargs -0 -r du -k 2>/dev/null | awk -v m=$((MAX_MB*1024)) '$1>m {printf "  %s（%d MB）\n", substr($0, index($0,$2)), $1/1024}')
+if [ -n "$BIG" ]; then
+  git reset -q; printf '%s\n' "$BIG"; die "暂存区里有超过 ${MAX_MB}MB 的文件（上面列出），已取消暂存：确认要提交就调大 SHIP_MAX_FILE_MB，否则移到 assets-src/ 并加进 .gitignore"
+fi
 if git diff --cached --quiet; then
   echo "· 没有新改动，跳过提交"
 else

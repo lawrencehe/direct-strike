@@ -168,8 +168,8 @@ fi
 
 # 先挂上 处理中，别的轮次就不会再挑它
 case $TASK in
-  ship|revise) relabel "$NUM" "$L_DOING" "$L_REVIEW,$L_FAIL" ;;   # 重试上线 / 改了再说：先摘掉 上线失败
-  resume)      relabel "$NUM" "$L_DOING" "$L_ASK" ;;
+  ship|revise) relabel "$NUM" "$L_DOING" "$L_REVIEW,$L_FAIL,$L_QUEUE" ;;   # 重试上线 / 改了再说：先摘掉 上线失败；负责人顺手又打的 交给Claude 也摘掉，免得做完又被当新任务
+  resume)      relabel "$NUM" "$L_DOING" "$L_ASK,$L_QUEUE" ;;   # 同上：回复后又打了 交给Claude 不算新任务
   develop)     relabel "$NUM" "$L_DOING" "$L_QUEUE,$L_PRIO" ;;
 esac
 

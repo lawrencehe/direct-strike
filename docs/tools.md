@@ -36,7 +36,9 @@ tools/setup.sh
 ## 资源目录
 
 - `assets-src/`：未压缩的母版，进 git，不发布。所有加工都从这里开始。
-- `assets/`：压缩后的结果，发布到线上，由母版生成。
+  体积大的原始下载（整套素材库、几十 MB 的原始模型）只在本机保留，加进 `.gitignore`；音效素材库在 `assets-src/sound/`。
+- `assets/`：压缩后的结果，发布到线上，由母版生成。**`deploy.sh` 同步的是工作目录，不是 git**：放进 `assets/` 的东西不提交也会上线，
+  所以下载的素材不要直接放 `assets/`。`ship.sh` 会拒绝提交超过 5MB 的文件（`SHIP_MAX_FILE_MB`）。
 
 Blender 读不了 meshopt 压缩过的文件，所以母版不能省。
 
