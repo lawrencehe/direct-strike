@@ -81,6 +81,9 @@
   Mac 只当"带真 GPU 的执行机"：`tools/mac.sh` 把仓库同步过去跑 verify、测试、Blender，结果拷回来。
   它测的是 M4 上的性能，用来比较改动前后、抓性能回退；玩家显示器的刷新率和真实手感仍然靠开发者模式录数据（见下面"真机问题"）。
   那台机器是出租方的工作机上开的账号（出租方的管理员账号和软件都在上面），所以只放公开仓库的代码，不放部署密钥和 GitHub 令牌，软件只装在自己的 `~/.local`。
+- **算力分工**（2026-11-29，负责人定，#130）：开发机写代码、部署、管 GitHub；**Mac mini 跑游戏实测、看效果**（verify、测试、帧率对比）；
+  **Colab GPU 主要用来图生模型，替代一部分 Tripo**（负责人 Google AI Pro 订阅带的算力单元，开源模型跑在 L4 上），顺带能做贴图、Cycles 渲染。
+  Tripo 还留着，开源模型效果不够时再用。开源模型和它的产出要先查授权，规矩同"资源用 CC0 / MIT / CC BY 4.0"。用法见 `tools.md` 的"Colab GPU"。
 - **暂不支持 Safari**，Mac 上有 Safari，要支持时可以在那里测。
 - **工具链走命令行**（Playwright、gltf-transform、Blender 无头模式），Claude Code 通过 `.claude/skills/` 调用，见 `tools.md`。
 - **线上**（2026-11-04）：https://game.lightup.host，跑在开发机上，借用 paseo-relay 项目的 Caddy 按域名分流。

@@ -23,6 +23,16 @@
 （自带的 `/ship` 只建 PR、盯 CI，不合并也不部署）。加新命令时在 `.claude/skills/<名字>/SKILL.md` 里写 `name`、`description`（Claude 靠它判断什么时候自动用）
 和 `argument-hint`，正文里用 `$ARGUMENTS` 接参数，再补进上面这张表。
 
+## 算力资源一览（#125、#130）
+
+| 资源 | 在哪 | 主要干什么 | 怎么用 | 花费 |
+|---|---|---|---|---|
+| 开发机 | GCP，4 核 32G，无 GPU | 写代码、跑 Blender 脚本、部署、GitHub；截图和报错可信，帧率不可信 | 直接用 | 固定 |
+| Mac mini | 租的 Apple M4，`ssh macmini` | 跑游戏实测、看效果：verify、完整测试、帧率对比；Blender Metal 渲染 | `tools/mac.sh …`（下面"Mac mini"） | 月租 |
+| Colab GPU | Google 机房，NVIDIA T4 / L4 | 图生模型（替代一部分 Tripo）、贴图、Cycles 渲染 | `colab --auth=adc …`（下面"Colab GPU"） | AI Pro 每月 200 单元，L4 每小时 2.33 |
+| Tripo | 云服务 | AI 生成底模，开源模型效果不够时用 | `/tripo`，先报价 | 积分，按次 |
+| 开发者模式 | 负责人自己的电脑 | 玩家真机的帧率、手感、画面 | 游戏里录、上传，`/analyze` | — |
+
 ## 安装
 
 ```bash
@@ -39,6 +49,7 @@ tools/setup.sh
 | pngquant / oxipng / cwebp / ImageMagick / rsvg-convert | 系统版本（oxipng 10.2.1） | 图片处理 |
 | GitHub CLI（`gh`） | 系统版本 | 开 issue、建和合并 PR、建 Release（`ship.sh` 要用）。不在 `setup.sh` 里，开发机上登录的是机器账号 primorigin（见下面"GitHub 账号"） |
 
+| Colab CLI（`colab`） | 0.8.0 | 从开发机开 Colab GPU 会话、跑脚本、拿回结果（#130），`setup.sh` 用 uv 安装；要登录，见下面"Colab GPU" |
 | Tripo CLI（`tripo`） | 0.11.2 | AI 从图片 / 文字生成 3D 底模（#72），`setup.sh` 用 npm 全局安装；要登录，见下面"Tripo" |
 
 ## Tripo
@@ -148,18 +159,12 @@ tools/mac.sh sync                         # 只同步
 - `tools/lib/game-page.mjs` 的 `GL_ARGS` 按平台选 WebGL 参数：macOS 用 `--use-angle=metal`，开发机用 SwiftShader。自己起 Chromium 的测试也用它。
 - 装了什么：node、Playwright Chromium（`tools/node_modules` 和 `~/Library/Caches/ms-playwright`）、Blender（`~/Applications/Blender-5.2.3.app`，`~/.local/bin/blender`）。
   全部在 `super-agent` 自己的目录，不用 sudo，不用机器上的 Homebrew 和 `/usr/local/bin/node`：那是出租方账号装的。
-- **备用机 MacBook Pro（`ssh mac-gpu`）**：另一家合租的 Apple M3（8 核 CPU / 10 核 GPU），24 GB 内存，普通用户 `agent`，没有 sudo；
-  通过本机 `127.0.0.1:2222` 的隧道连，负责人那边开着才连得上，派任务前先 `ssh -o ConnectTimeout=3 mac-gpu "echo ok"` 探测。
-  工具链装法和 Mac mini 一样：`MAC_HOST=mac-gpu tools/mac.sh setup`，之后命令前加 `MAC_HOST=mac-gpu`。
-  合租的人多、实际分到的资源少，负责人可能不续费；停了就删掉这一条，流程上不依赖它。
-- **默认用 Mac mini，MacBook 只在 Mac mini 连不上、或者要两台并行时用。** 两台价格一样，实测（同时段）：
-  Cycles METAL 渲染同一场景 Mac mini 96 秒、MacBook 181 秒；verify 两边都到 60 帧上限。MacBook 的机主在重度使用
-  （负载 12、交换区快满，留给我们约 6 GB），Mac mini 的出租方账号基本闲着（留给我们约 12 GB）。
-  帧率只在同一台机器上比改动前后，测之前看一眼负载（`uptime`），高了就换机器或等一会。
+- Cycles METAL 渲染一个地图场景约 96 秒。出租方账号基本闲着，留给我们约 12 GB 内存。
+  帧率只在同一台机器上比改动前后，测之前看一眼负载（`uptime`），高了就等一会。
 - **看内存用 `memory_pressure` 和 `vm_stat`，不要把 `ps` 的 RSS 加起来**：共享的系统框架内存会被重复计算，Mac mini 上把出租方账号算成 7.3 GB，实际所有用户在用的只有约 3 GB。
   出租方账号的那些都是系统常驻进程（Spotlight、Tailscale、输入法等），我们的账号在 admin 组但 sudo 要密码，也不去关它们：能省的不到 1 GB。
 - **只同步 git 管的文件**（`git ls-files -co --exclude-standard`，含没提交的改动）。`refer/`、本地母版这些 gitignore 掉的不上传，
-  要用 Blender 处理这些母版的活还是在开发机上做。两台 Mac 上都不放部署密钥和 GitHub 令牌：都是合租的机器，有别人的账号。
+  要用 Blender 处理这些母版的活还是在开发机上做。Mac 上不放部署密钥和 GitHub 令牌：是合租的机器，有别人的账号。
 
 坑：
 
@@ -171,11 +176,53 @@ tools/mac.sh sync                         # 只同步
 - **rsync 要加 `--protocol=29`。** macOS 自带的是 openrsync，和开发机的 rsync 3.x 用默认协议握手会卡死不动。
 - 同一时间只跑一个 `mac.sh`：两个 rsync 同时往 Mac 传，有一个会被断掉。
 
+## Colab GPU（NVIDIA 的临时执行机）
+
+负责人订了 Google AI Pro，订阅自带 Colab 的算力单元（每月一笔），还能优先分到更快的 GPU（#130）。
+开发机用 Google 官方的 Colab CLI（`colab`，[googlecolab/google-colab-cli](https://github.com/googlecolab/google-colab-cli)，Apache 2.0）开会话：
+在 Google 的机房里临时租一台带 GPU 的机器，跑完把结果拿回来，然后关掉。
+
+**适合做什么**：跑开源 AI 模型（生成 3D 底模、贴图，都要先查清授权）、用 NVIDIA 显卡跑 Blender Cycles。
+这些活 Mac mini 跑不动或者太慢。真 GPU 跑浏览器看帧率还是用 Mac mini：Colab 每次都要重新装环境。
+
+```bash
+colab --auth=adc sessions                          # 检查登录（只读，列出开着的会话）
+colab --auth=adc usage                             # 算力单元余额和每小时消耗
+colab --auth=adc new -s job --gpu T4               # 开会话；GPU 可选 T4 / L4 / G4 / A100 / H100，-s 一定要给名字
+colab --auth=adc exec -s job -f script.py          # 在远端跑本地的 Python 脚本（不用先上传）
+colab --auth=adc ssh -s job -- 'nvidia-smi'        # 跑一条 shell 命令
+colab --auth=adc upload -s job 本地文件 /content/x  # 上传 / 下载文件
+colab --auth=adc download -s job /content/out.glb tools/out/colab/out.glb
+colab --auth=adc stop -s job                       # 用完一定要关
+colab --auth=adc run --gpu T4 script.py            # 一条命令：开机、跑脚本、关机
+```
+
+- 安装：`tools/setup.sh` 里 `uv tool install google-colab-cli`，装在 `~/.local/bin/colab`。
+- **实测**（#130）：AI Pro 每月 200 算力单元。开一台 T4 到能跑代码约 10 秒，机器是 Tesla T4 16 GB，自带 PyTorch 2.14 + CUDA，不用装；
+  每小时扣的单元：T4（16 GB 显存）1.24，L4（24 GB）2.33；A100 试开时返回 `Service Unavailable`（当时没有空闲，Pro 不保证分到）。
+  200 单元够 T4 跑约 160 小时、L4 约 85 小时。显存够用就选便宜的；跑 AI 模型一般选 L4（显存大、比 T4 新一代），A100 / H100 先不用。开机、跑冒烟测试、关机一共 23 秒。
+  冒烟测试：`colab --auth=adc run --gpu T4 脚本.py`，脚本里打印 `nvidia-smi` 和 `torch.cuda.is_available()`。
+- **登录（负责人做，令牌不经过聊天）**：用 ADC 方式，在开发机上登录负责人订阅 AI Pro 的那个 Google 账号：
+  ```bash
+  gcloud auth application-default login --no-launch-browser \
+    --scopes=openid,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/colaboratory
+  ```
+  它打印一个网址，在自己的浏览器里打开、授权、把验证码贴回去。凭据存在 `~/.config/gcloud/application_default_credentials.json`，不进仓库。
+  命令行默认的 `oauth2` 方式要在本机开浏览器，还要系统钥匙串，开发机两样都没有，所以每条命令都加 `--auth=adc`。
+  ADC 的令牌一小时过期，CLI 会自动续，不用重新登录；查当前账号用 `colab --auth=adc whoami`。
+  这只改 ADC，不动 `gcloud` 自己的登录账号（还是这台机器的服务账号），项目里也没有别的脚本用 ADC。
+- **用完就关**：GPU 开着就扣算力单元，空转也扣。开会话前先 `usage` 看余额，跑完 `stop`，最后 `sessions` 确认没有残留。
+  长任务用 `colab run`（跑完自动关）。AI Pro 没有后台执行，会话闲着会被收回，结果要及时下载。
+- **GPU 不保证有**：`new` 返回 400 一般是这个型号暂时没有或账号没权限，换 `T4` / `L4` 再试。写错型号会默默变成 A100。
+- **Colab 禁止的用法**：托管网页或文件、当网页服务、连远程代理、挖矿、跑分布式计算节点。不拿它当游戏服务器、也不长期挂着。
+- 远端的工作目录是 `/content`，会话关掉就全没了，要留的东西都下载回 `tools/out/colab/`（已 gitignore 的 `tools/out` 下）。
+- 公开仓库的代码可以传上去，部署密钥、GitHub 令牌、玩家数据不往 Colab 传。
+
 ## 这台机器的限制
 
 开发机是 GCP 实例：4 核 32G，x86_64，无 GPU、无显示器。
 
-- **没有 GPU。** WebGL 靠 SwiftShader 软件渲染，帧率只有个位数，启动可达 40 秒，这些都不代表玩家体验。要真 GPU 用上面的 Mac mini；手感和玩家显示器上的帧率靠开发者模式录数据（`devmode.md`）。
+- **没有 GPU。** WebGL 靠 SwiftShader 软件渲染，帧率只有个位数，启动可达 40 秒，这些都不代表玩家体验。要真 GPU 用上面的 Mac mini（浏览器、Blender）或 Colab（NVIDIA，AI 模型）；手感和玩家显示器上的帧率靠开发者模式录数据（`devmode.md`）。
 - **指针锁定没有真实测试。** 工具直接把 `game.input.locked` 设为真。
 - **Ubuntu 26.10** 不在 Playwright 官方支持列表里，目前实测能用，升级 Playwright 后要留意。
 - `npm audit` 有 4 个中等级别提示，来自 gltf-transform CLI 的依赖（minimatch）。工具只在本地运行，不会发布到线上。

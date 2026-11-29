@@ -1,6 +1,6 @@
 # 项目状态
 
-> 最近更新：2026-11-25　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
+> 最近更新：2026-11-29　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
 > 本页只写"现在怎样"，旧内容直接改掉或删掉；历史看 GitHub 的 issue、PR、Releases 和 git log。
 
 ## 版本
@@ -16,8 +16,8 @@ Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收
 
 ## 开发环境
 
-- 开发机（GCP，无 GPU）是主力；有一台租的 Mac mini（M4，真 GPU）当执行机，`tools/mac.sh` 同步仓库过去跑 verify、完整测试、Blender；另一台合租的 MacBook（M3）作备用，Mac mini 连不上时才用（#125）。负责人还在找更可靠的 GPU 资源。
-  出租方的账号和软件还在那台机器上、可用磁盘只有约 25 GB，负责人在跟出租方交涉；那边只放公开仓库的代码，不放部署密钥和 GitHub 令牌。
+- 开发机（GCP，无 GPU）是主力；有一台租的 Mac mini（M4，真 GPU）当执行机，`tools/mac.sh` 同步仓库过去跑 verify、完整测试、Blender（#125）；要 NVIDIA GPU 的重活（AI 模型、Cycles 渲染）用负责人 Google AI Pro 订阅带的 Colab，`colab` 命令行从开发机开会话（#130）。
+  出租方的账号和软件还在那台机器上，磁盘 245 GB、空着约 92 GB（我们的目录占 2 GB）；那边只放公开仓库的代码，不放部署密钥和 GitHub 令牌。
 - Claude Code 里常用流程都是斜杠命令，可以带参数（`/deploy`、`/rollback v0.50`、`/analyze <编号>`…），速查表在 `docs/tools.md`（#127）。
 
 ## 现在能玩什么
