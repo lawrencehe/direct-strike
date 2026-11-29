@@ -2,7 +2,7 @@
 # yard 地图道具：Blender 建模烘焙 → 压缩进 assets/maps/yard/props/（#50）
 # 用法：assets-src/maps/yard/props/build.sh [container jersey sandbag platform crate drum]（不写就全做）
 #   container、jersey 是纯 Blender 建模，脚本在本目录
-#   sandbag 是沙袋墙：Tripo 出单个袋子，assets-src/maps/yard/props/sandbag/build.py 拼墙、烘贴图（#98）
+#   sandbag 是沙袋墙：TripoSG（Colab）出四种袋子，assets-src/maps/yard/props/sandbag/build.py 随手垒成墙、烘贴图（#132）
 #   platform 是中央战术平台：Tripo 底模，修整脚本在 assets-src/maps/yard/props/central-platform/build.py
 #   crate 是弹药箱：Tripo 底模，修整脚本在 assets-src/maps/yard/props/ammo-crate/build.py
 #   drum 是油桶：Tripo 底模，修整脚本在 assets-src/maps/yard/props/steel-drum/build.py（#98）
@@ -14,10 +14,10 @@ DST=assets/maps/yard/props
 mkdir -p "$DST"
 for p in ${@:-container jersey sandbag platform crate drum}; do
   if [ "$p" = sandbag ]; then
-    blender -b --factory-startup --python assets-src/maps/yard/props/sandbag/build.py 2>&1 | grep -E "烘焙|PART|DROP|WROTE|Error|Traceback" || true
-    [ -f "$OUT/sandbag-tripo.glb" ] || { echo "✗ sandbag 没有导出"; exit 1; }
+    blender -b --factory-startup --python assets-src/maps/yard/props/sandbag/build.py 2>&1 | grep -E "BAG|剔除|PART|WROTE|Error|Traceback" || true
+    [ -f "$OUT/sandbag-triposg.glb" ] || { echo "✗ sandbag 没有导出"; exit 1; }
     rm -f "$DST/sandbag.glb"
-    node tools/glb.mjs optimize "$OUT/sandbag-tripo.glb" "$DST/sandbag.glb" --texture-size "${TEX:-1024}"
+    node tools/glb.mjs optimize "$OUT/sandbag-triposg.glb" "$DST/sandbag.glb" --texture-size 1024
     continue
   fi
   if [ "$p" = drum ]; then

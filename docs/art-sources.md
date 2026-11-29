@@ -13,7 +13,7 @@
 | 第一人称手臂 | `models/arm/arm.glb` | H.John CC0（问题见 #35） |
 | 枪 | `models/gun/ak47.glb`、`m4.glb`、`sg.glb` | Sketchfab / H.John，CC0 |
 | 枪 | `models/gun/sniper.glb`（#110） | 负责人用 Tripo 生成（#109 的概念图），`assets-src/models/gun/sniper/build.py` 加工 |
-| 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩是 Blender 脚本建的；中央平台、沙袋墙、弹药箱、油桶是 Tripo 底模修整的 | 自制 / Tripo（#72） |
+| 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩是 Blender 脚本建的；中央平台、弹药箱、油桶是 Tripo 底模修整的；沙袋墙是 TripoSG（Colab）生成的四种袋子垒的（#132） | 自制 / Tripo（#72）/ TripoSG（MIT） |
 | 地图 yard 材质 | `maps/yard/textures/`：沥青、水泥地、脏水泥、泥土，各有颜色 2k + 法线 1k + 粗糙度 1k；环境光 `env.hdr` | Poly Haven CC0 |
 | 天气 | `weather/rain-dusk/sky.webp` | Poly Haven CC0 |
 | 音效 | `sound/`：枪声（近 / 远）、换弹、手雷 / 闪光爆炸 | OpenGameArt、Kenney，CC0 |
@@ -37,6 +37,7 @@ assets-src/
 │       ├── build.sh          这张地图所有道具的总入口：建模 / 修整 → 压缩进 assets/maps/<地图>/props/
 │       ├── lib.py、container.py、jersey.py   纯脚本建模的道具
 │       └── <名字>/build.py + tripo/          Tripo 底模的道具：修整脚本 + 原始输出
+│                         （TripoSG 的放 triposg/：参考图 + 整理过的底模，原始输出太大不进仓库）
 ├── weather/fetch_weather.py
 └── sound/build.py + source/
 ```
@@ -132,6 +133,26 @@ PBR 材质一般包含 5 张贴图：颜色（Color / Albedo）、法线（Norma
 
 **积分**：国际站按积分计费，生成失败自动退。默认模型 P2 每次 100–130 积分，H3.1 每次 20–50 积分（看贴图档位）；
 底模反正要在 Blender 里减面换材质，一般用 H3.1 就够，要干净拓扑的再用 P2。余额 `tripo balance`，充值 `tripo topup`（负责人来做）。
+
+## 五、用 TripoSG 在 Colab 生成底模（#132）
+
+不花 Tripo 积分的办法：开源模型 [TripoSG](https://github.com/VAST-AI-Research/TripoSG)（Tripo 公司开源，**MIT**，权重不用申请）跑在负责人 AI Pro 订阅的 Colab GPU 上。
+它**只出形状、不出贴图**，贴图在 Blender 里用 Poly Haven 的 PBR 材质烘（反正 AI 的贴图带烘进去的光影，也要换）。形状质量在开源模型里是第一梯队，比付费 Tripo 差一点；
+软的、圆的东西（沙袋、布料、石头）效果好，细绳、薄片会丢或变形。方正的硬物体（箱子、墩子、货架）不用 AI，直接按图写 Blender 脚本建更准。
+
+**流程**
+1. 负责人用 AI（Gemini 等）出参考图放进 `refer/`。要求：一张图一个物体、完整入画、居中留白；纯色浅灰 / 白背景，不要地面和别的东西；
+   柔和均匀的光，不要强阴影和高光（会被当成形状）；斜 45°、稍微俯视；1024 以上，没有文字水印。
+   要几种变体就在同一个对话里让它"same object, exact same … , but …"照着改，比一次画几个更一致。提示词用英文效果好。
+2. Claude 跑 `tools/colab/triposg.sh <输出目录> 图1 图2 …`（`docs/tools.md` 的"图生模型（TripoSG）"），渲染几个角度的灰模给负责人看。
+3. Blender 里摆正、缩放、减面、烘贴图，跟 Tripo 底模一样（上面"四"的第 3、4 步）。
+
+**授权**：TripoSG 代码和权重 MIT；读图用的 DINOv2（Meta，Apache 2.0）包含在它的权重里；抠图用 BiRefNet（MIT）。
+TripoSG 自带的抠图模型 RMBG-1.4 **不能商用**，所以不用它。生成的模型登记在 `LICENSES.md`，写上模型、随机种子和参考图。
+没选的：TRELLIS.2（微软，MIT）要用 Meta 的 DINOv3，Hugging Face 上要人工审批，许可证还禁止军事和枪支相关用途；
+混元 3D 2.1（腾讯）的许可证不许在欧盟、英国、韩国使用和展示生成的东西，公开的网页游戏不合适。
+
+**文件放哪**：`<名字>/triposg/` 放参考图和整理过的底模（摆正、缩到几万面，进 git）；原始输出约 100 万面、每个 20 MB，只留在 `tools/out/colab/`，丢了可以按种子重新生成。
 
 ## 挑好以后交什么
 

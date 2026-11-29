@@ -84,6 +84,7 @@
 - **算力分工**（2026-11-29，负责人定，#130）：开发机写代码、部署、管 GitHub；**Mac mini 跑游戏实测、看效果**（verify、测试、帧率对比）；
   **Colab GPU 主要用来图生模型，替代一部分 Tripo**（负责人 Google AI Pro 订阅带的算力单元，开源模型跑在 L4 上），顺带能做贴图、Cycles 渲染。
   Tripo 还留着，开源模型效果不够时再用。开源模型和它的产出要先查授权，规矩同"资源用 CC0 / MIT / CC BY 4.0"。用法见 `tools.md` 的"Colab GPU"。
+  开源模型用 **TripoSG**（MIT，只出形状，T4 就够）：TRELLIS.2 要 Meta 人工审批的 DINOv3（许可证还禁止军事、枪支相关用途），混元 3D 的许可证不许在欧盟、英国、韩国展示生成的东西（#132，比较见 `art-sources.md` 的"五"）。
 - **暂不支持 Safari**，Mac 上有 Safari，要支持时可以在那里测。
 - **工具链走命令行**（Playwright、gltf-transform、Blender 无头模式），Claude Code 通过 `.claude/skills/` 调用，见 `tools.md`。
 - **线上**（2026-11-04）：https://game.lightup.host，跑在开发机上，借用 paseo-relay 项目的 Caddy 按域名分流。

@@ -316,6 +316,29 @@ Game.World = (function () {
       return register(mesh);
     }
 
+    // 只挡子弹、不挡人的看不见的方块（沙袋墙的斜坡，#132）
+    function addShootProxy(w, h, d, x, y, z) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), proxyMat);
+      mesh.position.set(x, y + h / 2, z);
+      scene.add(mesh);
+      return register(mesh, { collide: false });
+    }
+
+    // 沙袋墙叠放：同一位置、同样长短朝向的另一道正好在上面 / 下面 0.9 米（#132）
+    function sandbagStack(o) {
+      const y = o.y || 0;
+      const same = L.objects.filter((q) => q.type === 'sandbags' && q.x === o.x && q.z === o.z && q.len === o.len && !!q.alongZ === !!o.alongZ);
+      const at = (h) => same.some((q) => Math.abs((q.y || 0) - h) < 0.01);
+      return { above: at(y + 0.9), below: at(y - 0.9) };
+    }
+
+    // 沙袋墙模型节点里存的截面（build.py 写的 extras → userData.ds）：move 挡人方块的厚度，shoot 挡子弹的分层 [底, 顶, 厚, 长]
+    function sandbagProfile(node) {
+      let ds = node.userData.ds;
+      if (typeof ds === 'string') ds = node.userData.ds = JSON.parse(ds);
+      return ds || { move: 0.6, shoot: [[0, 0.9, 0.6, parseFloat(node.name.split('_')[1]) || 3]] };
+    }
+
     // 集装箱：alongZ=false 时长边沿 x 轴。y 指底部高度（叠放时传 C_H）
     const containerModelMats = {};
     function addContainer(x, y, z, alongZ, color, label) {
@@ -563,12 +586,27 @@ Game.World = (function () {
         placeModel('jersey', o.x, 0, o.z, (o.alongX ? 0 : Math.PI / 2) + flip);
         addProxy(w, 0.85, d, o.x, 0, o.z);
       },
-      // 沙袋墙：高 0.9、厚 0.6，len 是长度（米，模型有 3 和 4 两种），alongZ 时长边沿 z；y 是底部高度
+      // 沙袋墙（#132）：随手垒的，下宽上窄，高约 0.9。len 是长度（米，模型有 2、3、4），alongZ 时长边沿 z；y 是底部高度。
+      // 两道叠在一起的（同一位置 y=0 和 y=0.9，出生点的掩体）由下面那道摆一个 1.8 米高的 len_<len>_tall 模型，上面那道只加挡人的方块。
+      // 碰撞：挡人是每道一个方块（高 0.9，厚度取墙底的厚度，叠起来的两道一样厚，墙上没有能站的台阶）；
+      // 挡子弹是几层看不见的方块，跟着梯形截面往上收窄，子弹能贴着斜坡飞过去。截面尺寸是 build.py 量出来存在模型节点里的（userData.ds）。
+      // 没加载上模型就退回原来的 0.6 厚方块
       sandbags(o) {
         const y = o.y || 0;
-        const w = o.alongZ ? 0.6 : o.len, d = o.alongZ ? o.len : 0.6;
-        const part = loaded.models.sandbags && loaded.models.sandbags.getObjectByName(`len_${o.len}`);
-        if (!part) return addBox(w, 0.9, d, o.x, y, o.z, mats.sandbag);
+        const M = loaded.models.sandbags;
+        const st = sandbagStack(o);
+        const tall = M && M.getObjectByName(`len_${o.len}_tall`);
+        const part = M && (st.above && !st.below && tall ? tall : M.getObjectByName(`len_${o.len}`));
+        if (!part) {
+          const w = o.alongZ ? 0.6 : o.len, d = o.alongZ ? o.len : 0.6;
+          return addBox(w, 0.9, d, o.x, y, o.z, mats.sandbag);
+        }
+        const upper = st.below && tall && !sandbagStack({ ...o, y: y - 0.9 }).below;   // 叠着的上面那道：模型已经由下面那道摆了
+        const ds = sandbagProfile(upper ? tall : part);
+        const box = (len, h, dep, y0) => (o.alongZ ? [dep, h, len] : [len, h, dep]).concat([o.x, y0, o.z]);
+        addBlocker(...box(o.len, 0.9, ds.move, y));
+        if (upper) return;
+        for (const [y0, y1, dep, len] of ds.shoot) addShootProxy(...box(len, y1 - y0, dep, y + y0));
         // 套一层组再摆：压缩过的 glb 靠节点自己的位移和缩放还原顶点坐标，不能直接改节点的 position
         const obj = new THREE.Group();
         obj.userData.prop = 'sandbags';
@@ -577,7 +615,6 @@ Game.World = (function () {
         obj.rotation.y = (o.alongZ ? Math.PI / 2 : 0) + ((Math.round(o.x + o.z) & 1) ? Math.PI : 0);
         obj.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
         scene.add(obj);
-        addProxy(w, 0.9, d, o.x, y, o.z);
       },
       // 油桶：有模型（Tripo 的锈绿色油桶，#98）用模型，碰撞和子弹判定仍是半径 0.3、高 0.9 的圆柱；
       // 没加载上就用 material 画圆柱。朝向按位置定，几个桶不会一模一样
