@@ -33,4 +33,6 @@ npx playwright install --with-deps chromium
 
 # Tripo CLI（AI 生成底模，#72）：装完还要负责人登录，见 docs/tools.md 的"Tripo"
 command -v tripo >/dev/null || npm install -g tripo-cli@0.11.2
+# Colab CLI（Colab GPU，#130）：要 uv；装完还要负责人登录，见 docs/tools.md 的"Colab GPU"
+command -v colab >/dev/null || uv tool install google-colab-cli==0.8.0
 echo "完成。确认 ~/.local/bin 在 PATH 里。"
