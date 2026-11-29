@@ -1,4 +1,4 @@
-# Direct-Strike v0.54
+# Direct-Strike v0.55
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -107,7 +107,7 @@ NPC 死亡是实时物理（布娃娃）：爆头会被打飞，打身体有踉�
 
 一座废弃的集装箱堆场，36 × 48 米。南北两头各三个出生点，中间两个前面有一道一人高的沙袋墙，中间一座战术平台（楼梯朝东，台上有沙袋和弹药箱），
 两侧各有一排集装箱和一条侧道。所有掩体、出生点、NPC 巡逻点、靶子位置都在 `maps/yard.json` 里，
-格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，下载页 https://game.lightup.host/mapkit/）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩是 Blender 建的模型，中央战术平台、沙袋墙、油桶、弹药箱是 Tripo 生成再修整的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
+格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，下载页 https://game.lightup.host/mapkit/）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩是 Blender 建的模型，中央战术平台、油桶、弹药箱是 Tripo 生成再修整的，沙袋墙是开源 TripoSG 生成的袋子用脚本垒的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
 轮胎、木托盘、货车和远景还是 `js/textures.js` 用 Canvas 画的贴图，正在逐个换成模型（#50）。
 
 首页地图下面可以选**天气 / 时段**：晴天，或者阴雨傍晚（厚云、冷蓝灰、刚下过雨的湿地面和水洼，比晴天暗但看得清对手）。

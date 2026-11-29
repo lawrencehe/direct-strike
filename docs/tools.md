@@ -29,7 +29,7 @@
 |---|---|---|---|---|
 | 开发机 | GCP，4 核 32G，无 GPU | 写代码、跑 Blender 脚本、部署、GitHub；截图和报错可信，帧率不可信 | 直接用 | 固定 |
 | Mac mini | 租的 Apple M4，`ssh macmini` | 跑游戏实测、看效果：verify、完整测试、帧率对比；Blender Metal 渲染 | `tools/mac.sh …`（下面"Mac mini"） | 月租 |
-| Colab GPU | Google 机房，NVIDIA T4 / L4 | 图生模型（替代一部分 Tripo）、贴图、Cycles 渲染 | `colab --auth=adc …`（下面"Colab GPU"） | AI Pro 每月 200 单元，L4 每小时 2.33 |
+| Colab GPU | Google 机房，NVIDIA T4 / L4 | 图生模型（TripoSG，替代一部分 Tripo）、贴图、Cycles 渲染 | `tools/colab/triposg.sh`、`colab --auth=adc …`（下面"Colab GPU"） | AI Pro 每月 200 单元，T4 每小时 1.24；生成一个模型约 0.03 单元 |
 | Tripo | 云服务 | AI 生成底模，开源模型效果不够时用 | `/tripo`，先报价 | 积分，按次 |
 | 开发者模式 | 负责人自己的电脑 | 玩家真机的帧率、手感、画面 | 游戏里录、上传，`/analyze` | — |
 
@@ -217,6 +217,23 @@ colab --auth=adc run --gpu T4 script.py            # 一条命令：开机、跑
 - **Colab 禁止的用法**：托管网页或文件、当网页服务、连远程代理、挖矿、跑分布式计算节点。不拿它当游戏服务器、也不长期挂着。
 - 远端的工作目录是 `/content`，会话关掉就全没了，要留的东西都下载回 `tools/out/colab/`（已 gitignore 的 `tools/out` 下）。
 - 公开仓库的代码可以传上去，部署密钥、GitHub 令牌、玩家数据不往 Colab 传。
+
+### 图生模型（TripoSG）
+
+参考图生成 3D 底模（只有形状），模型选型、授权和出图要求见 `art-sources.md` 的"五"（#132）。
+
+```bash
+tools/colab/triposg.sh tools/out/colab/<名字> refer/a.jpeg refer/b.jpeg   # 每张图一个模型
+SEEDS=42,7 tools/colab/triposg.sh …                                        # 每张图出两个（随机种子不同，形状略有差别）
+```
+
+- 一条命令跑完：开 T4 → 上传图 → 装环境（`triposg_setup.py`）→ 抠背景 + 生成（`triposg_gen.py`）→ 下载 → 关机。中途出错也会关机，前后打印余额。
+- 输出：`<名字>-s<种子>.glb`（约 100 万面、20 MB）、`-rgba.png`（抠好的图，先看抠得干不干净）、`-input.png`（喂给模型的图）、`stats.json`（每个模型的用时、面数、显存）。
+- **耗时和成本**（实测，T4）：装环境约 2 分钟（其中 diso 现场编译 90 秒）；第一次下载权重约 2 分钟；每个模型约 90 秒、显存峰值 6～8 GB，T4 的 16 GB 够用。
+  一张图连开机关机约 6～8 分钟，余额实际扣约 0.07～0.1 单元；之后每多一个模型多 1.5 分钟、约 0.03 单元。做沙袋（#132）连试跑、排错一共扣了 0.38 单元。
+  `colab usage` 的余额要过一会儿才更新，实际扣的比"开机时长 × 每小时单价"略少。
+- 坑：新版 diffusers 要先 `import` TripoSG 自己的组件才能 `from_pretrained`；`diso` 要 `--no-build-isolation` 才编得过；
+  BiRefNet 带远端代码，固定了版本号。
 
 ## 这台机器的限制
 

@@ -52,8 +52,14 @@ if (plat[0] && deck) {
   check(Math.abs(b.min[1]) < 0.05 && b.min[0] < x - w / 2 + 0.3 && b.max[0] > x + w / 2 - 0.3 && b.min[2] < z - d / 2 + 0.3 && b.max[2] > z + d / 2 - 0.3,
     '平台模型落地、盖住台面的碰撞盒', [b.min, b.max]);
 }
+// 叠在另一道上面的沙袋墙（#132）不单独显示：下面那道摆的是 1.8 米高的模型
+const sbKey = (o) => [o.x, o.z, o.len, !!o.alongZ].join();
+const sbAt = (o, y) => map.objects.some((q) => q.type === 'sandbags' && sbKey(q) === sbKey(o) && Math.abs((q.y || 0) - y) < 0.01);
+const sbUpper = (o) => sbAt(o, (o.y || 0) - 0.9);
+const sbTall = (o) => !sbUpper(o) && sbAt(o, (o.y || 0) + 0.9);
 for (const t of ['container', 'jersey', 'sandbags']) {
-  check(props.filter((q) => q.type === t).length === count(t), `${t} 全部用模型显示`, [props.filter((q) => q.type === t).length, count(t)]);
+  const want = t === 'sandbags' ? map.objects.filter((o) => o.type === t && !sbUpper(o)).length : count(t);
+  check(props.filter((q) => q.type === t).length === want, `${t} 全部用模型显示`, [props.filter((q) => q.type === t).length, want]);
 }
 
 // 模型包围盒和地图尺寸对比（锁杆、吊环、袋子鼓出来一点，容差放宽到 0.12 米）
@@ -62,14 +68,24 @@ function expect(o) {
   const y = o.y || 0;
   if (o.type === 'container') { const [w, d] = o.alongZ ? [2.44, 6] : [6, 2.44]; return { x: o.x, z: o.z, y, w, h: 2.6, d }; }
   if (o.type === 'jersey') { const [w, d] = o.alongX ? [2.4, 0.56] : [0.56, 2.4]; return { x: o.x, z: o.z, y, w, h: 0.84, d }; }
-  const [w, d] = o.alongZ ? [0.6, o.len] : [o.len, 0.6]; return { x: o.x, z: o.z, y, w, h: 0.9, d };
+  return null;
 }
-for (const o of map.objects.filter((q) => ['container', 'jersey', 'sandbags'].includes(q.type))) {
+for (const o of map.objects.filter((q) => ['container', 'jersey'].includes(q.type))) {
   const e = expect(o);
   const m = props.find((q) => q.type === o.type && near((q.min[0] + q.max[0]) / 2, e.x, 0.2) && near((q.min[2] + q.max[2]) / 2, e.z, 0.2) && near(q.min[1], e.y, 0.2));
   const size = m && [m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2]].map((v) => +v.toFixed(2));
   const ok = m && near(m.min[1], e.y, 0.05) && near(size[0], e.w) && near(size[1], e.h) && near(size[2], e.d);
   check(ok, `${o.type} (${o.x}, ${e.y}, ${o.z}) 位置和大小对得上`, size || '没找到');
+}
+// 沙袋墙（#132）：随手垒的，两头长短不齐、下宽上窄。落地；长度和 len 差不超过 0.4 米，
+// 高约 0.9（叠起来的约 1.8；包围盒算上翘起来的扎口），墙底厚 0.85 ~ 1.3 米（叠起来的到 1.5，原来整齐码的是 0.6）
+for (const o of map.objects.filter((q) => q.type === 'sandbags' && !sbUpper(q))) {
+  const y = o.y || 0, H = sbTall(o) ? 1.8 : 0.9;
+  const m = props.find((q) => q.type === 'sandbags' && near((q.min[0] + q.max[0]) / 2, o.x, 0.3) && near((q.min[2] + q.max[2]) / 2, o.z, 0.3) && near(q.min[1], y, 0.1));
+  const size = m && [m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2]].map((v) => +v.toFixed(2));
+  const [along, across] = size ? (o.alongZ ? [size[2], size[0]] : [size[0], size[2]]) : [];
+  const ok = m && near(m.min[1], y, 0.05) && near(along, o.len, 0.4) && size[1] > H - 0.05 && size[1] < H + 0.2 && across > 0.85 && across < (H > 1 ? 1.5 : 1.3);
+  check(ok, `沙袋墙 (${o.x}, ${y}, ${o.z}) 落地，长、高、厚对得上`, size || '没找到');
 }
 
 // 油桶（#98）：每个桶一个模型，立着的落地、高 0.9、直径约 0.6（转了角度的包围盒最大 0.62 × √2），和碰撞圆柱对得上；倒着的那个躺在地上
@@ -108,7 +124,7 @@ check(cmaps.size === colors.size, '每种颜色的集装箱一张颜色贴图', 
 // 碰撞盒：每个道具都有一个和地图尺寸一样的看不见的方块
 const boxes = await p.evaluate(() => game.world.colliders.map((b) => [...b.min.toArray(), ...b.max.toArray()]));
 let proxyOk = 0, proxyAll = 0;
-for (const o of map.objects.filter((q) => ['container', 'jersey', 'sandbags'].includes(q.type))) {
+for (const o of map.objects.filter((q) => ['container', 'jersey'].includes(q.type))) {
   proxyAll++;
   const e = expect(o);
   const w = o.type === 'jersey' ? (o.alongX ? 2.4 : 0.5) : e.w, d = o.type === 'jersey' ? (o.alongX ? 0.5 : 2.4) : e.d;
@@ -116,7 +132,32 @@ for (const o of map.objects.filter((q) => ['container', 'jersey', 'sandbags'].in
   if (boxes.some((b) => near(b[0], e.x - w / 2, 0.01) && near(b[3], e.x + w / 2, 0.01) && near(b[2], e.z - d / 2, 0.01)
     && near(b[5], e.z + d / 2, 0.01) && near(b[1], e.y, 0.01) && near(b[4], e.y + h, 0.01))) proxyOk++;
 }
-check(proxyOk === proxyAll, '碰撞盒和换模型前的方块一样', [proxyOk, proxyAll]);
+check(proxyOk === proxyAll, '集装箱、隔离墩的碰撞盒和换模型前的方块一样', [proxyOk, proxyAll]);
+// 沙袋墙挡人的方块（#132）：每道一个，长 len、高 0.9，厚度取墙底（叠起来的两道一样厚，墙上没有能站的台阶）
+const sbBoxes = map.objects.filter((q) => q.type === 'sandbags').map((o) => {
+  const y = o.y || 0;
+  const b = boxes.find((b) => near((b[0] + b[3]) / 2, o.x, 0.01) && near((b[2] + b[5]) / 2, o.z, 0.01) && near(b[1], y, 0.01) && near(b[4], y + 0.9, 0.01));
+  if (!b) return null;
+  const [along, across] = o.alongZ ? [b[5] - b[2], b[3] - b[0]] : [b[3] - b[0], b[5] - b[2]];
+  return near(along, o.len, 0.01) && across > 0.85 && across < 1.3 ? +across.toFixed(2) : null;
+});
+check(sbBoxes.every((v) => v), '沙袋墙挡人的方块：长 len、高 0.9、厚度取墙底', sbBoxes);
+const stacks = map.objects.filter((q) => q.type === 'sandbags' && sbUpper(q)).map((o) =>
+  sbBoxes[map.objects.filter((q) => q.type === 'sandbags').indexOf(o)] === sbBoxes[map.objects.filter((q) => q.type === 'sandbags').findIndex((q) => sbKey(q) === sbKey(o) && !sbUpper(q))]);
+check(stacks.every(Boolean), '叠起来的两道沙袋墙挡人的方块一样厚', stacks);
+// 挡子弹：在墙前 1.5 米朝墙打水平射线，低处打得到（墙底），墙顶上方 0.15 米打不到
+const shots2 = await p.evaluate((objs) => objs.map((o) => {
+  const ray = new THREE.Raycaster();
+  const res = [];
+  for (const h of [0.2, (o.top || 0.9) + 0.15]) {
+    const from = o.alongZ ? new THREE.Vector3(o.x - 1.5, (o.y || 0) + h, o.z) : new THREE.Vector3(o.x, (o.y || 0) + h, o.z - 1.5);
+    const dir = o.alongZ ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+    ray.set(from, dir); ray.far = 3;
+    res.push(ray.intersectObjects(game.world.shootables, false).length > 0);
+  }
+  return res;
+}), map.objects.filter((q) => q.type === 'sandbags' && !sbUpper(q)).map((o) => ({ ...o, top: sbTall(o) ? 1.8 : 0.9 })));
+check(shots2.every(([lo, hi]) => lo && !hi), '沙袋墙挡子弹：墙底打得到，墙头上方打不到', shots2);
 
 const shots = [
   ['container', -4, 19, 0.75, -0.05],
