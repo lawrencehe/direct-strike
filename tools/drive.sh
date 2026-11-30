@@ -7,12 +7,13 @@
 #   tools/drive.sh refer pull|push         参考图 refer/ ↔ 云盘 refer/（同样只增改不删）
 #   tools/drive.sh inbox [目录]            列出云盘 inbox/（负责人给的文件）；给了目录就下载到那里
 #   tools/drive.sh preview <glb> [目录]    出 4 个角度的预览图 + 转一圈的 turntable.mp4（默认 tools/out/share/<名字>/）
+#   tools/drive.sh outbox <文件…>          上传到云盘 outbox/（Claude 给负责人一个人看的：俯视图、截图），不分享
 #   tools/drive.sh share <名字> <文件…>    上传到云盘 share/<名字>/，朋友能看到。只在负责人说要分享时用
 #
 # 前缀是 assets-src/ 下的路径，例如 models/gun/m4、maps/yard/props/sandbag。
 # 远端：rclone 的 ds:（根目录就是项目文件夹）。云盘上：
 #   assets-raw/  和 assets-src/ 同路径，只放各资产的 raw/
-#   refer/  inbox/  share/  colab/
+#   refer/  inbox/  outbox/  share/  colab/
 set -euo pipefail
 cd "$(dirname "$0")/.."
 R=${DRIVE_REMOTE:-ds}
@@ -67,6 +68,11 @@ case "$cmd" in
       *) echo "用法：tools/drive.sh refer pull|push" >&2; exit 2 ;;
     esac
     echo "✓ refer/"
+    ;;
+  outbox)
+    [ $# -gt 0 ] || { echo "用法：tools/drive.sh outbox <文件…>" >&2; exit 2; }
+    for f in "$@"; do rclone copy "$f" "$R:outbox" -v 2>&1 | grep -E 'Copied|ERROR' || true; done
+    echo "✓ → outbox/"
     ;;
   inbox)
     if [ $# -eq 0 ]; then rclone lsl "$R:inbox"; else rclone copy "$R:inbox" "$1" -v 2>&1 | grep -E 'Copied|ERROR' || true; echo "✓ inbox → $1"; fi

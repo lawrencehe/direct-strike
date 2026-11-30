@@ -149,6 +149,9 @@ def check(m):
             if o.get('id') in ids:
                 errors.append(f'编号重复：{o["id"]}')
             ids[o.get('id')] = True
+    for o in m['layout'].get('objects', []):
+        if o.get('type') == 'sandbags' and o.get('h', 0.9) != 0.9 and o.get('len') != 3:
+            warns.append(f'{o["id"]}：高 {o["h"]} 米的沙袋墙只有 3 米长的模型（#141），{o["len"]} 米长的在游戏里显示成方块')
     b = m['bounds']
     for e in ents:
         if e['type'] in ('spawn', 'nav') and not (b['minX'] <= e['x'] <= b['maxX'] and b['minZ'] <= e['z'] <= b['maxZ']):

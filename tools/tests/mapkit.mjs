@@ -79,7 +79,7 @@ const w = await p.evaluate(() => {
 });
 check(w.ids.includes('C9') && w.ids.includes('X1'), '游戏用的是 Blender 改过的地图（有复制的 C9、新方块 X1）', w.ids.slice(-4));
 check(Math.abs(w.deckX - 1) < 0.01, '平台挪了 1 米，台面碰撞跟着挪', w.deckX);
-check(w.spawn0.x === -14 && w.spawn0.z === 21 && w.n === 7, '玩家开局在 S2（start 换过）、出生点 7 个', w);
+check(w.spawn0.x === -14 && w.spawn0.z === 23.5 && w.n === 7, '玩家开局在 S2（start 换过）、出生点 7 个', w);
 
 // 上传给开发
 await p.evaluate(() => { Game.DevLog._debug.setToken('test'); document.getElementById('dev-map-upload').click(); });

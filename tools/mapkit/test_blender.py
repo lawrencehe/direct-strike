@@ -55,6 +55,7 @@ dup.location.y -= 4                         # 往南 4 米（Blender 的 -Y 是�
 O['M1'].location.x += 1                    # 平台往东 1 米，碰撞跟着走
 O['S2'].ds.start = True                    # 开局点换成 S2（S1 自动取消）
 O['SB1'].ds.length = '4'
+O['SB1'].ds.height = '1.5'                 # 高墙（#141）
 O['B1'].ds.paint = 'barrelGrey'
 bpy.context.scene.cursor.location = (3, -5, 0)
 bpy.ops.ds.add(kind='spawn')
@@ -75,13 +76,15 @@ check(r == {'FINISHED'}, '导出成功', bpy.context.scene.get('ds_report'))
 e = json.load(open(path, encoding='utf-8'))
 objs = {o['id']: o for o in e['layout']['objects']}
 ents = {o['id']: o for o in e['entities']}
-check(objs['C1']['x'] == -7 and objs['C1']['z'] == 14 and objs['C1']['alongZ'] is True, 'C1 往东 2 米、转成沿南北', objs['C1'])
-check('C9' in objs and objs['C9']['z'] == 18 and objs['C9']['color'] == objs['C1']['color'], '复制出来的箱子编号 C9、往南 4 米', objs.get('C9'))
+check(objs['C1']['x'] == -7 and objs['C1']['z'] == 16.5 and objs['C1']['alongZ'] is True, 'C1 往东 2 米、转成沿南北', objs['C1'])
+check('C9' in objs and objs['C9']['z'] == 20.5 and objs['C9']['color'] == objs['C1']['color'], '复制出来的箱子编号 C9、往南 4 米', objs.get('C9'))
 check(O.get('C9') is not None, 'Blender 里的名字也改成了 C9')
 m1 = objs['M1']
 check(m1['x'] == 1.75 and m1['colliders'] == json.loads(text)['layout']['objects'][4]['colliders'], '平台挪了，碰撞的相对坐标不变', m1['colliders'][0])
 check(ents['S2'].get('start') is True and 'start' not in ents['S1'], '开局点换成 S2', (ents['S1'], ents['S2']))
 check(objs['SB1']['len'] == 4 and objs['B1']['material'] == 'barrelGrey', '沙袋长度、油桶漆色', (objs['SB1'], objs['B1']))
+check(objs['SB1'].get('h') == 1.5 and 'h' not in objs['SB4'], '沙袋高度：改成 1.5 写进文件，默认的不写', (objs['SB1'], objs['SB4']))
+check(objs['SB2'].get('h') == 1.5 and ents['N30'].get('y') == 2.6 and 'y' not in ents['N1'], '高沙袋墙、箱顶巡逻点的高度原样导出', (objs['SB2'], ents['N30']))
 check(ents['S7'] == {'id': 'S7', 'type': 'spawn', 'x': 3, 'z': 5, 'yaw': -1.5708}, '新加的出生点 S7 在 (3, 5)、朝东', ents['S7'])
 check(ents['NOTE1']['text'] == '这里想放一堆轮胎', '备注', ents['NOTE1'])
 check(objs['X1']['size'] == [2, 1.5, 1] and objs['X1']['pos'] == [-3, 0, 5], '新方块 X1 的尺寸和位置', objs['X1'])

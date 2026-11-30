@@ -99,6 +99,7 @@ def _set_fields(o, kind, d):
     if kind == 'barrel' and 'material' in d: p['paint'] = schema.BARREL_PAINTS.index(d['material']) if d['material'] in schema.BARREL_PAINTS else 0
     elif 'material' in d and d['material'] in schema.MATERIALS: p['material'] = list(schema.MATERIALS).index(d['material'])
     if kind == 'sandbags' and 'len' in d: p['length'] = schema.SANDBAG_LENS.index(d['len']) if d['len'] in schema.SANDBAG_LENS else 1
+    if kind == 'sandbags' and d.get('h') in schema.SANDBAG_HEIGHTS: p['height'] = schema.SANDBAG_HEIGHTS.index(d['h'])
     if d.get('start'): p['start'] = True
     if d.get('fallback'): p['fallback'] = True
     if 'collide' in d: p.collide = d['collide']
@@ -120,7 +121,9 @@ def _fields(o):
     if kind in ('container', 'truck'): f['color'] = p.color
     if kind == 'container': f['label'] = p.label
     if kind == 'model': f['model'] = p.model
-    if kind == 'sandbags': f['len'] = int(p.length)
+    if kind == 'sandbags':
+        f['len'] = int(p.length)
+        if float(p.height) != schema.SANDBAG_HEIGHTS[0]: f['h'] = float(p.height)
     if kind == 'barrel': f['material'] = p.paint
     if kind in ('box', 'proxy', 'collider') and (kind == 'box' or o.get('ds_has_material')): f['material'] = p.material
     if kind == 'proxy' and p.model: f['model'] = p.model

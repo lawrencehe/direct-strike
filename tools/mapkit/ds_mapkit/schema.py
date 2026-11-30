@@ -22,7 +22,7 @@
 OBJECTS = {
     'container':   dict(label='集装箱', shape='inst', rot=('alongZ', 1), fields=['x', 'y', 'z', 'alongZ', 'color', 'label'], size=(6, 2.6, 2.44)),
     'jersey':      dict(label='隔离墩', shape='inst', rot=('alongX', 0), fields=['x', 'z', 'alongX'], size=(2.4, 0.85, 0.5)),
-    'sandbags':    dict(label='沙袋墙', shape='inst', rot=('alongZ', 1), fields=['len', 'x', 'y?', 'z', 'alongZ?'], size=(3, 0.9, 0.6)),
+    'sandbags':    dict(label='沙袋墙', shape='inst', rot=('alongZ', 1), fields=['len', 'h?', 'x', 'y?', 'z', 'alongZ?'], size=(3, 0.9, 0.6)),
     'barrel':      dict(label='油桶', shape='inst', rot=None, fields=['x', 'z', 'material'], size=(0.6, 0.9, 0.6)),
     'barrelLying': dict(label='倒着的油桶', shape='inst', rot=None, fields=['x', 'z'], size=(0.9, 0.6, 0.9)),
     'ammoCrates':  dict(label='弹药箱堆', shape='inst', rot=('alongZ', 1), fields=['x', 'z', 'alongZ?'], size=(1.24, 1.02, 1.02)),
@@ -53,7 +53,7 @@ BACKDROP_LISTS = {
 # 玩法实体（entities）
 ENTITIES = {
     'spawn':      dict(label='出生点', shape='inst', rot='yaw', fields=['x', 'z', 'yaw', 'start?', 'fallback?']),
-    'nav':        dict(label='巡逻点', shape='inst', rot=None, fields=['x', 'z']),
+    'nav':        dict(label='巡逻点', shape='inst', rot=None, fields=['x', 'y?', 'z']),
     'rangeSpawn': dict(label='训练场出生点', shape='inst', rot='yaw', fields=['x', 'y', 'z', 'yaw']),
     'target':     dict(label='靶子', shape='inst', rot=None, fields=['x', 'z', 'move?']),
     'note':       dict(label='备注', shape='inst', rot=None, fields=['x', 'z', 'text']),
@@ -69,6 +69,8 @@ MATERIALS = {
 }
 BARREL_PAINTS = ['barrelRed', 'barrelBlue', 'barrelGrey']
 SANDBAG_LENS = [2, 3, 4]
+# 沙袋墙高度（#141）：0.9 是默认的齐腰墙（不写进文件），1.5 是站着能看过去、蹲下挡住的高墙，游戏里是 len_<长>_h15 模型
+SANDBAG_HEIGHTS = [0.9, 1.5]
 
 # 物体类型的显示顺序（Blender 面板上"添加"按钮）
 ADD_OBJECTS = ['container', 'jersey', 'sandbags', 'barrel', 'barrelLying', 'ammoCrates', 'tires', 'palletStack', 'truck', 'lampPost', 'box', 'blocker']

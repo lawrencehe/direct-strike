@@ -23,7 +23,8 @@ node tools/map-check.mjs --map <上传编号>      # 检查负责人从游戏里
 node tools/tests/mapkit.mjs                  # 改了 Blender 插件（tools/mapkit/）或地图格式后跑
 ```
 
-和负责人说位置用编号（C4、SB2、S1）、区域名（中央平台、西道）和网格坐标（D12：字母是东西、数字是南北，每格 2 米），俯视图上都标着。
+和负责人说位置用编号（C4、SB2、S1）、区域名（中央平台、西道）和网格坐标（字母是东西、数字是南北，每格 2 米），俯视图上都标着。
+**格子一定写 `P:D12`，区域写 `A1-C3`，不带前缀的是编号**（编号和格子名会撞，`docs/maps.md` 的"坐标约定"）。负责人没带前缀又看不出指哪个就先问。
 负责人上传的地图没问题就 `cp ~/direct-strike-data/devlogs/<编号>/map.json maps/yard.json`（是 Blender 导出的原文，排版和仓库一致），看 `git diff`。
 
 改完地图先跑这个，再跑 `/verify`。切换地图改 `js/config.js` 的 `map`。

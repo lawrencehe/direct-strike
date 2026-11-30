@@ -250,11 +250,14 @@ def _platform_fallback(c, v, ctx):
     box(c, 'platform', 7.3, 5.7, 1.4, 0, 0, 0, flat_mat('ds concrete', schema.MATERIALS['concrete']))
 
 
-def _sandbags(c, length, ctx):
+def _sandbags(c, variant, ctx):
+    # variant：'3'（长 3 米、默认高 0.9）或 '3:1.5'（高 1.5，模型节点 len_3_h15，#141）
+    length, _, h = variant.partition(':')
+    node = f'len_{length}' + (f'_h{round(float(h) * 10)}' if h else '')
     objs = _model_obj(ctx['map_id'], ctx['models'], 'sandbags')
-    part = objs and next((o for o in objs if o.name.split('.')[0] == f'len_{length}'), None)
+    part = objs and next((o for o in objs if o.name.split('.')[0] == node), None)
     if not part:
-        box(c, 'sandbags', float(length or 3), 0.6, 0.9, 0, 0, 0, flat_mat('ds sandbag', schema.MATERIALS['sandbag']))
+        box(c, 'sandbags', float(length or 3), 0.6, float(h or 0.9), 0, 0, 0, flat_mat('ds sandbag', schema.MATERIALS['sandbag']))
         return
     n = part.copy()
     n.parent = None
@@ -439,7 +442,7 @@ def key_for(kind, f):
     if kind == 'container':
         return f'container:{(f.get("color") or "#888888").lower()}'
     if kind == 'sandbags':
-        return f'sandbags:{f.get("len", 3)}'
+        return f'sandbags:{f.get("len", 3)}' + (f':{f["h"]}' if f.get('h') else '')
     if kind == 'barrel':
         return f'barrel:{f.get("material", "barrelRed")}'
     if kind == 'truck':

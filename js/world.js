@@ -327,7 +327,7 @@ Game.World = (function () {
     // 沙袋墙叠放：同一位置、同样长短朝向的另一道正好在上面 / 下面 0.9 米（#132）
     function sandbagStack(o) {
       const y = o.y || 0;
-      const same = L.objects.filter((q) => q.type === 'sandbags' && q.x === o.x && q.z === o.z && q.len === o.len && !!q.alongZ === !!o.alongZ);
+      const same = L.objects.filter((q) => q.type === 'sandbags' && !q.h && !o.h && q.x === o.x && q.z === o.z && q.len === o.len && !!q.alongZ === !!o.alongZ);
       const at = (h) => same.some((q) => Math.abs((q.y || 0) - h) < 0.01);
       return { above: at(y + 0.9), below: at(y - 0.9) };
     }
@@ -595,16 +595,18 @@ Game.World = (function () {
         const y = o.y || 0;
         const M = loaded.models.sandbags;
         const st = sandbagStack(o);
+        const H = o.h || 0.9;   // 高墙（#141）：h 1.5 用 len_<长>_h15 模型，不和别的叠
         const tall = M && M.getObjectByName(`len_${o.len}_tall`);
-        const part = M && (st.above && !st.below && tall ? tall : M.getObjectByName(`len_${o.len}`));
+        const part = M && (H !== 0.9 ? M.getObjectByName(`len_${o.len}_h${Math.round(H * 10)}`)
+          : st.above && !st.below && tall ? tall : M.getObjectByName(`len_${o.len}`));
         if (!part) {
           const w = o.alongZ ? 0.6 : o.len, d = o.alongZ ? o.len : 0.6;
-          return addBox(w, 0.9, d, o.x, y, o.z, mats.sandbag);
+          return addBox(w, H, d, o.x, y, o.z, mats.sandbag);
         }
         const upper = st.below && tall && !sandbagStack({ ...o, y: y - 0.9 }).below;   // 叠着的上面那道：模型已经由下面那道摆了
         const ds = sandbagProfile(upper ? tall : part);
         const box = (len, h, dep, y0) => (o.alongZ ? [dep, h, len] : [len, h, dep]).concat([o.x, y0, o.z]);
-        addBlocker(...box(o.len, 0.9, ds.move, y));
+        addBlocker(...box(o.len, H, ds.move, y));
         if (upper) return;
         for (const [y0, y1, dep, len] of ds.shoot) addShootProxy(...box(len, y1 - y0, dep, y + y0));
         // 套一层组再摆：压缩过的 glb 靠节点自己的位移和缩放还原顶点坐标，不能直接改节点的 position
@@ -901,7 +903,7 @@ Game.World = (function () {
     const range = of('rangeSpawn')[0] || { ...start, y: 0 };
     return {
       spawns: spawns.map(pick),
-      navPoints: of('nav').map(({ x, z }) => ({ x, z })),
+      navPoints: of('nav').map(({ x, y, z }) => ({ x, y: y || 0, z })),   // y：箱顶上的巡逻点（#141），默认地面
       rangeSpawn: { x: range.x, y: range.y || 0, z: range.z, yaw: range.yaw || 0 },
       targetLayout: of('target').map(({ x, z, move }) => (move ? { x, z, move } : { x, z })),
     };
