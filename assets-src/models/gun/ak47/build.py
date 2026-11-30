@@ -2,7 +2,7 @@
 # AK47 第一人称枪模：把 Sketchfab 下载的原始模型加工成游戏用的 glb
 #
 # 原始模型：ak47-sketchfab.glb，作者 wburton，CC BY 4.0（署名见 assets/LICENSES.md）
-# 运行：blender -b --factory-startup -P assets-src/models/gun/ak47.py -- 输出.glb
+# 运行：blender -b --factory-startup -P assets-src/models/gun/ak47/build.py -- 输出.glb
 # 然后：node tools/glb.mjs optimize 输出.glb assets/models/gun/ak47.glb --texture-size 2048
 #
 # 原始模型是一整块蒙皮网格，每个零件绑在一根骨骼上，还带 9 段骨骼动画。
@@ -22,7 +22,7 @@
 import bpy, bmesh, mathutils, math, sys, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, 'ak47-sketchfab.glb')
+SRC = os.path.join(HERE, 'raw', 'ak47-sketchfab.glb')   # 原始下载在云盘：tools/drive.sh pull models/gun/ak47
 OUT = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else '/tmp/ak47.glb'
 
 MUZZLE_Z = -0.53      # 枪口（glTF 坐标）

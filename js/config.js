@@ -387,8 +387,8 @@ Game.Config = {
   // 模型都是选中了才下载。来源和授权登记在 assets/LICENSES.md。
   loadout: {
     rifle: {
-      ak: { name: 'AK', model: 'assets/models/gun/ak47.glb', sound: 'ak' },   // assets-src/models/gun/ak47.py 加工
-      m4: { name: 'M4', model: 'assets/models/gun/m4.glb', sound: 'm4' },     // assets-src/models/gun/m4.py 加工
+      ak: { name: 'AK', model: 'assets/models/gun/ak47.glb', sound: 'ak' },   // assets-src/models/gun/ak47/build.py 加工
+      m4: { name: 'M4', model: 'assets/models/gun/m4.glb', sound: 'm4' },     // assets-src/models/gun/m4/build.py 加工
       // 狙击枪（#110）：栓动，右键开镜。模型是负责人用 Tripo 生成的，assets-src/models/gun/sniper/build.py 加工。
       // 枪声是 Tikka T3 栓动步枪（.30-06）的近距录音（assets-src/sound/build.py 的 sniper-1 / sniper-2）
       sniper: {
@@ -422,7 +422,7 @@ Game.Config = {
     },
     pistol: {
       beretta: { name: '手枪', model: null, sound: 'pistol' },
-      sg: { name: 'SG 手枪', model: 'assets/models/gun/sg.glb', sound: 'pistol' }, // assets-src/models/gun/sg.py 加工
+      sg: { name: 'SG 手枪', model: 'assets/models/gun/sg.glb', sound: 'pistol' }, // assets-src/models/gun/sg/build.py 加工
     },
     npc: {
       ukrainian: { name: '乌克兰士兵', model: 'assets/models/human/ukrainian-soldier.glb' },

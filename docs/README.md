@@ -18,7 +18,7 @@ AI 助手（Claude Code）的约定在根目录的 `CLAUDE.md`，它也指向这
 
 | 文档 | 什么时候看 |
 |---|---|
-| [tools.md](tools.md) | 装工具链；处理模型、图片、骨骼动画；这台开发机的限制；算力资源一览：Mac mini 真 GPU 执行机（`tools/mac.sh`）、Colab GPU（`colab`） |
+| [tools.md](tools.md) | 装工具链；处理模型、图片、骨骼动画；这台开发机的限制；算力资源一览：Mac mini 真 GPU 执行机（`tools/mac.sh`）、Colab GPU（`colab`）；云盘中转和分享（`tools/drive.sh`） |
 | [testing.md](testing.md) | 写无头浏览器测试脚本：逐帧推进游戏、模拟按键、断言和截图 |
 | [devmode.md](devmode.md) | 开发者模式：负责人在真机上录帧数据和画面、上传；开发怎么分析（`tools/devlog/analyze.mjs`）；数据格式；开发接口 `server/api.py` |
 | [ui.md](ui.md) | 界面流程（首页 → 简报 → 战斗 → 暂停 / 结算）、全屏规则、玩家设置、视觉规范、地图预览图 |
@@ -28,6 +28,7 @@ AI 助手（Claude Code）的约定在根目录的 `CLAUDE.md`，它也指向这
 | [deploy.md](deploy.md) | 线上架构、发布、回滚、首次接入 |
 | [game-references.md](game-references.md) | 可参考的开源游戏：联网对战（Quake III）、手感和武器数值（AssaultCube、Xonotic）、1v1 地图（Xonotic、Red Eclipse） |
 | [art-sources.md](art-sources.md) | **现有美术资源一览和目录规则**；找枪械参考图、CC0 模型、PBR 材质的网站；用 Tripo / TripoSG（Colab）生成底模的流程；授权规则；挑好后交什么 |
+| [../assets-src/README.md](../assets-src/README.md) | **资产总表**：每个成品的母版目录、加工脚本、原始文件（云盘）、丢了怎么办；资产目录的统一结构 |
 | [../assets/LICENSES.md](../assets/LICENSES.md) | 第三方资源的来源和协议、怎么换 NPC 模型 |
 | `../js/config.js` | 所有可调参数，每项都有中文注释 |
 | `../.claude/skills/*/SKILL.md` | 斜杠命令（`/issue`、`/deploy`、`/rollback`、`/verify`、`/map`…）的详细步骤；速查表和参数见 `tools.md` 的"斜杠命令速查" |

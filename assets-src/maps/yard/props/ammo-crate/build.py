@@ -1,4 +1,4 @@
-# 弹药箱：把 Tripo 底模（tripo/model.glb，任务号 22fd052d，参考图 refer/box.png）修整成游戏用的母版。
+# 弹药箱：把 Tripo 底模（raw/model.glb，在云盘；任务号 22fd052d，参考图 ref/box.png）修整成游戏用的母版。
 #   blender -b --factory-startup --python assets-src/maps/yard/props/ammo-crate/build.py
 # 然后由 assets-src/maps/yard/props/build.sh crate 压缩到 assets/maps/yard/props/ammo-crate.glb。
 # 游戏里的碰撞写在 maps/yard.json 里（方块即可），模型只管显示。
@@ -10,7 +10,7 @@ import bpy, bmesh, os
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, 'tripo', 'model.glb')
+SRC = os.path.join(HERE, 'raw', 'model.glb')
 OUT = os.path.join(HERE, 'ammo-crate.glb')
 
 SCALE = 0.6          # bbox x 从 1.0 缩到 0.6 米（宽高随之 0.33/0.33）

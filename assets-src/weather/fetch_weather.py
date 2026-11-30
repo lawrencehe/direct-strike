@@ -3,7 +3,7 @@
 # 下载"天气 / 时段"用的天空和环境光（Poly Haven，CC0），转成游戏用的文件（#77）
 #
 # 用法：python3 assets-src/weather/fetch_weather.py
-#   原始下载放 assets-src/weather/download/（已 gitignore，体积大，随时可重新下载）
+#   原始下载放 assets-src/weather/raw/（不进 git，随时可重新下载）
 #   成品放 assets/weather/<天气>/sky.webp：天空球贴图。4k HDRI 转成普通图片，再调色（压暗、偏冷、加对比），
 #   游戏里不再做色调映射，所见即所得；同一张图也当环境光（config.js 里 env: 'sky'）。
 #   不用 HDRI 本身当环境光：它的地平线有一圈亮光，雨天的水洼映出来是一块块白斑，而且多 1.2 MB。
@@ -16,7 +16,7 @@ import json, os, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '../..'))
-DL = os.path.join(HERE, 'download')
+DL = os.path.join(HERE, 'raw')
 
 SKY_SIZE = '4096x2048'
 QUALITY = 82

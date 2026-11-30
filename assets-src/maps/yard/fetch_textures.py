@@ -3,7 +3,7 @@
 # 下载 yard 地图的 PBR 材质和环境光 HDRI（Poly Haven，全部 CC0），转成游戏用的文件（#50）
 #
 # 用法：python3 assets-src/maps/yard/fetch_textures.py
-#   原始下载放 assets-src/maps/yard/download/（已 gitignore，体积大，随时可重新下载）
+#   原始下载放 assets-src/maps/yard/raw/（不进 git，云盘有备份，也随时可重新下载）
 #   成品放 assets/maps/yard/：贴图转 WebP，HDRI 原样复制
 #
 # 换材质：改下面的 TEXTURES，再跑一次脚本；js/world.js 的 SURFACES 按 key 取文件，
@@ -14,7 +14,7 @@ import json, os, shutil, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '../../..'))
-DL = os.path.join(HERE, 'download')
+DL = os.path.join(HERE, 'raw')
 OUT = os.path.join(ROOT, 'assets/maps/yard')
 
 RES = '2k'          # 下载的分辨率（Poly Haven 提供 1k / 2k / 4k）

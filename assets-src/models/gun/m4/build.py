@@ -1,8 +1,8 @@
 # ============================================================
 # M4 第一人称枪模：把原始模型加工成游戏用的 glb
 #
-# 原始模型：m4-download.glb（模型文件内标注作者 H.John、CC0，见 assets/LICENSES.md）
-# 运行：blender -b --factory-startup -P assets-src/models/gun/m4.py -- 输出.glb
+# 原始模型：raw/m4-download.glb（模型文件内标注作者 H.John、CC0，见 assets/LICENSES.md）
+# 运行：blender -b --factory-startup -P assets-src/models/gun/m4/build.py -- 输出.glb
 # 然后：node tools/glb.mjs optimize 输出.glb assets/models/gun/m4.glb --texture-size 2048
 #
 # 原始模型按零件分好了物体（Receiver、Stock、Scope、Magazine、BoltCarrier、ChargingHandle、Sling），
@@ -21,7 +21,7 @@
 import bpy, bmesh, mathutils, math, sys, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, 'm4-download.glb')
+SRC = os.path.join(HERE, 'raw', 'm4-download.glb')   # 原始下载在云盘：tools/drive.sh pull models/gun/m4
 OUT = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else '/tmp/m4.glb'
 
 LENGTH = 0.84         # 全长（枪托拉开）

@@ -1,9 +1,10 @@
 # ============================================================
-# 沙袋底模整理：TripoSG 原始输出（约 100 万面）→ triposg/*.glb（6 万面，进仓库）（#132）
+# 沙袋底模整理：TripoSG 原始输出 raw/（约 100 万面，在云盘）→ base/*.glb（6 万面，进仓库）（#132）
 #   blender -b --factory-startup --python assets-src/maps/yard/props/sandbag/prep_triposg.py
 #
-# 原始输出在 tools/out/colab/sandbag/（不进仓库），丢了按同样的图和种子重新生成：
-#   SEEDS=42,7 tools/colab/triposg.sh tools/out/colab/sandbag assets-src/maps/yard/props/sandbag/triposg/reference-{main,plump,torn}.jpeg
+# 原始输出在 raw/（不进仓库，在云盘：tools/drive.sh pull maps/yard/props/sandbag），丢了按同样的图和种子重新生成：
+#   SEEDS=42,7 tools/colab/triposg.sh assets-src/maps/yard/props/sandbag/raw assets-src/maps/yard/props/sandbag/ref/{main,plump,torn}.jpeg
+#   （输出文件名按图名：<图名>-s<种子>.glb；现有的原始输出是按旧图名 reference-<图名> 生成的）
 #   （只用到 main 的 42、7 和 plump、torn 的 42；flat 那张生成得不好，没用）
 # 做三件事：
 # 1. 摆正：TripoSG 出来的袋子带一点倾斜（参考图是斜着俯拍的），按主成分分析把最短的轴（厚度）转到竖直，
@@ -16,11 +17,10 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, '../../../../..'))
-RAW = os.path.join(ROOT, 'tools/out/colab/sandbag')
-DST = os.path.join(HERE, 'triposg')
+RAW = os.path.join(HERE, 'raw')
+DST = os.path.join(HERE, 'base')
 TRIS = 60000
-# 底模名 → 原始输出（triposg/reference-<参考图>-s<种子>.glb；参考图是负责人用 Gemini 画的）
+# 底模名 → 原始输出（raw/reference-<参考图>-s<种子>.glb；参考图是负责人用 Gemini 画的）
 SOURCES = {'main-s42': 'reference-main-s42', 'main-s7': 'reference-main-s7',
            'plump-s42': 'reference-plump-s42', 'torn-s42': 'reference-torn-s42'}
 

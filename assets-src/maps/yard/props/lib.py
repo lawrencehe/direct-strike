@@ -12,7 +12,7 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '../../../..'))
-DL = os.path.abspath(os.path.join(HERE, '../download'))      # 原始下载，已 gitignore
+DL = os.path.abspath(os.path.join(HERE, '../raw'))           # 原始下载（Poly Haven），不进 git，在云盘
 OUT = os.path.join(ROOT, 'tools/out/props')                  # 中间产物（烘焙图、未压缩的 glb）
 os.makedirs(DL, exist_ok=True)
 os.makedirs(OUT, exist_ok=True)

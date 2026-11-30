@@ -34,7 +34,8 @@
 - 工具链在 `tools/`，安装用 `tools/setup.sh`。
 - 做负责人指定的 issue 用 `/issue`，验证用 `/verify`，模型用 `/glb`，图片用 `/img`，骨骼动画用 `/rig`，AI 生成底模用 `/tripo`，地图用 `/map`，提交推送部署一条龙用 `/deploy`，回滚和线上排查用 `/rollback`，分析真机录像用 `/analyze`。命令和参数速查见 `docs/tools.md`。
 - 改完代码或资源要先跑 `/verify`，玩法逻辑的改动再写针对性测试（`docs/testing.md`）。
-- 这台机器没有 GPU：截图和报错可信，帧率不可信。要真 GPU 用 Mac mini：`tools/mac.sh node tools/verify.mjs`（`docs/tools.md`）。真机上的帧率、动画和手感问题，让负责人用游戏里的开发者模式录下来上传，
+- 这台机器没有 GPU：截图和报错可信，帧率不可信。要真 GPU 用 Mac mini：`tools/mac.sh node tools/verify.mjs`（`docs/tools.md`）；
+  影响性能的改动（模型、贴图、特效、渲染、每帧逻辑）发版前在 Mac mini 上和 `main` 比一次帧率（`docs/workflow.md`）。真机上的帧率、动画和手感问题，让负责人用游戏里的开发者模式录下来上传，
   再用 `/analyze <编号>`（`tools/devlog/analyze.mjs`）看报告、曲线和视频帧（`docs/devmode.md`）。
 
 ## 约定
@@ -45,11 +46,12 @@
   **Claude 在 GitHub 上用机器账号 `primorigin`**（负责人是 `lawrencehe`），负责人说"给 primorigin 处理"和"给 Claude 处理"一样，配置见 `docs/tools.md`。
   **开 issue 只是记录**；负责人在会话里说"ISSUE51 / #51 / 做 51"才做那一条，用 `/issue` skill 走完接手 → 开发 → PR 待验收 → 上线，Claude 不自己挑 issue（`docs/workflow.md`）。
   流程标签（`Claude处理中`、`等你回复`、`待验收`）只改负责人指定的那条 issue 的，`已上线` 由 ship.sh 打。
+- **云盘**（负责人的 Google Drive 项目文件夹）：负责人在 `inbox/` 给大文件；给朋友看的模型用 `tools/drive.sh preview` 出图和视频，**负责人说要分享才**放进 `share/`。只碰这个文件夹，不放密钥、令牌、玩家数据，仓库里不写文件夹链接。
 - 中文：注释、文档、提交信息都用中文。提交信息格式 `vX.Y：一句话摘要`，正文列要点，每个上线的版本都打 tag（`ship.sh --tag`）。
 - 发版时版本号改两处：`README.md` 标题和 `index.html` 的 `<small>vX.Y</small>`。
-- `refer/` 是用户的创意草图，已 gitignore，不要删、不要提交；用户说"看图"就是指这里，动手前先看图。
+- `refer/` 是用户的创意草图和参考图（按 `guns/`、`props/`、`ui/` 等分类），已 gitignore，不要删、不要提交；源头在负责人云盘的 `refer/`，`tools/drive.sh refer pull` 同步。用户说"看图"就是指这里，动手前先看图。
 - 项目方向：1v1 对战框架优先，创意玩法由用户自己加，不要擅自扩展玩法。
-- **枪械、人物、地图一律用 Blender 建模导出 glb，不再用 JS 几何体或 Canvas 画贴图。** 建模脚本和母版放 `assets-src/`，先渲染预览图给用户确认再接进游戏。特效和 UI 除外。详见 `docs/decisions.md`。
+- **枪械、人物、地图一律用 Blender 建模导出 glb，不再用 JS 几何体或 Canvas 画贴图。** 建模脚本和母版放 `assets-src/<分类>/<名字>/`（资产总表 `assets-src/README.md`），原始大文件放它的 `raw/`：不进 git，放负责人的 Google Drive（`tools/drive.sh`，`docs/tools.md` 的"云盘"）。先渲染预览图给用户确认再接进游戏。特效和 UI 除外。详见 `docs/decisions.md`。
   Tripo（AI 生成 3D）只出底模，必须进 Blender 修整；花积分前先报价、负责人同意再跑（`/tripo`，#72）。
 - 新资源加地图时按地图拆分、按需加载，首次下载体积保持小。资源用 CC0 / MIT / CC BY 4.0，登记在 `assets/LICENSES.md`；CC BY 要写清署名（作者、链接、授权、改动），不用 NC / ND / SA。
 - 可调数值放进 `js/config.js`，带中文注释。
