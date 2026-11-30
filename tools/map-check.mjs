@@ -2,7 +2,7 @@
 // 地图检查：从运行中的游戏读取真实的碰撞盒和点位（不依赖地图怎么写），输出校验结果和俯视图。
 // 检查：出生点/巡逻点是否卡住或走不到、碰撞盒是否明显互相穿插（穿插只提示，不算失败）。
 // 俯视图上画网格坐标（字母 = 东西，数字 = 南北）、物体和点位的编号、区域名、备注标记（#115），和负责人沟通时用。
-// 连通性按玩家碰撞盒和 stepHeight 算步行可达，含台阶和高台，不算跳跃。
+// 连通性按玩家碰撞盒和 stepHeight 算步行可达，含台阶、高台和梯子（梯子脚下走得到，就算箱顶上梯子那头也走得到，#144），不算跳跃。
 //   node tools/map-check.mjs [--map maps/新地图.json | --map <上传编号>]        有问题时退出码为 1
 // 不传 --map 时检查 config.js 当前使用的地图。
 import fs from 'node:fs';
@@ -33,7 +33,7 @@ const m = await page.evaluate(() => {
   const w = game.world, P = Game.Config.player;
   return {
     boxes: w.colliders.map((c) => [c.min.x, c.min.y, c.min.z, c.max.x, c.max.y, c.max.z]),
-    spawns: w.spawns, nav: w.navPoints, range: w.rangeSpawn, bounds: w.bounds, map: w.map,
+    spawns: w.spawns, nav: w.navPoints, range: w.rangeSpawn, bounds: w.bounds, map: w.map, ladders: w.ladders || [],
     radius: P.radius, height: P.height, step: P.stepHeight,
   };
 });
@@ -55,6 +55,7 @@ function standAt(x, z, y) {
   return top;
 }
 const key = (i, j, y) => `${i},${j},${Math.round(y * 20)}`;
+const issues0 = [];
 const seen = new Set(), reachable = new Set();
 {
   const stack = [];
@@ -65,11 +66,29 @@ const seen = new Set(), reachable = new Set();
     seen.add(key(i, j, h)); reachable.add(`${i},${j}`);
     stack.push([i, j, h]);
   };
+  const flood = () => {
+    while (stack.length) {
+      const [i, j, y] = stack.pop();
+      push(i + 1, j, y); push(i - 1, j, y); push(i, j + 1, y); push(i, j - 1, y);
+    }
+  };
   push(Math.round((m.spawns[0].x - x0) / G), Math.round((m.spawns[0].z - z0) / G), 0);
-  while (stack.length) {
-    const [i, j, y] = stack.pop();
-    push(i + 1, j, y); push(i - 1, j, y); push(i, j + 1, y); push(i, j - 1, y);
+  flood();
+  // 梯子（#144）：脚下（离箱壁 0.6 米）走得到，就从箱顶上梯子那头（往里 0.5 米）接着找，直到没有新的梯子接上
+  const cellOf = (l, off) => [Math.round((l.x + l.nx * off - x0) / G), Math.round((l.z + l.nz * off - z0) / G)];
+  const climbed = new Set();
+  for (let again = true; again;) {
+    again = false;
+    for (const [k, l] of m.ladders.entries()) {
+      if (climbed.has(k)) continue;
+      const [i, j] = cellOf(l, 0.6);
+      if (!seen.has(key(i, j, l.y0))) continue;
+      climbed.add(k); again = true;
+      push(...cellOf(l, -0.5), l.top);
+      flood();
+    }
   }
+  m.ladders.forEach((l, k) => { if (!climbed.has(k)) issues0.push(`梯子 ${l.id || k} (${l.x}, ${l.z}) 脚下走不到或顶上站不了人`); });
 }
 // 点位用地图文件里的编号（S1、N3…）；spawns[0] 是玩家开局（start），spawns[3] 是兜底（fallback）
 const E = m.map.entities;
@@ -77,7 +96,7 @@ const points = [
   ...E.filter((e) => e.type === 'spawn').map((e) => ({ name: e.id, x: e.x, z: e.z, kind: 'spawn', yaw: e.yaw || 0, tag: e.start ? '开局' : e.fallback ? '兜底' : '' })),
   ...E.filter((e) => e.type === 'nav').map((e) => ({ name: e.id, x: e.x, z: e.z, kind: 'nav' })),
 ];
-const issues = [];
+const issues = issues0;
 // 对决和波次依赖这个约定：spawns[0] 是玩家（start），z<0 的是 NPC 一侧，spawns[3] 是 NPC 的兜底位置（fallback）
 if (m.spawns.length < 4) issues.push(`出生点只有 ${m.spawns.length} 个，至少要 4 个`);
 if (!m.spawns.some((s) => s.z < 0)) issues.push('没有 z<0 的出生点，NPC 没地方出生');
@@ -134,6 +153,8 @@ for (const r of m.map.regions || []) {
 }
 const shade = (top) => { const t = Math.min(top / 8, 1); const c = Math.round(190 - 140 * t); return `rgb(${c},${c + 6},${c + 14})`; };
 for (const b of [...solid].sort((p, q) => p[4] - q[4])) svg += `<rect x="${X(b[0])}" y="${Z(b[2])}" width="${((b[3] - b[0]) * S).toFixed(1)}" height="${((b[5] - b[2]) * S).toFixed(1)}" fill="${shade(b[4])}" stroke="#333" stroke-width="0.5"/>`;
+// 梯子（#144）：贴着箱壁的一道橙色粗线
+for (const l of m.ladders) svg += `<line x1="${X(l.x - l.tx * 0.25 + l.nx * 0.17)}" y1="${Z(l.z - l.tz * 0.25 + l.nz * 0.17)}" x2="${X(l.x + l.tx * 0.25 + l.nx * 0.17)}" y2="${Z(l.z + l.tz * 0.25 + l.nz * 0.17)}" stroke="#e65100" stroke-width="4"/>`;
 // 物体编号：写在物体中心（白底，方块深色时也看得清）
 const label = (x, z, t, color = '#222') => `<text x="${X(x)}" y="${+Z(z) + 4}" text-anchor="middle" fill="${color}" font-size="10" font-weight="bold" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(t)}</text>`;
 for (const o of m.map.layout.objects) {

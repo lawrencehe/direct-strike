@@ -32,6 +32,7 @@ OBJECTS = {
     'truck':       dict(label='货车（车头朝北）', shape='inst', rot=None, fields=['x', 'z', 'color'], size=(2.5, 3.3, 7.7)),
     'lampPost':    dict(label='灯柱', shape='inst', rot=None, fields=['x', 'z'], size=(0.2, 7, 0.2)),
     'model':       dict(label='模型', shape='inst', rot='rot', fields=['model', 'x', 'y?', 'z', 'rot?'], size=(1, 1, 1)),
+    'ladder':      dict(label='梯子（贴着箱壁，原点在箱壁上）', shape='inst', rot='rot', fields=['x', 'y?', 'z', 'rot?', 'h?'], size=(0.5, 2.74, 0.2)),
     'box':         dict(label='方块', shape='box', fields=['size', 'pos', 'material', 'collide?', 'shoot?']),
     'blocker':     dict(label='空气墙（看不见的碰撞）', shape='box', fields=['size', 'pos']),
     'proxy':       dict(label='碰撞方块', shape='box', fields=['size', 'pos', 'model?', 'material?', 'shoot?']),

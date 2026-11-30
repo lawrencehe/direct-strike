@@ -89,6 +89,7 @@ Game.Bots = (function () {
       this.pathIdx = 0;
       this.pathGoal = new THREE.Vector3();
       this.repathT = 0;
+      this.climb = null;               // 正在爬梯子（#144）：{ l 梯子, up, phase: 'align' | 'climb' | 'mount' }
 
       this.deathTimer = 0;
       this.aimPoint = new THREE.Vector3();
@@ -215,6 +216,12 @@ Game.Bots = (function () {
       this.nadeCooldown -= dt;
       this.stunCool -= dt;
       this.repathT -= dt;
+      // 爬梯子（#144）：爬完再说，爬的时候不走路线、不开枪、不丢雷（还在看，看见了爬完就打）
+      if (this.climb) {
+        this.updateClimb(dt);
+        this.syncModel(dt);
+        return false;
+      }
       if (this.blind <= 0 && this.stun <= 0 && !this.throwing) this.considerGrenade(dist);
 
       // ---- 根据状态决定：往哪走、多快、面朝哪 ----
@@ -281,7 +288,7 @@ Game.Bots = (function () {
           this.searchPause -= dt;
           mx = mz = 0;
         } else if (!this.reachedSpot(Math.hypot(mx, mz))) {
-          [mx, mz] = this.steer(this.searchPos.x, this.searchPos.z, this.searchPos.y);   // 绕着掩体走过去（#92），目标在箱顶上就走楼梯上去（#141）
+          [mx, mz] = this.steer(this.searchPos.x, this.searchPos.z, this.searchPos.y);   // 绕着掩体走过去（#92），目标在箱顶上就爬梯子上去（#141、#144）
         } else {
           // 到了（或者走近了已经看清那里）还没看见：站住张望一下，再去附近下一个"从这看不到"的地方（人多半躲在掩体后面）
           this.searchVisited.push(this.searchPos.clone());
@@ -410,7 +417,7 @@ Game.Bots = (function () {
     // 往 (tx, tz) 去，这一帧该朝哪走（#92）：按 nav.js 的 A* 路线一个拐角一个拐角地走，
     // 不再朝目标直线撞——两个箱子夹出的凹角挡在中间时直线会卡死在角里。
     // 目标挪动超过 1 米、隔 nav.repath 秒、卡住时重新算路；算不出路（被围住、在地图外）就直线走。
-    // ty 是目标脚下的高度：玩家、巡逻点在集装箱顶上时，按这个高度找到箱顶的格点，路线自然经过楼梯（#141）；
+    // ty 是目标脚下的高度：玩家、巡逻点在集装箱顶上时，按这个高度找到箱顶的格点，路线自然经过梯子（#144）；
     // 不给高度会被当成地面，NPC 只走到箱子脚下
     steer(tx, tz, ty = 0) {
       const nav = this.mgr.nav, C = Game.Config.bots.nav;
@@ -424,11 +431,54 @@ Game.Bots = (function () {
         this.repathT = C.repath * rand(0.8, 1.2);   // 错开，几个 NPC 不在同一帧算
       }
       const P = this.path;
-      // 拐角算走到了：水平 reach 以内，高度也差不多（楼梯上的拐角，水平到了但还在低一级上不算，#141）
+      // 拐角算走到了：水平 reach 以内，高度也差不多（台阶上的拐角，水平到了但还在低一级上不算，#141）
       while (this.pathIdx < P.length && Math.hypot(P[this.pathIdx].x - this.pos.x, P[this.pathIdx].z - this.pos.z) < C.reach &&
              Math.abs(P[this.pathIdx].y - this.pos.y) < 0.3) this.pathIdx++;
       if (this.pathIdx >= P.length) return straight;   // 走完了（最后一个点是离目标最近的可走点），剩下一点直线过去
-      return [P[this.pathIdx].x - this.pos.x, P[this.pathIdx].z - this.pos.z];
+      const q = P[this.pathIdx];
+      if (q.ladder) {
+        // 下一个点要爬梯子才到（#144）：先走到梯子脚下（往上爬）/ 箱顶上梯子那头（往下爬），到了就切成爬梯子
+        const l = q.ladder, up = q.climb > 0, off = up ? RADIUS + 0.3 : -0.45;
+        const sx = l.x + l.nx * off, sz = l.z + l.nz * off;
+        if (Math.hypot(sx - this.pos.x, sz - this.pos.z) < 0.35 && Math.abs(this.pos.y - (up ? l.y0 : l.top)) < 0.3) {
+          this.climb = { l, up, phase: up ? 'align' : 'mount' };
+          this.vel.set(0, 0, 0);
+          return [0, 0];
+        }
+        return [sx - this.pos.x, sz - this.pos.z];
+      }
+      return [q.x - this.pos.x, q.z - this.pos.z];
+    }
+
+    // 爬梯子（#144）：不走物理，直接按阶段挪位置，面朝箱壁。
+    //   往上：align 贴到梯子前（离箱壁 RADIUS + 3 厘米）→ climb 往上爬到箱顶高度 → mount 往箱顶里走 0.5 米，完了接着走路线
+    //   往下：mount 从箱顶走到梯子上方 → climb 往下爬到地面
+    updateClimb(dt) {
+      const c = this.climb, l = c.l, L = Game.Config.ladder;
+      const wall = RADIUS + 0.03;
+      const toward = (x, z, speed) => {   // 水平往 (x, z) 挪，到了返回 true
+        const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz), s = speed * dt;
+        if (d <= s) { this.pos.x = x; this.pos.z = z; return true; }
+        this.pos.x += dx / d * s; this.pos.z += dz / d * s;
+        return false;
+      };
+      this.yaw = yawTo(-l.nx, -l.nz);
+      this.vel.set(0, 0, 0);
+      if (c.up) {
+        if (c.phase === 'align' && toward(l.x + l.nx * wall, l.z + l.nz * wall, 1.5)) c.phase = 'climb';
+        else if (c.phase === 'climb') {
+          this.pos.y += L.botSpeed * dt;
+          if (this.pos.y >= l.top) { this.pos.y = l.top; c.phase = 'mount'; }
+        } else if (c.phase === 'mount' && toward(l.x - l.nx * 0.5, l.z - l.nz * 0.5, 1.5)) this.climb = null;
+      } else {
+        if (c.phase === 'mount' && toward(l.x + l.nx * wall, l.z + l.nz * wall, 1.5)) c.phase = 'climb';
+        else if (c.phase === 'climb') {
+          this.pos.y -= L.botSpeed * dt;
+          if (this.pos.y <= l.y0) { this.pos.y = l.y0; this.climb = null; }
+        }
+      }
+      if (!this.climb) { this.progressTimer = 0; this.progressFrom.copy(this.pos); this.repathT = 0; }
+      this.updateBox();
     }
 
     // 搜索点算不算查看过了：走到 2 米内，或者 5 米内已经能看清那里（点贴着箱子时走不到正上方）
@@ -770,10 +820,16 @@ Game.Bots = (function () {
       // 出生保护：模型一闪一闪（#97）。只是不画，射线照样打得到（打到也不掉血）
       this.model.root.visible = !(this.protect > 0 && Math.floor(this.protect * Game.Config.spawnProtect.blinkRate * 2) % 2 === 1);
       // 朝向和速度一起交给模型：它自己决定腿朝哪、上半身扭多少、动画播到哪
-      this.model.setMotion(this.vel.x, this.vel.z, this.yaw, dt);
+      // 爬梯子（#144，简版动作）：腿按朝箱壁走的样子原地倒腾，枪口朝上
+      const cl = this.climb && this.climb.phase === 'climb' ? this.climb.l : null;
+      if (cl) this.model.setMotion(-cl.nx * 1.4, -cl.nz * 1.4, this.yaw, dt);
+      else this.model.setMotion(this.vel.x, this.vel.z, this.yaw, dt);
 
       // 交战时枪口跟着玩家抬高/压低，其他时候平举
-      if (this.state === 'combat' && this.mgr.player.alive && !this.throwing && this.lookAway <= 0) {
+      if (cl) {
+        this.aimPoint.set(this.pos.x - cl.nx, this.pos.y + 10, this.pos.z - cl.nz);
+        this.model.aimAt(this.aimPoint);
+      } else if (this.state === 'combat' && this.mgr.player.alive && !this.throwing && this.lookAway <= 0) {
         this.aimPoint.copy(this.mgr.player.position);
         this.aimPoint.y += 0.76 * this.mgr.player.height;
         this.model.aimAt(this.aimPoint);
@@ -798,7 +854,7 @@ Game.Bots = (function () {
       this.colliders = world.colliders;
       // 寻路格子（#92）：按地图的碰撞盒建一次，NPC 共用。半径比 NPC 实际的大一点，路线离墙留余量
       const N = Game.Config.bots.nav;
-      this.nav = new Game.Nav.Grid(world.colliders, { cell: N.cell, radius: RADIUS + N.margin, height: HEIGHT, step: Game.Config.bots.stepHeight, support: RADIUS });
+      this.nav = new Game.Nav.Grid(world.colliders, { cell: N.cell, radius: RADIUS + N.margin, height: HEIGHT, step: Game.Config.bots.stepHeight, support: RADIUS, ladders: world.ladders || [] });
       this.obstacles = world.shootables;  // 挡视线、挡子弹的静态物体
       this.bots = [];
       this.raycaster = new THREE.Raycaster();

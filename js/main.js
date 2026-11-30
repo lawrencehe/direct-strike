@@ -173,6 +173,7 @@ function startGame(mapData, { input, audio, hud, ui }) {
   const effects = new Game.Effects(scene, world.colliders);
   effects.camera = camera;   // 血雾按距离放大（#116）
   const player = new Game.Player(camera, world.colliders, world.spawn);
+  player.ladders = world.ladders || [];   // 爬梯子（#144）
 
   // 武器射线能打到的所有物体。内容随模式和 NPC 生死变化，所以用同一个数组原地更新
   const shootables = [];
