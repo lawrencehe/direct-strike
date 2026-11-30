@@ -40,7 +40,7 @@ if (LIST) {
     try { m = JSON.parse(fs.readFileSync(path.join(DATA, id, 'meta.json'))).client || {}; } catch (e) { /* 没有就算了 */ }
     const files = fs.readdirSync(path.join(DATA, id));
     if (m.kind === 'map') { console.log(`${id}  ${m.version || ''}  地图「${m.map || ''}」  node tools/map-check.mjs --map ${id}`); continue; }   // 上传的本地地图（#115）
-    console.log(`${id}  ${m.version || ''}  ${m.mode || ''}  ${(m.seconds || 0).toFixed?.(0) || ''}s  ${Math.round(m.fps || 0)}fps  标记 ${m.markers ?? '?'}  视频 ${files.filter((f) => f.startsWith('seg-')).length} 片`);
+    console.log(`${id}  ${m.version || ''}  ${m.mode || ''}  ${(m.seconds || 0).toFixed?.(0) || ''}s  ${Math.round(m.fps || 0)}fps  标记 ${m.markers ?? '?'}  视频 ${files.filter((f) => f.startsWith('seg-')).length} 片${m.device ? `  [${m.device}]` : ''}`);   // device：玩家勾了"附带设备信息"才有（#17）
   }
   process.exit(0);
 }
@@ -139,9 +139,24 @@ const m = J.meta;
 const L = [];
 L.push(`# 开发者数据 ${id}`, '');
 L.push(`- 版本 ${m.version}，模式 ${m.mode}，录制于 ${m.recordedAt}`);
-// 隐私：v0.22 起不录设备和浏览器（显卡、系统、屏幕），只有画布大小；显示器刷新率看帧间隔中位数
 L.push(`- 画面：画布 ${m.canvas.w}×${m.canvas.h}${m.pixelRatio ? `（像素比 ${m.pixelRatio}）` : ''}${m.fullscreen ? '，全屏' : ''}`);
 L.push(`- 武器：${m.weapons.rifle} / ${m.weapons.pistol}；录制耗时 平均 ${J.recordCost.avgUs.toFixed(1)}µs，最大 ${J.recordCost.maxUs.toFixed(0)}µs`);
+// 地图和玩家设置（v0.57 起，#17）
+if (m.settings) {
+  const s = m.settings;
+  L.push(`- 设置：地图 ${m.map?.name || m.map?.id || '?'}，天气 ${s.weather}，杀数 ${s.winScore}，灵敏度 ${s.sensitivity}，视野 ${s.fov}°，音量 ${s.volume}，全屏设置 ${s.fullscreen ? '开' : '关'}`);
+}
+// 设备（#17）：玩家勾了"附带设备信息"才有。v0.22 ~ v0.56 一律不录；显示器刷新率看帧间隔中位数，浏览器拿不到显示器和 CPU 型号
+L.push('', '## 设备', '');
+const dv = m.device;
+if (!dv) L.push(m.gpu || m.userAgent ? '（v0.21 的旧数据，设备信息格式不同，见 frames.json.gz 的 meta）' : '没附带（上传时没勾"附带设备信息"）。');
+else {
+  const sc = dv.screen || {}, gp = dv.gpu || {};
+  L.push(`- 浏览器：${dv.browser ? `${dv.browser.name} ${dv.browser.version}` : '?'}，系统 ${dv.os || '?'}`);
+  L.push(`- 屏幕：${sc.w}×${sc.h}，像素比 ${sc.pixelRatio}，色深 ${sc.colorDepth}，色域 ${sc.gamut}，HDR ${sc.hdr ? '是' : '否'}，多屏 ${sc.extended == null ? '不知道' : sc.extended ? '是' : '否'}`);
+  L.push(`- 显卡：${gp.renderer || '?'}（${gp.vendor || '?'}）；WebGL ${gp.webgl}，最大贴图 ${gp.maxTextureSize}，MSAA 最多 ${gp.maxSamples}，抗锯齿 ${gp.antialias ? '开' : '关'}，精度 ${gp.precision}`);
+  L.push(`- CPU ${dv.cpuCores ?? '?'} 个逻辑核，内存 ${dv.memoryGB ? `约 ${dv.memoryGB} GB（浏览器最多报 8）` : '不知道（只有 Chrome / Edge 给）'}`);
+}
 L.push('', '## 帧时间', '');
 L.push(`- ${N} 帧，${(tS[N - 1]).toFixed(1)} 秒；中位 ${median.toFixed(2)}ms（≈ ${hz.toFixed(0)}Hz，多半就是显示器刷新率）`);
 L.push(`- p95 ${pct(dts, 0.95).toFixed(1)}ms，最慢 1% ${pct(dts, 0.99).toFixed(1)}ms，最慢 ${dts.at(-1).toFixed(1)}ms`);

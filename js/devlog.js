@@ -415,6 +415,9 @@ Game.DevLog = (() => {
   // ============================================================
   // 设置里的"开发者"栏：解锁、开关、统计、上传
   // ============================================================
+  // 上传 / 下载时附带设备信息（#17）：默认不勾，也不记住，每次打开页面都要玩家自己勾
+  let withDevice = false;
+
   const Panel = (() => {
     const $ = (id) => document.getElementById(id);
     let busy = false;
@@ -432,6 +435,7 @@ Game.DevLog = (() => {
         $('dev-pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); unlock($('dev-pw').value); } });
         $('dev-on').addEventListener('change', (e) => setOn(e.target.checked));
         $('dev-video').addEventListener('change', (e) => { Video.set(e.target.checked); Panel.render(); });
+        $('dev-device').addEventListener('change', (e) => { withDevice = e.target.checked; });
         $('dev-upload').addEventListener('click', (e) => { e.preventDefault(); upload(); });
         $('dev-download').addEventListener('click', (e) => { e.preventDefault(); download(); });
         $('dev-clear').addEventListener('click', (e) => { e.preventDefault(); clear(); msg('已清空'); });
@@ -448,6 +452,7 @@ Game.DevLog = (() => {
         $('dev-on').checked = on;
         $('dev-video').checked = Video.on;
         $('dev-video').disabled = !on || !Video.supported();
+        $('dev-device').checked = withDevice;
         $('dev-upload').disabled = $('dev-download').disabled = busy || !on || !count;
         $('dev-clear').disabled = busy || !count;
         $('dev-state').textContent = !token ? '需要密码' : on ? '录制中（只录战斗中的帧）' : '已解锁，未开启';
@@ -617,15 +622,78 @@ Game.DevLog = (() => {
     let config = null;
     try { config = JSON.parse(JSON.stringify(Game.Config)); } catch (e) { /* 有循环引用就不带 */ }
     return {
-      // 隐私：只录游戏本身的东西（版本、画面大小、设置、帧数据）。不录浏览器、系统、显卡型号、屏幕这些设备信息，
-      // 服务器也不记 IP（docs/devmode.md 的"隐私"）
+      // 隐私（docs/devmode.md 的"隐私"）：默认只录游戏本身的东西（版本、画面大小、地图和设置、帧数据）；
+      // 设备信息（浏览器、系统、屏幕、显卡、CPU、内存）只在玩家勾了"附带设备信息"时才有（#17）。服务器不记 IP
       version: ver, recordedAt: new Date().toISOString(),
       canvas: { w: cv.width, h: cv.height }, pixelRatio: g.renderer.getPixelRatio(),
       fullscreen: !!document.fullscreenElement,
       mode: g.hud.mode, weapons: { rifle: Game.Settings.get('rifle'), pistol: Game.Settings.get('pistol') },
+      map: { id: Game.Config.map, name: (g.ui && g.ui.world && g.ui.world.mapName) || '' },
+      settings: Game.Settings.all(),
       markers, video: Video.on ? { mime: Video.mime, ...C.video } : null,
       bindings: g.input.bindings, config,
+      device: withDevice ? device() : null,
     };
+  }
+
+  // 设备信息（#17）：玩家勾了"附带设备信息"才收。只取排查画面和性能问题用得上的：
+  // 浏览器名和主版本、系统名（不带完整的浏览器标识字符串和系统版本）、屏幕、显卡、CPU 逻辑核数、内存。
+  // 不收 IP、语言、时区、位置、网址。浏览器拿不到显示器型号和 CPU 型号；内存只有 Chrome / Edge 给，而且是粗略值（最多报 8）
+  function device() {
+    const ua = navigator.userAgent;
+    const uad = navigator.userAgentData;
+    let browser = null;
+    if (uad && uad.brands) {
+      const known = ['Microsoft Edge', 'Opera', 'Brave', 'Google Chrome', 'Chromium'];
+      const b = known.map((n) => uad.brands.find((x) => x.brand === n)).find(Boolean)
+        || uad.brands.find((x) => !/not.?a.?brand/i.test(x.brand));
+      if (b) browser = { name: b.brand.replace(/^Google /, ''), version: b.version };
+    }
+    if (!browser) {
+      const m = ua.match(/(Edg|OPR|Firefox|FxiOS|CriOS|Chrome)\/(\d+)/) || ua.match(/Version\/(\d+)[\d.]* (?:Mobile\/\S+ )?Safari/);
+      const names = { Edg: 'Edge', OPR: 'Opera', FxiOS: 'Firefox', CriOS: 'Chrome' };
+      if (m && m.length === 3) browser = { name: names[m[1]] || m[1], version: m[2] };
+      else if (m) browser = { name: 'Safari', version: m[1] };
+    }
+    const os = (uad && uad.platform) || (/iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS'
+      : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : '');
+    const mq = (q) => window.matchMedia && window.matchMedia(q).matches;
+    const scr = window.screen || {};
+    const gl = g.renderer.getContext();
+    let gpu = null;
+    try {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const caps = g.renderer.capabilities;
+      gpu = {
+        renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+        vendor: dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
+        webgl: caps.isWebGL2 ? 2 : 1,
+        maxTextureSize: caps.maxTextureSize,
+        maxSamples: caps.maxSamples || 0,
+        antialias: !!(gl.getContextAttributes() || {}).antialias,
+        precision: caps.precision,
+      };
+    } catch (e) { /* 拿不到就不带 */ }
+    return {
+      browser, os,
+      screen: {
+        w: scr.width, h: scr.height, pixelRatio: window.devicePixelRatio, colorDepth: scr.colorDepth,
+        gamut: mq('(color-gamut: rec2020)') ? 'rec2020' : mq('(color-gamut: p3)') ? 'p3' : 'srgb',
+        hdr: mq('(dynamic-range: high)'),
+        extended: typeof scr.isExtended === 'boolean' ? scr.isExtended : null,   // 接了不止一块屏幕（只有 Chrome / Edge 给）
+      },
+      gpu,
+      cpuCores: navigator.hardwareConcurrency || null,
+      memoryGB: navigator.deviceMemory || null,
+    };
+  }
+
+  // 一行简称，放进上传摘要（服务器 meta.json，analyze --list 看）：Chrome 142 · macOS · Apple M4 · 3840×2160@2x
+  function deviceBrief(d) {
+    if (!d) return undefined;
+    const gpu = d.gpu && String(d.gpu.renderer).replace(/^ANGLE \((.*)\)$/, '$1').replace(/ANGLE Metal Renderer: /, '').slice(0, 60);
+    return [d.browser && `${d.browser.name} ${d.browser.version}`, d.os, gpu, d.screen && `${d.screen.w}×${d.screen.h}@${d.screen.pixelRatio}x`]
+      .filter(Boolean).join(' · ').slice(0, 160);
   }
 
   async function gzip(text) {
@@ -644,7 +712,7 @@ Game.DevLog = (() => {
       const segs = Video.segments.filter((s) => s.blob);
       const m = frames.meta;
       const brief = { version: m.version, frames: count, seconds: frames.stats.seconds,
-        fps: frames.stats.fps, markers, videoSegments: segs.length, mode: m.mode };
+        fps: frames.stats.fps, markers, videoSegments: segs.length, mode: m.mode, device: deviceBrief(m.device) };
       const { id } = await api('POST', '/uploads', { meta: brief });
       const total = 1 + segs.length;
       Panel.msg(`上传中 1 / ${total}（帧数据 ${(blob.size / 1048576).toFixed(1)} MB）…`);

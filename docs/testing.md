@@ -91,7 +91,8 @@ await g.close();
 | `tools/tests/mapkit.mjs` | #115：Blender 地图工具打包、装进临时 Blender；打开 yard 再导出逐字节相同；模拟挪、转、复制、加点位后导出的字段；改过的地图过 map-check；游戏里载入本地地图、平台碰撞跟着挪、上传原文、换回；旧格式不载入。`--ui` 在虚拟显示器里截 Blender 界面、每种东西的面板都画一遍，`--render` 渲染预览图。要几分钟 |
 | `tools/tests/reload-nade-economy.mjs` | #1：自动换弹、换弹中切枪、手雷两道保险、经济（赏金、上限、购买、补给） |
 | `tools/tests/economy-ammo.mjs` | #7：开局 / 重生的钱、限量子弹（打空不换弹、空响）、买子弹和上限、波次补给、NPC 打空跑开、训练场无限 |
-| `tools/tests/devlog.mjs` | #2：开发者模式的解锁、录制开销和零内存分配、事件、录画面的自动关闭保护、上传、分析脚本 |
+| `tools/tests/devlog.mjs` | #2：开发者模式的解锁、录制开销和零内存分配、事件、录画面的自动关闭保护、上传（含"附带设备信息"勾与不勾，#17）、分析脚本 |
+| `tools/tests/sandbag-ghost.mjs`、`sandbag-ghost-rec.mjs` | #133：站在沙袋墙前平移、转头，连续截图 / 用 MediaRecorder 按 60 帧录画布（`tools/mac.sh node …` 在真 GPU 上跑），查移动时的画面问题。不判断通过与否，看输出的图和视频 |
 | `tools/tests/npc-grenade.mjs` | #5：引信从出手算、手雷按露出部位算伤害、推算玩家位置、听枪声、NPC 预演丢雷的准度、雷不卡在 NPC 身上 |
 | `tools/tests/npc-nav.mjs` | #92：NPC 寻路。关掉寻路时 NPC 卡在卡车和集装箱的死角里（对照），开着能绕出来；#92 原来的复现（从 (0,0) 掩体里出发）；路线每段走得通；能算到平台顶上；随机 16 对点都走得到。测试里把 `reachedSpot` 换成"真走到 1 米内"，原逻辑 5 米内看得见就算查看过 |
 | `tools/tests/npc-loadout-scan.mjs` | #54（玩家要"看不见"时停在地图外、不推 `player.update`，否则掉出地图被拉回出生点、被 NPC 看见）：NPC 随机挑 loadout 里的枪、手上是 glb 枪模、数值和枪声按那把枪；巡逻边走边张望；听到枪声直奔；搜索去推算位置和附近看不到的点。截图看 NPC 的手握没握在枪上 |
