@@ -134,4 +134,5 @@ cd $WT && tools/ship.sh -m <提交信息文件> -c N --tag   # 还有没提交�
 - `main` 只能在一个 worktree 里检出：`ship.sh` 合并后 `main` 被占着就用分离头指针切到 `origin/main` 部署，不用管。
 - 从 worktree 部署是安全的：`deploy.sh` 把 Caddyfile 复制到固定的 `/home/donkey/fps-conf/Caddyfile` 再挂。
 - GitHub 评论发不了图片（没有上传附件的接口），截图在会话里给负责人看，评论里用文字描述。
-- worktree 做完不删（和分支一样留着）；下次同一个 issue 直接用。
+- 上线后 `ship.sh` 自动删掉 worktree（分支保留）；没上线前同一个 issue 接着用同一个 worktree，上线后还要改就重新建（#136）。
+- 新 worktree 里没有原始大文件（`assets-src/**/raw/`），要跑加工脚本先 `tools/drive.sh pull <前缀>`；加了原始文件要 `tools/drive.sh push`，否则上线时 worktree 会被保留。
