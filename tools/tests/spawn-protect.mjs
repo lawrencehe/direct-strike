@@ -1,7 +1,7 @@
-// #97 的针对性测试：出生点和出生保护
-//   1. 出生点 6 个，都不是开阔地：从地图中央、对面三个出生点看过来，至少挡住一半视线（#50，不要求完全挡死）
-//   2. 对决开局：NPC 出生在离玩家最远的点；玩家重生、NPC 重生都选离对方现在位置最远的点
-//   3. 波次：NPC 都出生在离玩家远的那一半，位置不卡在掩体里
+// #97、#145 的针对性测试：出生点和出生保护
+//   1. 出生点都不是开阔地：从地图中央、对面的出生点看过来，至少挡住一半视线（#50，不要求完全挡死）
+//   2. 挑出生点（#145）：避开对方看得见的点和近处、随机、不连着重复；都不行时退到看不见的点里最远的；玩家和 NPC 重生都走这套
+//   3. 波次：NPC 都离玩家够远，位置不卡在掩体里
 //   4. 玩家出生保护：不掉血、HUD 显示"出生保护"，到时间消失后正常掉血；开枪提前结束
 //   5. NPC 出生保护：打不掉血（没有命中提示）、模型闪烁；到时间后恢复；NPC 开枪提前结束
 // 用法（在仓库根目录）：node tools/tests/spawn-protect.mjs
@@ -13,6 +13,7 @@ mkdirSync(OUT, { recursive: true });
 const g = await openGame({ width: 1280, height: 720 });
 const p = g.page;
 let fails = 0;
+const Game_minDist = 15 - 1.5;   // config.js 的 spawnPick.minDist，波次位置会错开 ±1 米
 const check = (ok, name, v) => { if (!ok) fails++; console.log(ok ? 'PASS' : 'FAIL', name, v === undefined ? '' : JSON.stringify(v)); };
 
 await p.evaluate(() => {
@@ -31,7 +32,7 @@ await p.evaluate(() => {
 
 // ---- 1. 出生点和掩体 ----
 // 规则（#50）：出生点不能是一片开阔空地，有障碍物挡住一部分视线就行，不要求完全挡死。
-// 从地图中央（地面、平台上）和对面三个出生点共 5 个位置看站着的人头，至少挡住一半（3 个）
+// 从地图中央（地面、平台上）和对面的出生点看站着的人头，至少挡住一半（中路的点 #145 以 z 正负分南北）
 let r = await p.evaluate(() => {
   game.startMode('duel');
   const mgr = game.bots, S = game.world.spawns;
@@ -44,27 +45,58 @@ let r = await p.evaluate(() => {
   }
   return { n: S.length, res };
 });
-check(r.n >= 4 && r.n <= 6, '出生点 4 ~ 6 个', r.n);
-check(r.res.every((o) => o.blocked >= 3), '每个出生点都不是开阔地：5 条视线至少挡住 3 条', r.res);
+check(r.n >= 4 && r.n <= 9, '出生点 4 ~ 9 个', r.n);
+check(r.res.every((o) => o.blocked >= o.of / 2), '每个出生点都不是开阔地：一半以上的视线被挡住', r.res);
 
-// ---- 2. 对决：离对方最远 ----
+// ---- 2. 挑出生点（#145）：避开对方看得见的点和近处，随机，不连着重复 ----
+// 对方站在这些位置（蹲点）各挑 300 次：挑中的点都看不见、够远；至少分到 2 个点，最多的不超过 80%；不连着两次同一个点
 r = await p.evaluate(() => {
   game.startMode('duel');
-  const bot = game.bots.bots[0], pl = game.player;
-  const start = { d: dist(bot.pos, pl.position), max: farthest(pl.position) };
-  // 玩家重生：NPC 跑到东北角附近，玩家应该在西南 / 南边
-  bot.pos.set(12, 0, -17);
-  const ps = game.bots.playerSpawn();
-  const pRe = { d: dist(ps, bot.pos), max: farthest(bot.pos), at: [ps.x, ps.z] };
-  // NPC 重生：玩家在西南角附近
-  pl.position.set(-12, 0, 17);
-  const b2 = game.bots.spawnBot(0.5, pl.position);
-  const bRe = { d: dist(b2.pos, pl.position), max: farthest(pl.position), at: [b2.pos.x, b2.pos.z] };
-  return { start, pRe, bRe };
+  const mgr = game.bots, S = game.world.spawns, cfg = Game.Config.spawnPick;
+  const spots = [{ x: 0, z: 23.5 }, { x: 0, z: -23.5 }, { x: -12, z: 17 }, { x: 12, z: -17 }, { x: 0, z: 0, y: 1.4 }, { x: -15, z: 8 }, { x: 15, z: -8 }];
+  return spots.map((sp) => {
+    const avoid = new THREE.Vector3(sp.x, sp.y || 0, sp.z), eye = avoid.clone().setY((sp.y || 0) + 1.6);
+    const ok = S.filter((s) => !mgr.spawnSeen(eye, s) && Math.hypot(s.x - sp.x, s.z - sp.z) >= cfg.minDist).length;
+    const cnt = {}; let last = null, repeat = 0, bad = 0;
+    for (let i = 0; i < 300; i++) {
+      const s = mgr.pickSpawn(avoid, [], last);
+      if (s === last) repeat++;
+      last = s;
+      const k = 'S' + (S.indexOf(s) + 1);
+      cnt[k] = (cnt[k] || 0) + 1;
+      if (ok && (mgr.spawnSeen(eye, s) || Math.hypot(s.x - sp.x, s.z - sp.z) < cfg.minDist)) bad++;
+    }
+    return { at: [sp.x, sp.z], ok, cnt, repeat, bad, top: Math.max(...Object.values(cnt)) / 300 };
+  });
 });
-check(Math.abs(r.start.d - r.start.max) < 1e-6, '对决开局：NPC 在离玩家最远的出生点', r.start);
-check(Math.abs(r.pRe.d - r.pRe.max) < 1e-6, '玩家重生：离 NPC 现在的位置最远', r.pRe);
-check(Math.abs(r.bRe.d - r.bRe.max) < 1e-6, 'NPC 重生：离玩家现在的位置最远', r.bRe);
+for (const o of r) console.log('   对方在', JSON.stringify(o.at), '可用', o.ok, '个点，分布', JSON.stringify(o.cnt));
+check(r.every((o) => o.bad === 0), '挑中的点对方都看不见、离对方够远', r.map((o) => [o.at, o.bad]));
+check(r.filter((o) => o.ok >= 2).every((o) => Object.keys(o.cnt).length >= 2 && o.top <= 0.8 && o.repeat === 0), '有两个以上可用点时：随机分到多个点、不连着重复', r);
+// 都看得见 / 都太近时退一步：看不见的里挑最远
+r = await p.evaluate(() => {
+  const mgr = game.bots, cfg = Game.Config.spawnPick, old = cfg.minDist;
+  cfg.minDist = 999;
+  const avoid = new THREE.Vector3(-12, 0, 17), eye = avoid.clone().setY(1.6);
+  const s = mgr.pickSpawn(avoid);
+  cfg.minDist = old;
+  const hidden = game.world.spawns.filter((o) => !mgr.spawnSeen(eye, o)).map((o) => Math.hypot(o.x - avoid.x, o.z - avoid.z));
+  return { d: Math.hypot(s.x - avoid.x, s.z - avoid.z), max: Math.max(...hidden), seen: mgr.spawnSeen(eye, s) };
+});
+check(!r.seen && Math.abs(r.d - r.max) < 1e-6, '没有够远的点：退到看不见的点里最远的', r);
+// 玩家重生、NPC 重生都走这套规则
+r = await p.evaluate(() => {
+  game.startMode('duel');
+  const mgr = game.bots, bot = mgr.bots[0], pl = game.player, cfg = Game.Config.spawnPick;
+  const chk = (s, from) => ({ at: [s.x, s.z], seen: mgr.spawnSeen(new THREE.Vector3(from.x, from.y + 1.6, from.z), s), d: Math.hypot(s.x - from.x, s.z - from.z) });
+  const start = chk(bot.pos, pl.position);
+  bot.pos.set(12, 0, -17);
+  const pRe = chk(mgr.playerSpawn(), bot.pos);
+  pl.position.set(-12, 0, 17);
+  const b2 = mgr.spawnBot(0.5, pl.position);
+  const bRe = chk(b2.pos, pl.position);
+  return { start, pRe, bRe, min: cfg.minDist };
+});
+check([r.start, r.pRe, r.bRe].every((o) => !o.seen && o.d >= r.min), '对决开局、玩家重生、NPC 重生：对方看不见、够远', r);
 
 // ---- 3. 波次 ----
 r = await p.evaluate(() => {
@@ -75,7 +107,7 @@ r = await p.evaluate(() => {
   const pl = game.player;
   return game.bots.bots.map((b) => ({ x: +b.pos.x.toFixed(2), z: +b.pos.z.toFixed(2), d: +dist(b.pos, pl.position).toFixed(1), free: game.bots.isFree(b.pos) }));
 });
-check(r.length === 7 && r.every((b) => b.z < 0 && b.d > 35), '波次：NPC 都在离玩家远的北边', r);
+check(r.length === 7 && r.every((b) => b.d >= Game_minDist), '波次：NPC 都离玩家够远', r);
 check(r.every((b) => b.free), '波次：没有卡在掩体里', r.filter((b) => !b.free));
 
 // ---- 4. 玩家出生保护 ----
