@@ -106,7 +106,7 @@ def grid_size(m):
 PREFIX = {
     'lampPost': 'L', 'model': 'M', 'container': 'C', 'jersey': 'J', 'sandbags': 'SB', 'barrel': 'B', 'barrelLying': 'B',
     'tires': 'T', 'ammoCrates': 'A', 'palletStack': 'P', 'truck': 'TR', 'box': 'X', 'blocker': 'K', 'proxy': 'X',
-    'cableReel': 'R',
+    'cableReel': 'R', 'ladder': 'LD',
     'pad': 'PAD', 'puddle': 'PUD', 'stain': 'STN', 'fence': 'F', 'building': 'BG', 'crane': 'CR', 'waterTower': 'WT',
     'spawn': 'S', 'nav': 'N', 'rangeSpawn': 'R', 'target': 'TG', 'note': 'NOTE',
 }

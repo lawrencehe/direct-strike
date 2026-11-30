@@ -272,9 +272,10 @@ Game.Weapon = class Weapon {
     if (!gun) return 0.008;      // 拿着手雷时准星收拢
     const cfg = gun.cfg;
     const p = this.player;
-    const moveRatio = Math.min(1, p.horizontalSpeed() / Game.Config.player.walkSpeed);
+    // 挂在梯子上（#144）：散布按跑动算，不算空中
+    const moveRatio = p.onLadder ? 1 : Math.min(1, p.horizontalSpeed() / Game.Config.player.walkSpeed);
     const base = cfg.scope && this.scopeT >= 1 ? cfg.scope.spread : cfg.baseSpread;   // 狙击枪开镜才准
-    const spread = base + cfg.moveSpread * moveRatio + (p.onGround ? 0 : cfg.airSpread) + this.bloom;
+    const spread = base + cfg.moveSpread * moveRatio + (p.onGround || p.onLadder ? 0 : cfg.airSpread) + this.bloom;
     return spread * (1 - (1 - cfg.crouchSpreadMul) * p.crouchT);   // 蹲下更准
   }
 
@@ -306,6 +307,7 @@ Game.Weapon = class Weapon {
 
   updateGun(dt, input, gun, ready) {
     const cfg = gun.cfg;
+    if (this.reloading && this.player.onLadder) this.cancelReload();   // 挂上梯子就停下换弹（#144），下来按 R 或打空再换
     if (this.reloading) {
       this.reloadTimer -= dt;
       this.playReloadCues(gun);
@@ -340,7 +342,7 @@ Game.Weapon = class Weapon {
     const cfg = Game.Config.grenades;
     const kind = this.current;
     if (!this.throwState) {
-      if (ready && !this.player.stunned && input.wasAction('fire') && this.hasThrowable(kind)) {
+      if (ready && !this.player.stunned && !this.player.onLadder && input.wasAction('fire') && this.hasThrowable(kind)) {   // 梯子上不能扔（#144）
         this.throwState = 'hold';
         this.holdT = this.swingT = 0;
         this.thrown = false;
@@ -458,7 +460,7 @@ Game.Weapon = class Weapon {
 
   startReload() {
     const gun = this.guns[this.current];
-    if (!gun || this.reloading || !this.canReload(gun)) return;
+    if (!gun || this.reloading || !this.canReload(gun) || this.player.onLadder) return;   // 梯子上不能换弹（#144），下来再换
     this.reloading = true;
     this.scopeWant = false;   // 换弹退出镜子，换完不自动回去（和 CS 一样）
     this.reloadTimer = gun.cfg.reloadTime;

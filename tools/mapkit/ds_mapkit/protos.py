@@ -246,6 +246,15 @@ def _jersey_fallback(c, v, ctx):
     box(c, 'jersey', 2.4, 0.5, 0.85, 0, 0, 0, flat_mat('ds concreteDark', schema.MATERIALS['concreteDark']))
 
 
+def _ladder_fallback(c, v, ctx):
+    # 梯子（#144）：两根梯梁 + 横档，原点在箱壁上，梯子在 Blender +y 一侧（游戏里的 -z）
+    m = flat_mat('ds metalDark', schema.MATERIALS['metalDark'])
+    for s in (-1, 1):
+        box(c, 'rail', 0.02, 0.06, 2.74, s * 0.24, 0.17, 0, m)
+    for k in range(1, 10):
+        box(c, 'rung', 0.48, 0.03, 0.03, 0, 0.17, 2.6 * k / 9 - 0.015, m)
+
+
 def _platform_fallback(c, v, ctx):
     box(c, 'platform', 7.3, 5.7, 1.4, 0, 0, 0, flat_mat('ds concrete', schema.MATERIALS['concrete']))
 
@@ -418,6 +427,7 @@ BUILDERS = {
     'container': _container,
     'jersey': _simple_model('jersey', _jersey_fallback),
     'model': lambda c, v, ctx: _simple_model(v, _platform_fallback)(c, v, ctx),
+    'ladder': _simple_model('ladder', _ladder_fallback),
     'sandbags': _sandbags,
     'barrel': _drum,
     'barrelLying': lambda c, v, ctx: _drum(c, 'barrelRed', ctx, lying=True),

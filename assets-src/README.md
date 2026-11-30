@@ -34,7 +34,7 @@ assets-src/<分类>/<名字>/
 | `models/arm/arm.glb` | `models/arm/arm/` | 直接 `tools/glb.mjs optimize --texture-size 1024` | `arm-sketchfab.glb`（H.John，CC0，没有登记链接） | 只有云盘这一份 |
 | `models/human/init_soldier.glb` | `models/human/init_soldier/` | 删 TPose 动画后压缩（`docs/tools.md` 的"给角色加 Mixamo 动画"）；也是乌克兰士兵的动画来源 | `init_soldier.glb`（three.js 示例） | three.js 仓库里有 |
 | `models/human/ukrainian-soldier.glb` | `models/human/ukrainian-soldier/` | `build.sh`（转向、移植动画、修材质、压缩） | `ukrainian-soldier-download.glb` + `source/`（FBX）+ `textures/`，共 120 MB，同事提供 | 只有云盘这一份 |
-| `maps/yard/props/container*.glb`、`jersey.glb`、`stairs.glb` | `maps/yard/props/` | `container.py`、`jersey.py`、`stairs.py`（纯脚本建模，楼梯 #141），入口 `build.sh` | 用 `maps/yard/raw/` 的 Poly Haven 贴图 | 脚本自动重新下载 |
+| `maps/yard/props/container*.glb`、`jersey.glb`、`ladder.glb` | `maps/yard/props/` | `container.py`、`jersey.py`、`ladder.py`（纯脚本建模，直梯 #144），入口 `build.sh` | 用 `maps/yard/raw/` 的 Poly Haven 贴图 | 脚本自动重新下载 |
 | `maps/yard/props/sandbag.glb` | `maps/yard/props/sandbag/` | `prep_triposg.py`（raw → base）→ `build.py`（垒墙、烘贴图），入口 `build.sh sandbag` | TripoSG 原始输出 `reference-*-s*.glb`（每个 20 MB）、抠图结果；底模 `base/`、参考图 `ref/` 在 git | 按同样的图和种子在 Colab 重新生成（#132） |
 | `maps/yard/props/central-platform.glb` | `maps/yard/props/central-platform/` | `build.py`，入口 `build.sh platform` | `model.glb`（Tripo） | 花 Tripo 积分，形状会变 |
 | `maps/yard/props/ammo-crate.glb` | `maps/yard/props/ammo-crate/` | `build.py`，入口 `build.sh crate` | `model.glb`（Tripo） | 同上 |

@@ -17,6 +17,11 @@ Game.Player = class Player {
     this.lookScale = 1;                     // 鼠标灵敏度倍数、移动速度倍数：开镜时由 weapon.js 设（#110）
     this.speedScale = 1;
     this.onGround = false;
+    this.ladders = [];                      // 地图里的梯子（world.ladders，main.js 给，#144）
+    this.onLadder = false;                  // 这一帧挂在梯子上（weapon.js 看：散布按跑动、不能换弹和扔雷）
+    this.ladder = null;                     // 挂着的是哪道梯子
+    this.climbDir = 0;                      // 这一帧往上（1）还是往下（-1）爬
+    this.ladderCool = 0;                    // 跳下梯子后这几秒不会又挂回去
     this.bobPhase = 0;
     this.lastLook = { x: 0, y: 0 };         // 本帧鼠标移动量，给枪模晃动用
 
@@ -164,6 +169,9 @@ Game.Player = class Player {
     }
     this.velocity.y -= cfg.gravity * dt;
 
+    // ---- 4b. 梯子（#144）：挂在梯子上时没有重力，速度整个按梯子算，覆盖上面算的 ----
+    this.climbLadder(dt, f, s, stunned, input);
+
     // ---- 5. 分轴移动 + 碰撞 ----
     if (this.moveAxis('x', this.velocity.x * dt)) this.velocity.x = 0;
     if (this.moveAxis('z', this.velocity.z * dt)) this.velocity.z = 0;
@@ -172,6 +180,7 @@ Game.Player = class Player {
       if (this.velocity.y < 0) this.onGround = true;  // 往下撞到东西 = 站在地上
       this.velocity.y = 0;
     }
+    if (this.onLadder) this.onGround = this.onGround && this.climbDir <= 0;   // 梯子上不算站在地上（脚踩到地面才算）
 
     if (this.position.y < -20) this.respawn();  // 万一掉出地图
 
@@ -182,6 +191,67 @@ Game.Player = class Player {
 
     this.camera.position.set(this.position.x, this.position.y + this.eye + bob, this.position.z);
     this.camera.rotation.set(this.pitch + this.recoilPitch + this.punchPitch, this.yaw, this.punchRoll);
+  }
+
+  // 身体中心在哪道梯子的判定范围里（#144）：横向在梯子中线左右 halfWidth 内、离箱壁 reach 内、
+  // 脚底在梯子底和"顶 - topMargin"之间。到顶了就不算，再往前走一步就上箱顶
+  findLadder() {
+    const L = Game.Config.ladder, p = this.position;
+    for (const l of this.ladders) {
+      const dx = p.x - l.x, dz = p.z - l.z;
+      const d = dx * l.nx + dz * l.nz, t = dx * l.tx + dz * l.tz;
+      if (Math.abs(t) < L.halfWidth && d > -0.05 && d < L.reach && p.y >= l.y0 - 0.05 && p.y < l.top - L.topMargin) return l;
+    }
+    return null;
+  }
+
+  // 爬梯子（#144），手感照 CS：
+  //   想走的方向按视线算（含上下），朝着梯子（往箱壁里）走的那部分换成往上爬，再加上视线本身的上下分量：
+  //   平视或看上方按 W 往上；往下看超过 45° 按 W 往下；S 反过来。A / D 沿梯子横着挪，挪出梯子宽度就掉下去。
+  //   站在地上、想往下（S、往下看按 W）时就是正常走路，从梯子前面走开。
+  //   空格向后跳下。爬到顶松手时把"朝箱壁"的速度留给身体，接着按 W 就迈上箱顶。
+  climbLadder(dt, f, s, stunned, input) {
+    const L = Game.Config.ladder;
+    const was = this.onLadder ? this.ladder : null;
+    this.ladderCool = Math.max(0, this.ladderCool - dt);
+    const l = this.ladderCool > 0 ? null : this.findLadder();
+    this.onLadder = false;
+    this.climbDir = 0;
+    if (!l) {
+      // 刚从顶上爬出来（往上爬、到顶松手）：往箱顶那边送一下、往上托一点，迈上去
+      if (was && this.position.y >= was.top - L.topMargin - 0.02 && this.lastClimb > 0) {
+        this.velocity.x = -was.nx * L.climbSpeed * 0.8;
+        this.velocity.z = -was.nz * L.climbSpeed * 0.8;
+        this.velocity.y = Math.max(this.velocity.y, 2.2);
+      }
+      this.ladder = null;
+      return;
+    }
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), cp = Math.cos(this.pitch);
+    let vx = -sin * cp * f + cos * s, vy = Math.sin(this.pitch) * f, vz = -cos * cp * f - sin * s;
+    const vl = Math.hypot(vx, vy, vz);
+    if (vl > 1) { vx /= vl; vy /= vl; vz /= vl; }
+    const normal = vx * l.nx + vz * l.nz;                 // 离开箱壁的分量（朝梯子走是负的）
+    const up = Math.max(-1, Math.min(1, vy - normal));    // CS 的算法：朝梯子走的分量换成往上
+    if (this.onGround && up <= 0.01) { this.ladder = null; return; }   // 站在梯子脚下往下 / 往后：正常走路
+    if (!stunned && input.isAction('jump')) {             // 向后跳下梯子
+      this.velocity.set(l.nx * L.jumpOff, L.jumpUp, l.nz * L.jumpOff);
+      this.ladderCool = L.regrab;
+      this.ladder = null;
+      return;
+    }
+    this.onLadder = true;
+    this.ladder = l;
+    const speed = L.climbSpeed * (1 + (L.crouchMul - 1) * this.crouchT);
+    const lat = vx * l.tx + vz * l.tz;                    // 沿梯子横向
+    // 身体往箱壁贴（离箱壁 radius + 2 厘米），到顶松手时才迈得上箱顶
+    const d = (this.position.x - l.x) * l.nx + (this.position.z - l.z) * l.nz;
+    const pull = Math.min(1.5, Math.max(0, d - Game.Config.player.radius - 0.02) / Math.max(dt, 1e-3));
+    this.velocity.x = l.tx * lat * speed - l.nx * pull;
+    this.velocity.z = l.tz * lat * speed - l.nz * pull;
+    this.velocity.y = up * speed;
+    this.climbDir = Math.abs(up) > 0.01 ? Math.sign(up) : 0;
+    this.lastClimb = this.climbDir;
   }
 
   // 阵亡后：镜头慢慢倒向地面
@@ -226,6 +296,9 @@ Game.Player = class Player {
     this.crouchT = 0;
     this.height = Game.Config.player.height;
     this.eye = Game.Config.player.eyeHeight;
+    this.onLadder = false;
+    this.ladder = null;
+    this.ladderCool = 0;
   }
 
   // 满血复活（开新一局，或者对决里被击杀后重生）

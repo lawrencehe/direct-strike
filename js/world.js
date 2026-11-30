@@ -171,6 +171,7 @@ Game.World = (function () {
   function build(scene, map) {
     const L = map.layout;
     const colliders = [];
+    const ladders = [];   // 爬梯子的判定（#144）：{ x, z 梯子中线在箱壁上的点, y0 底, top 顶, nx, nz 离开箱壁的方向, tx, tz 沿梯子横向 }
     const shootables = [];
     const animated = [];   // 每帧需要更新的东西（尘埃、云）
 
@@ -578,6 +579,29 @@ Game.World = (function () {
         addProxy(w, h, d, x, y, z);
       },
       container(o) { addContainer(o.x, o.y || 0, o.z, o.alongZ, o.color, o.label); },
+      // 集装箱外挂的直梯（#144）：x、z 是梯子中线贴着箱壁的点，rot 绕竖轴转（0 时梯子在箱壁的北面，即箱壁在梯子的 +z 一侧），
+      // h 是梯子高度（默认 2.6，和集装箱顶齐平），y 是底部高度。梯子本身不挡人、不挡子弹（只有几根细钢条），
+      // 能不能爬按 ladders 里的判定范围算（js/player.js、config.ladder），NPC 的寻路按它连上下（js/nav.js）
+      ladder(o) {
+        const y0 = o.y || 0, rot = o.rot || 0, h = o.h || 2.6;
+        const nx = -Math.sin(rot), nz = -Math.cos(rot), tx = Math.cos(rot), tz = -Math.sin(rot);
+        ladders.push({ id: o.id, x: o.x, z: o.z, y0, top: y0 + h, nx, nz, tx, tz });
+        if (loaded.models.ladder && Math.abs(h - 2.6) < 0.01) { placeModel('ladder', o.x, y0, o.z, rot); return; }
+        // 没加载上模型（或高度不是 2.6）：两根梯梁 + 横档的方块，不挡人不挡子弹
+        const g = new THREE.Group();
+        const m = mats.metalDark;
+        const part = (w, hh, d, lx, ly, lz) => {
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), m);
+          mesh.position.set(lx, ly + hh / 2, lz);
+          mesh.castShadow = true;
+          g.add(mesh);
+        };
+        for (const s of [-1, 1]) part(0.02, h + 0.14, 0.06, s * 0.24, 0, -0.17);
+        for (let k = 1; k <= Math.round(h / 0.29); k++) part(0.48, 0.03, 0.03, 0, (h * k) / Math.round(h / 0.29) - 0.015, -0.17);
+        g.position.set(o.x, y0, o.z);
+        g.rotation.y = rot;
+        scene.add(g);
+      },
       // 水泥隔离墩：有模型用模型（新泽西式断面、顶上两个吊环），碰撞仍是 2.4 × 0.85 × 0.5 的方块
       jersey(o) {
         const w = o.alongX ? 2.4 : 0.5, d = o.alongX ? 0.5 : 2.4;
@@ -882,7 +906,7 @@ Game.World = (function () {
 
     const P = points(map);
     return Object.assign(result, {
-      colliders, shootables, update, setWeather,
+      colliders, shootables, ladders, update, setWeather,
       mapName: map.name || Game.Config.map,   // 界面上显示的地图名
       map,                                     // 原始地图数据（map-check 画编号和区域用）
       ...P, bounds: map.bounds,

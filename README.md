@@ -1,4 +1,4 @@
-# Direct-Strike v0.58
+# Direct-Strike v0.59
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -89,7 +89,8 @@ NPC 死亡是实时物理（布娃娃）：爆头会被打飞，打身体有踉�
 | W A S D | 移动 |
 | Shift（按住） | 下蹲：变矮、变慢、更准，能躲到沙袋后面；头顶有东西时站不起来 |
 | CapsLock（按住） | 奔跑（浏览器里 Ctrl+W 会关标签页、Alt 会弹菜单，所以默认不用它们，想用可以自己改） |
-| 空格 | 跳跃（0.45 米以下的台阶直接走上去，不用跳） |
+| 空格 | 跳跃（0.45 米以下的台阶直接走上去，不用跳）；挂在梯子上时向后跳下梯子 |
+| W / S（在梯子前） | 爬梯子（像 CS）：走到集装箱的梯子前就挂上去，平视或看上方按 W 往上、往下看按 W 往下，S 反过来，A / D 横着挪；爬到顶接着往前迈上箱顶。梯子上能开枪（散布按跑动算），不能换弹、扔雷 |
 | 左键 | 射击（AK 按住连发，手枪、狙击枪一次一发）；投掷物按住拉环、松开扔出 |
 | 右键 | 开镜 / 关镜（狙击枪） |
 | R | 换弹 |
@@ -106,7 +107,7 @@ NPC 死亡是实时物理（布娃娃）：爆头会被打飞，打身体有踉�
 ## 地图
 
 一座废弃的集装箱堆场，36 × 48 米。南北两头各三个出生点，中间两个前面有一道一人高的沙袋墙，中间一座战术平台（楼梯朝东，台上有沙袋和弹药箱），
-两侧各有一排集装箱和一条侧道。所有掩体、出生点、NPC 巡逻点、靶子位置都在 `maps/yard.json` 里，
+两侧各有一排集装箱和一条侧道，C1、C4、C5、C6 四个集装箱侧面挂着直梯能爬上箱顶。所有掩体、出生点、NPC 巡逻点、靶子位置都在 `maps/yard.json` 里，
 格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，下载页 https://game.lightup.host/mapkit/）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩是 Blender 建的模型，中央战术平台、油桶、弹药箱是 Tripo 生成再修整的，沙袋墙是开源 TripoSG 生成的袋子用脚本垒的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
 轮胎、木托盘、货车和远景还是 `js/textures.js` 用 Canvas 画的贴图，正在逐个换成模型（#50）。
 
@@ -151,7 +152,7 @@ direct-strike/
 │   ├── manifest.json        资源清单（部署时 tools/build-manifest.mjs 生成，不进仓库）
 │   ├── maps/yard/             yard 地图的材质（textures/*.webp：颜色、法线、粗糙度）和环境光 env.hdr，
 │   │                          由 assets-src/maps/yard/fetch_textures.py 从 Poly Haven 下载转换
-│   │                          props/：集装箱、隔离墩、集装箱钢楼梯、沙袋墙、油桶、弹药箱、中央平台模型，由 assets-src/maps/yard/props/build.sh 生成
+│   │                          props/：集装箱、隔离墩、集装箱直梯、沙袋墙、油桶、弹药箱、中央平台模型，由 assets-src/maps/yard/props/build.sh 生成
 │   ├── weather/rain-dusk/sky.webp  阴雨傍晚的天空（Poly Haven CC0 HDRI 调色），由 assets-src/weather/fetch_weather.py 生成
 │   ├── models/human/ukrainian-soldier.glb  NPC 模型（Mixamo 骨骼，带待机/走/跑动画）
 │   ├── models/human/init_soldier.glb  可选的 NPC 形象"特种兵"，也是动画来源

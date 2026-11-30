@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # yard 地图道具：Blender 建模烘焙 → 压缩进 assets/maps/yard/props/（#50）
-# 用法：assets-src/maps/yard/props/build.sh [container jersey stairs sandbag platform crate drum]（不写就全做）
-#   container、jersey、stairs（集装箱外挂钢楼梯，#141）是纯 Blender 建模，脚本在本目录
+# 用法：assets-src/maps/yard/props/build.sh [container jersey ladder sandbag platform crate drum]（不写就全做）
+#   container、jersey、ladder（集装箱外挂直梯，#144）是纯 Blender 建模，脚本在本目录
 #   sandbag 是沙袋墙：TripoSG（Colab）出四种袋子，assets-src/maps/yard/props/sandbag/build.py 随手垒成墙、烘贴图（#132）
 #   platform 是中央战术平台：Tripo 底模，修整脚本在 assets-src/maps/yard/props/central-platform/build.py
 #   crate 是弹药箱：Tripo 底模，修整脚本在 assets-src/maps/yard/props/ammo-crate/build.py
@@ -12,7 +12,7 @@ cd "$(dirname "$0")/../../../.."
 OUT=tools/out/props
 DST=assets/maps/yard/props
 mkdir -p "$DST"
-for p in ${@:-container jersey stairs sandbag platform crate drum}; do
+for p in ${@:-container jersey ladder sandbag platform crate drum}; do
   if [ "$p" = sandbag ]; then
     blender -b --factory-startup --python assets-src/maps/yard/props/sandbag/build.py 2>&1 | grep -E "BAG|剔除|PART|WROTE|Error|Traceback" || true
     [ -f "$OUT/sandbag-triposg.glb" ] || { echo "✗ sandbag 没有导出"; exit 1; }

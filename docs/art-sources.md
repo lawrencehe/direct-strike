@@ -13,7 +13,7 @@
 | 第一人称手臂 | `models/arm/arm.glb` | H.John CC0（问题见 #35） |
 | 枪 | `models/gun/ak47.glb`、`m4.glb`、`sg.glb` | Sketchfab / H.John，CC0 |
 | 枪 | `models/gun/sniper.glb`（#110） | 负责人用 Tripo 生成（#109 的概念图），`assets-src/models/gun/sniper/build.py` 加工 |
-| 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩、集装箱钢楼梯（#141）是 Blender 脚本建的；中央平台、弹药箱、油桶是 Tripo 底模修整的；沙袋墙是 TripoSG（Colab）生成的四种袋子垒的（#132） | 自制 / Tripo（#72）/ TripoSG（MIT） |
+| 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩、集装箱直梯（#144）是 Blender 脚本建的；中央平台、弹药箱、油桶是 Tripo 底模修整的；沙袋墙是 TripoSG（Colab）生成的四种袋子垒的（#132） | 自制 / Tripo（#72）/ TripoSG（MIT） |
 | 地图 yard 材质 | `maps/yard/textures/`：沥青、水泥地、脏水泥、泥土，各有颜色 2k + 法线 1k + 粗糙度 1k；环境光 `env.hdr` | Poly Haven CC0 |
 | 天气 | `weather/rain-dusk/sky.webp` | Poly Haven CC0 |
 | 音效 | `sound/`：枪声（近 / 远）、换弹、手雷 / 闪光爆炸 | OpenGameArt、Kenney，CC0 |
@@ -36,7 +36,7 @@ assets-src/
 │   ├── fetch_textures.py + raw/      下载转换地面材质和 HDRI
 │   └── props/
 │       ├── build.sh          这张地图所有道具的总入口：建模 / 修整 → 压缩进 assets/maps/<地图>/props/
-│       ├── lib.py、container.py、jersey.py、stairs.py   纯脚本建模的道具
+│       ├── lib.py、container.py、jersey.py、ladder.py   纯脚本建模的道具
 │       └── <名字>/           AI 底模的道具（sandbag/、central-platform/ …）
 ├── weather/fetch_weather.py
 └── sound/build.py + source/ + raw/
