@@ -1,4 +1,4 @@
-# Direct-Strike v0.57
+# Direct-Strike v0.58
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -151,7 +151,7 @@ direct-strike/
 │   ├── manifest.json        资源清单（部署时 tools/build-manifest.mjs 生成，不进仓库）
 │   ├── maps/yard/             yard 地图的材质（textures/*.webp：颜色、法线、粗糙度）和环境光 env.hdr，
 │   │                          由 assets-src/maps/yard/fetch_textures.py 从 Poly Haven 下载转换
-│   │                          props/：集装箱、隔离墩、沙袋墙、油桶、弹药箱、中央平台模型，由 assets-src/maps/yard/props/build.sh 生成
+│   │                          props/：集装箱、隔离墩、集装箱钢楼梯、沙袋墙、油桶、弹药箱、中央平台模型，由 assets-src/maps/yard/props/build.sh 生成
 │   ├── weather/rain-dusk/sky.webp  阴雨傍晚的天空（Poly Haven CC0 HDRI 调色），由 assets-src/weather/fetch_weather.py 生成
 │   ├── models/human/ukrainian-soldier.glb  NPC 模型（Mixamo 骨骼，带待机/走/跑动画）
 │   ├── models/human/init_soldier.glb  可选的 NPC 形象"特种兵"，也是动画来源

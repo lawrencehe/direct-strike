@@ -248,6 +248,7 @@ SEEDS=42,7 tools/colab/triposg.sh …                                        # �
 | `assets-raw/` | 各资产的 `raw/`，路径和 `assets-src/` 一样（清单 `assets-src/raw.md5`，规则见 `assets-src/README.md`） | `tools/drive.sh push` |
 | `refer/` | 参考图和草图，按 `guns/`、`props/<名字>/`、`ui/`、`brand/`、`feedback/` 分类；开发机的 `refer/` 是副本 | 负责人放；`drive.sh refer push` |
 | `inbox/` | 负责人给 Claude 的文件（下载的模型、录屏、素材库） | 负责人 |
+| `outbox/` | Claude 给负责人的文件（地图俯视图、截图），只负责人看 | Claude，`drive.sh outbox` |
 | `share/<名字>/` | 给朋友看的：预览图、转台视频、glb | Claude，**只在负责人说要分享时** |
 | `colab/` | Colab 任务的大输出（需要时） | Claude |
 
@@ -257,6 +258,7 @@ tools/drive.sh pull models/gun/m4      # 取回原始文件（新 worktree 跑�
 tools/drive.sh push models/gun/m4      # 新的或改过的原始文件传上去（不删云盘上的），重写 raw.md5，记得提交
 tools/drive.sh refer pull              # 参考图同步到开发机的 refer/（push 反过来）
 tools/drive.sh inbox [目录]            # 列出 / 下载 inbox/
+tools/drive.sh outbox 文件…            # 传到 outbox/ 给负责人看
 tools/drive.sh preview 模型.glb        # 0/90/180/270 度四张图 + 转一圈的 turntable.mp4，放 tools/out/share/<名字>/
 tools/drive.sh share 沙袋墙 tools/out/share/sandbag   # 传到 share/沙袋墙/
 ```

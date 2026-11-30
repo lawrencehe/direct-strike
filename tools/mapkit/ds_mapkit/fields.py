@@ -36,6 +36,7 @@ def _fallback(self, context):
 MATERIAL_ITEMS = [(k, k, '') for k in schema.MATERIALS]
 PAINT_ITEMS = [('barrelRed', '红', ''), ('barrelBlue', '蓝', ''), ('barrelGrey', '灰', '')]
 LEN_ITEMS = [(str(n), f'{n} 米', '') for n in schema.SANDBAG_LENS]
+HEIGHT_ITEMS = [(str(h), f'高 {h} 米', '') for h in schema.SANDBAG_HEIGHTS]
 
 
 class DSProps(bpy.types.PropertyGroup):
@@ -47,6 +48,7 @@ class DSProps(bpy.types.PropertyGroup):
     material: EnumProperty(name='材质', items=MATERIAL_ITEMS, update=_refresh)
     paint: EnumProperty(name='漆色', items=PAINT_ITEMS, update=_refresh)
     length: EnumProperty(name='长度', items=LEN_ITEMS, default='3', update=_refresh)
+    height: EnumProperty(name='高度', items=HEIGHT_ITEMS, default='0.9', update=_refresh)
     model: StringProperty(name='模型', description='地图文件 models 里的名字', update=_refresh)
     text: StringProperty(name='备注内容', description='写给开发看的话：这里想放什么、要改什么')
     note: StringProperty(name='说明', description='写在文件里的说明（游戏不管）')

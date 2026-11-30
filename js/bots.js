@@ -248,7 +248,7 @@ Game.Bots = (function () {
         if (!this.waypoint || Math.hypot(this.waypoint.x - this.pos.x, this.waypoint.z - this.pos.z) < 1) {
           this.waypoint = this.mgr.nextNavPoint(this.pos, this.hasIntel ? this.lastSeen : null);
         }
-        [mx, mz] = this.steer(this.waypoint.x, this.waypoint.z);
+        [mx, mz] = this.steer(this.waypoint.x, this.waypoint.z, this.waypoint.y || 0);
         speed = cfg.walkSpeed;
         roam = true;
       } else if (this.state === 'combat' && this.outOfAmmo()) {
@@ -281,12 +281,12 @@ Game.Bots = (function () {
           this.searchPause -= dt;
           mx = mz = 0;
         } else if (!this.reachedSpot(Math.hypot(mx, mz))) {
-          [mx, mz] = this.steer(this.searchPos.x, this.searchPos.z);   // 绕着掩体走过去（#92）
+          [mx, mz] = this.steer(this.searchPos.x, this.searchPos.z, this.searchPos.y);   // 绕着掩体走过去（#92），目标在箱顶上就走楼梯上去（#141）
         } else {
           // 到了（或者走近了已经看清那里）还没看见：站住张望一下，再去附近下一个"从这看不到"的地方（人多半躲在掩体后面）
           this.searchVisited.push(this.searchPos.clone());
           const next = this.nextSearchSpot();
-          if (next) this.searchPos.set(next.x, 0, next.z);
+          if (next) this.searchPos.set(next.x, next.y || 0, next.z);
           this.pauseYaw = next ? yawTo(next.x - this.pos.x, next.z - this.pos.z) : this.yaw;
           this.searchPause = rand(cfg.searchPause[0], cfg.searchPause[1]);
           this.scanTimer = 0;
@@ -401,7 +401,7 @@ Game.Bots = (function () {
       this.state = 'search';
       this.hasIntel = true;
       this.searchTimer = Game.Config.bots.searchTime;
-      this.searchOrigin.set(pos.x, 0, pos.z);
+      this.searchOrigin.set(pos.x, pos.y || 0, pos.z);   // 带高度：玩家在箱顶上时去箱顶找（#141）
       this.searchPos.copy(this.searchOrigin);
       this.searchVisited.length = 0;
       this.searchPause = 0;
@@ -409,32 +409,36 @@ Game.Bots = (function () {
 
     // 往 (tx, tz) 去，这一帧该朝哪走（#92）：按 nav.js 的 A* 路线一个拐角一个拐角地走，
     // 不再朝目标直线撞——两个箱子夹出的凹角挡在中间时直线会卡死在角里。
-    // 目标挪动超过 1 米、隔 nav.repath 秒、卡住时重新算路；算不出路（被围住、在地图外）就直线走
-    steer(tx, tz) {
+    // 目标挪动超过 1 米、隔 nav.repath 秒、卡住时重新算路；算不出路（被围住、在地图外）就直线走。
+    // ty 是目标脚下的高度：玩家、巡逻点在集装箱顶上时，按这个高度找到箱顶的格点，路线自然经过楼梯（#141）；
+    // 不给高度会被当成地面，NPC 只走到箱子脚下
+    steer(tx, tz, ty = 0) {
       const nav = this.mgr.nav, C = Game.Config.bots.nav;
       const straight = [tx - this.pos.x, tz - this.pos.z];
       this.steered = true;
       if (!nav) return straight;
-      if (!this.path || this.repathT <= 0 || Math.hypot(tx - this.pathGoal.x, tz - this.pathGoal.z) > 1) {
-        this.pathGoal.set(tx, 0, tz);
+      if (!this.path || this.repathT <= 0 || Math.hypot(tx - this.pathGoal.x, tz - this.pathGoal.z) > 1 || Math.abs(ty - this.pathGoal.y) > 1) {
+        this.pathGoal.set(tx, ty, tz);
         this.path = nav.findPath(this.pos, this.pathGoal, C.snap) || [];
         this.pathIdx = 0;
         this.repathT = C.repath * rand(0.8, 1.2);   // 错开，几个 NPC 不在同一帧算
       }
       const P = this.path;
-      while (this.pathIdx < P.length && Math.hypot(P[this.pathIdx].x - this.pos.x, P[this.pathIdx].z - this.pos.z) < C.reach) this.pathIdx++;
+      // 拐角算走到了：水平 reach 以内，高度也差不多（楼梯上的拐角，水平到了但还在低一级上不算，#141）
+      while (this.pathIdx < P.length && Math.hypot(P[this.pathIdx].x - this.pos.x, P[this.pathIdx].z - this.pos.z) < C.reach &&
+             Math.abs(P[this.pathIdx].y - this.pos.y) < 0.3) this.pathIdx++;
       if (this.pathIdx >= P.length) return straight;   // 走完了（最后一个点是离目标最近的可走点），剩下一点直线过去
       return [P[this.pathIdx].x - this.pos.x, P[this.pathIdx].z - this.pos.z];
     }
 
     // 搜索点算不算查看过了：走到 2 米内，或者 5 米内已经能看清那里（点贴着箱子时走不到正上方）
     reachedSpot(d) {
-      if (d < 2) return true;
+      if (d < 2 && Math.abs(this.pos.y - this.searchPos.y) < 1) return true;   // 搜索点在箱顶、自己在箱子脚下不算到了（#141）
       if (d > 5) return false;
       this._eye = this._eye || new THREE.Vector3();
       this._spot = this._spot || new THREE.Vector3();
       this._eye.set(this.pos.x, this.pos.y + EYE, this.pos.z);
-      this._spot.set(this.searchPos.x, 1.2, this.searchPos.z);
+      this._spot.set(this.searchPos.x, this.searchPos.y + 1.2, this.searchPos.z);
       return this.mgr.hasLineOfSight(this._eye, this._spot);
     }
 
@@ -794,7 +798,7 @@ Game.Bots = (function () {
       this.colliders = world.colliders;
       // 寻路格子（#92）：按地图的碰撞盒建一次，NPC 共用。半径比 NPC 实际的大一点，路线离墙留余量
       const N = Game.Config.bots.nav;
-      this.nav = new Game.Nav.Grid(world.colliders, { cell: N.cell, radius: RADIUS + N.margin, height: HEIGHT, step: Game.Config.bots.stepHeight });
+      this.nav = new Game.Nav.Grid(world.colliders, { cell: N.cell, radius: RADIUS + N.margin, height: HEIGHT, step: Game.Config.bots.stepHeight, support: RADIUS });
       this.obstacles = world.shootables;  // 挡视线、挡子弹的静态物体
       this.bots = [];
       this.raycaster = new THREE.Raycaster();

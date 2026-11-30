@@ -154,7 +154,7 @@ if (m.range) svg += `<rect x="${+X(m.range.x) - 4}" y="${+Z(m.range.z) - 4}" wid
 for (const n of E.filter((e) => e.type === 'note')) {
   svg += `<path d="M${X(n.x)} ${Z(n.z)} l-6 -12 h12 z" fill="#fbc02d" stroke="#8a6d0f"/>` + label(n.x, n.z - 1.2, `${n.id} ${n.text || ''}`, '#8a6d0f');
 }
-svg += `<g transform="translate(8,${+Hgt - 10})"><text fill="#333">网格每格 ${GRID} 米（字母 = 东西，数字 = 南北）  蓝 出生点  绿 巡逻点  橙 训练场  黄 备注  红 有问题的点位  方块越深越高</text></g></svg>`;
+svg += `<g transform="translate(8,${+Hgt - 10})"><text fill="#333">每格 ${GRID} 米（字母 = 东西，数字 = 南北）格子写 P:D12，区域写 A1-C3，不带 P: 的是编号   蓝 出生点  绿 巡逻点  橙 训练场  黄 备注  红 有问题的点位  方块越深越高</text></g></svg>`;
 const svgPath = path.join(dir, 'topdown.svg'), png = path.join(dir, 'topdown.png');
 fs.writeFileSync(svgPath, svg);
 // 俯视图 SVG → PNG：开发机用 rsvg-convert，Mac 上没装、用 tools 自带的 sharp（#125）

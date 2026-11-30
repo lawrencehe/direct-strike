@@ -5,6 +5,7 @@
 //      再按 #92 原来的复现方法（从 (0,0) 掩体里出发）走 5 次
 //   3. 算出的路线：每一段直线都走得通，绕开 C5，不穿墙
 //   4. 能算到中央平台顶上（走楼梯），路线的高度一路按台阶上去
+//   4b. 集装箱顶（#141）：C4、C5 加了楼梯，搜索玩家在箱顶上的位置时 NPC 走楼梯上去；巡逻点 N30、N31 在箱顶上，巡逻也能上去
 //   5. 随机抽 N 对能走到的点，NPC 按搜索走过去，都要在限定时间内到（统计成功率和耗时）
 // 玩家放到地图外面（看不见、听不见），不推玩家的 update（同 npc-loadout-scan.mjs）。
 // 用法（在仓库根目录）：node tools/tests/npc-nav.mjs
@@ -37,6 +38,30 @@ await p.evaluate(() => {
     }
   };
   // 放一个 NPC 在 (x, z)，搜索去 (tx, tz)，最多 limit 秒；返回走到没有、用了多久、最后在哪
+  // 去箱顶这类高处：ty 是目标脚下高度，到了要求水平 1.5 米内、高度差 0.3 以内
+  window.climb = (x, z, tx, ty, tz, mode, limit = 25) => {
+    const m = game.bots;
+    m.bots.forEach((b) => b.dispose());
+    m.bots = [];
+    m.pickGuns = () => ({ rifle: 'ak', pistol: 'beretta' });
+    park();
+    const b = m.spawnBot(0.5, null);
+    b.protect = 0;
+    b.pos.set(x, 0, z); b.vel.set(0, 0, 0); b.updateBox();
+    if (mode === 'search') {
+      b.reachedSpot = (d) => d < 1;
+      b.startSearch(new THREE.Vector3(tx, ty, tz));
+      b.sinceSeen = 0;
+    } else {
+      b.state = 'patrol';
+      b.waypoint = { x: tx, y: ty, z: tz };
+      m.nextNavPoint = () => ({ x: tx, y: ty, z: tz });   // 到了也别换别的点
+    }
+    let t = 0, maxY = 0;
+    const done = () => Math.hypot(b.pos.x - tx, b.pos.z - tz) < 1.5 && Math.abs(b.pos.y - ty) < 0.3;
+    while (t < limit && !done()) { tick(0.25); t += 0.25; maxY = Math.max(maxY, b.pos.y); }
+    return { ok: done(), t, at: [+b.pos.x.toFixed(2), +b.pos.y.toFixed(2), +b.pos.z.toFixed(2)], maxY: +maxY.toFixed(2), state: b.state };
+  };
   window.walk = (x, z, tx, tz, limit = 20) => {
     const m = game.bots;
     m.bots.forEach((b) => b.dispose());
@@ -61,8 +86,9 @@ const info = await p.evaluate(() => ({ nodes: game.bots.nav.count, ms: +game.bot
 check(info.nodes > 5000, '寻路格子建好了', info);
 
 // 2. 死角：卡车 x 14.25~16.75, z -8.15~-0.45；C5 x 8.5~14.5, z -1.22~1.22，拼成朝西北开口的 L 形角。
-//    NPC 在角里 (13.8, -1.6)，要去东南方向 C5 另一侧的 (16, 3)：直线方向正对着角
-const corner = { x: 13.8, z: -1.6, tx: 16, tz: 3 };
+//    #141 起 C5 北面贴着加了楼梯（x 12.1~14.2, z -2.22~-1.22，往东越来越高），角变成卡车、楼梯高的一头围出来的小凹槽。
+//    NPC 在槽里 (13.9, -2.7)，要去东南方向 C5 另一侧的 (16, 3)：直线方向正对着楼梯和卡车
+const corner = { x: 13.9, z: -2.7, tx: 16, tz: 3 };
 const before = await p.evaluate((c) => {
   const nav = game.bots.nav;
   game.bots.nav = null;   // 关掉寻路 = 原来的直线走
@@ -70,7 +96,8 @@ const before = await p.evaluate((c) => {
   game.bots.nav = nav;
   return r;
 }, corner);
-check(!before.ok, '对照：不寻路时 NPC 卡在死角里（复现 bug）', before);
+// 对照只记录不判定：#141 加了楼梯以后原来的 L 形死角被楼梯填了，不寻路的 NPC 有时也能蹭出来
+console.log('对照（不寻路）', before.ok ? '这次蹭出来了' : '卡在角里', JSON.stringify(before));
 const after = await p.evaluate((c) => walk(c.x, c.z, c.tx, c.tz, 15), corner);
 check(after.ok, '寻路：NPC 绕出死角走到另一侧', after);
 await p.evaluate(() => {
@@ -92,13 +119,16 @@ const route = await p.evaluate((c) => {
   let a = { x: c.x, y: 0, z: c.z }, clear = true;
   for (const q of path) {
     // 第一段从 NPC 实际位置出发，它可能比算路的半径更贴墙，用实际半径查
-    if (!nav.walkable(a.x, a.y, a.z, q.x, q.z) && !(a.x === c.x && nav.standAt(q.x, q.z, 0) !== null)) clear = false;
+    // 从箱顶 / 平台边上往下跳（#141）：walkable 按"一路走过去"查，离开箱顶那一下贴着箱子算挡路，跳下去的段单独认
+    const drop = a.y > 0.5 && (() => { const h = nav.standAt(q.x, q.z, a.y); return h !== null && h < a.y - 0.5; })();
+    if (!nav.walkable(a.x, a.y, a.z, q.x, q.z) && !drop && !(a.x === c.x && nav.standAt(q.x, q.z, 0) !== null)) clear = false;
     a = q;
   }
   const westOfC5 = path.some((q) => q.x < 8.6);   // 往西绕过 C5 的西头（东边卡车和墙之间太窄）
-  return { n: path.length, clear, westOfC5, path: path.map((q) => [+q.x.toFixed(1), +q.z.toFixed(1)]) };
+  const overRoof = path.some((q) => q.y > 2.5);    // 或者走楼梯翻过 C5 顶上（#141）
+  return { n: path.length, clear, westOfC5, overRoof, path: path.map((q) => [+q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1)]) };
 }, corner);
-check(route && route.clear && route.westOfC5, '路线每段走得通、从 C5 西头绕过去', route);
+check(route && route.clear && (route.westOfC5 || route.overRoof), '路线每段走得通、绕过 C5（从西头绕或走楼梯翻过箱顶）', route);
 
 // 4. 中央平台顶上（训练场出生点 R1 在平台上）
 const plat = await p.evaluate(() => {
@@ -109,6 +139,21 @@ const plat = await p.evaluate(() => {
   return path && { end: +path[path.length - 1].y.toFixed(2), want: r.y, n: path.length, ms: +ms.toFixed(1) };
 });
 check(plat && Math.abs(plat.end - plat.want) < 0.2, '能算到中央平台顶上（走楼梯）', plat);
+
+// 4b. 集装箱顶（#141）
+const roofs = await p.evaluate(() => game.world.navPoints.filter((n) => n.y > 2));
+check(roofs.length === 2, '箱顶上有两个巡逻点（N30、N31）', roofs);
+for (const r of roofs) {
+  const path = await p.evaluate((r) => {
+    const q = game.bots.nav.findPath({ x: 0, y: 0, z: r.z > 0 ? -12 : 12 }, r, 1);
+    return q && +q[q.length - 1].y.toFixed(2);
+  }, r);
+  check(path !== null && Math.abs(path - r.y) < 0.2, `能算到箱顶 (${r.x}, ${r.z})`, path);
+  const s = await p.evaluate((r) => climb(0, r.x < 0 ? -10 : 10, r.x, r.y, r.z, 'search'), r);
+  check(s.ok, `搜索：玩家最后在箱顶 (${r.x}, ${r.z})，NPC 走楼梯上去`, s);
+  const w = await p.evaluate((r) => climb(r.x < 0 ? -4 : 4, r.x < 0 ? 8 : -8, r.x, r.y, r.z, 'patrol'), r);
+  check(w.ok, `巡逻：NPC 走到箱顶的巡逻点 (${r.x}, ${r.z})`, w);
+}
 
 // 5. 随机点对：从能走到的节点里抽，8 米以上
 const N = 16;

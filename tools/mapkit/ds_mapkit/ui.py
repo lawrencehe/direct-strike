@@ -257,6 +257,7 @@ class DS_PT_selected(bpy.types.Panel):
             lay.prop(p, 'label')
         if kind == 'sandbags':
             lay.prop(p, 'length', expand=True)
+            lay.prop(p, 'height', expand=True)
         if kind == 'barrel':
             lay.prop(p, 'paint', expand=True)
         if kind in ('box',) or (kind in ('proxy', 'collider') and o.get('ds_has_material')):

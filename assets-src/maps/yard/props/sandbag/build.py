@@ -51,6 +51,7 @@ MODULES = {
     'len_3': (3.0, 0.9, 0.95, 0.35),
     'len_4': (4.0, 0.9, 0.95, 0.35),
     'len_4_tall': (4.0, 1.8, 1.2, 0.35),
+    'len_3_h15': (3.0, 1.5, 1.1, 0.35),   # 高 1.5：站着（眼睛 1.6）能看过去开枪，蹲下（1.1）整个挡住（#141，西道 SB2、东道 SB3）。放最后，前面几道墙的随机数不变
 }
 SINK = 0.16           # 袋子往下陷（压在一起）的比例，占袋子高度
 SEED = 132
@@ -499,7 +500,7 @@ def export(objs, path):
 
 objs = [ob for ob, _ in walls.values()]
 export(objs, os.path.join(lib.OUT, 'sandbag-triposg.glb'))
-place = {'len_2': (-5.5, 3), 'len_3': (-1.5, 3), 'len_4': (3.5, 3), 'len_4_tall': (0, -1.5)}
+place = {'len_2': (-5.5, 3), 'len_3': (-1.5, 3), 'len_4': (3.5, 3), 'len_4_tall': (0, -1.5), 'len_3_h15': (5.5, -1.5)}
 for ob in objs:
     ob.location = (*place[ob.name], 0)
 export(objs, os.path.join(lib.OUT, 'sandbag-triposg-preview.glb'))

@@ -56,10 +56,11 @@ Game.Nav = (function () {
   }
 
   class Grid {
-    // colliders：world.colliders（Box3 数组）；opts：{ cell, radius, height, step }
-    constructor(colliders, { cell, radius, height, step }) {
+    // colliders：world.colliders（Box3 数组）；opts：{ cell, radius, height, step, support }
+    // radius 是留了余量的半径（离墙远一点），support 是 NPC 真实的半径，脚底下踩着什么按它算（见 standAt）
+    constructor(colliders, { cell, radius, height, step, support = radius }) {
       const t0 = performance.now();
-      Object.assign(this, { cell, radius, height, step });
+      Object.assign(this, { cell, radius, height, step, support });
       // 地面本身（顶面在 0）不算障碍；范围取其余碰撞盒的外包，限制在 ±150 米内
       this.solid = colliders.filter((c) => c.max.y > 0.001).filter((c) => c.max.x - c.min.x < 300 && c.max.z - c.min.z < 300);
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -133,8 +134,12 @@ Game.Nav = (function () {
     }
 
     // 从高度 y 走到 (x, z) 后脚踩在多高；站不下（撞墙、头顶有东西）返回 null。
-    // 比脚底高 step 以内的顶面能踩上去，所以台阶和平台楼梯算得出来
-    standAt(x, z, y, radius = this.radius) {
+    // 比脚底高 step 以内的顶面能踩上去，所以台阶和平台楼梯算得出来。
+    // 脚底下踩着哪个面按真实半径（support）算，和 physics.js 一样：只要身体的方块压到台阶边就踩上去了。
+    // 以前按加了余量的半径算，窄楼梯（集装箱的，每级深 0.35，#141）上会以为站在高一级上，
+    // 算出一步跨不上去的路（NPC 在第 4 级，路线却从"第 5 级"往箱顶走，走下楼梯撞墙）。
+    // 挡路的只算踩不上去的东西（比脚底高出 step 以上）；踩得上去的矮台阶不挡，走过去会自动上台阶，也和 physics.js 一样
+    standAt(x, z, y, radius = this.radius, support = radius === this.radius ? this.support : radius) {
       const i = Math.round((x - this.x0) / this.cell), j = Math.round((z - this.z0) / this.cell);
       if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) return null;
       const list = this.near[j * this.nx + i];
@@ -143,13 +148,17 @@ Game.Nav = (function () {
       let top = 0;
       for (const k of list) {
         const b = S[k];
-        if (x + radius > b.min.x && x - radius < b.max.x && z + radius > b.min.z && z - radius < b.max.z &&
+        if (x + support > b.min.x && x - support < b.max.x && z + support > b.min.z && z - support < b.max.z &&
             b.max.y <= y + this.step + 0.01 && b.max.y > top) top = b.max.y;
       }
       for (const k of list) {
         const b = S[k];
         if (x + radius > b.min.x && x - radius < b.max.x && z + radius > b.min.z && z - radius < b.max.z &&
-            b.max.y > top + 0.01 && b.min.y < top + this.height) return null;
+            b.max.y > top + 0.01 && b.min.y < top + this.height) {
+          // 比脚底高、但在 step 以内又不在脚底下的（离得近的台阶）：踩得上去，不算挡路
+          if (b.max.y <= top + this.step + 0.01 && b.min.y <= top + 0.01) continue;
+          return null;
+        }
       }
       return top;
     }
