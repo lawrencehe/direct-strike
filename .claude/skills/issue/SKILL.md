@@ -62,7 +62,7 @@ cd $WT && git checkout -q <已有分支> && git pull -q --ff-only     # 接着�
 ## 3. 开发
 
 按 `CLAUDE.md` 和 `docs/workflow.md` 的"每次改动的步骤"：改代码（数值进 `config.js`）→ `node tools/verify.mjs` 必须"问题: 0" →
-玩法逻辑写针对性测试 → 看截图 → 结果融进主题文档（标 `（#N）`）。版本号改两处（`README.md` 第一行、`index.html` 的 `<small>`），
+玩法逻辑写针对性测试 → 影响性能的改动在 Mac mini 上和 `main` 比帧率（`docs/workflow.md` 第 2 步）→ 看截图 → 结果融进主题文档（标 `（#N）`）。版本号改两处（`README.md` 第一行、`index.html` 的 `<small>`），
 `docs/status.md` 直接写成上线后的样子。遗留的、要真机确认的，各开一条 issue（`待确认` / `bug` / `想法`，写"来源：#N"）。
 负责人中途改的要求，简短记在 issue 评论里。
 
@@ -134,4 +134,5 @@ cd $WT && tools/ship.sh -m <提交信息文件> -c N --tag   # 还有没提交�
 - `main` 只能在一个 worktree 里检出：`ship.sh` 合并后 `main` 被占着就用分离头指针切到 `origin/main` 部署，不用管。
 - 从 worktree 部署是安全的：`deploy.sh` 把 Caddyfile 复制到固定的 `/home/donkey/fps-conf/Caddyfile` 再挂。
 - GitHub 评论发不了图片（没有上传附件的接口），截图在会话里给负责人看，评论里用文字描述。
-- worktree 做完不删（和分支一样留着）；下次同一个 issue 直接用。
+- 上线后 `ship.sh` 自动删掉 worktree（分支保留）；没上线前同一个 issue 接着用同一个 worktree，上线后还要改就重新建（#136）。
+- 新 worktree 里没有原始大文件（`assets-src/**/raw/`），要跑加工脚本先 `tools/drive.sh pull <前缀>`；加了原始文件要 `tools/drive.sh push`，否则上线时 worktree 会被保留。

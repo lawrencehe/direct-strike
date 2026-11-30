@@ -111,7 +111,7 @@ Game.GunModel = (function () {
   }
 
   // ---------- glb 枪模（AK、M4、SG 手枪……）：Blender 加工的 glb 模型 ----------
-  // 由 assets-src/models/gun/*.py 生成，坐标约定和上面一样。零件拆成几个网格：
+  // 由 assets-src/models/gun/<名字>/build.py 生成，坐标约定和上面一样。零件拆成几个网格：
   // body 枪身、mag 弹匣（原点在弹匣顶部，换弹时绕这里转）、bolt 拉机柄 / 枪机或 slide 套筒（开枪时往后跳），
   // 另有空节点 muzzle 标出枪口。
   // 用哪个文件看 config.js 的 weapons.rifle.model / weapons.pistol.model（上次买的枪，#90），同一个文件只下载一次。
@@ -145,7 +145,7 @@ Game.GunModel = (function () {
     return { group: gun, muzzle, bolt, mag, boltHome: bolt.position.clone(), magHome: mag.position.clone() };
   }
 
-  // 握把片的网纹（参考 refer/handgun.jpg）：黑底 + 细密的菱形格
+  // 握把片的网纹（参考 refer/guns/handgun.jpg）：黑底 + 细密的菱形格
   function checkerTexture() {
     const s = 128, c = canvas(s), g = c.getContext('2d');
     g.fillStyle = '#16171a'; g.fillRect(0, 0, s, s);
@@ -169,7 +169,7 @@ Game.GunModel = (function () {
   // 注意：枪模场景的灯光很亮（半球光 + 太阳 + 环境贴图），无贴图的非金属件亮度大约会被放大 10 倍，
   // 所以下面的颜色值看着都很暗。想要屏幕上的某个颜色，把它的线性值除以 10 再填。
 
-  // ---------- 手枪：Beretta 92A1（参考 refer/handgun.jpg） ----------
+  // ---------- 手枪：Beretta 92A1（参考 refer/guns/handgun.jpg） ----------
   // 全长约 0.22 米。上面是带防滑纹的套筒，枪管从前端露出；下面是聚合物套筒座，枪口下方有导轨
   function buildPistol() {
     const steelTex = steelTexture();
@@ -269,7 +269,7 @@ Game.GunModel = (function () {
   }
 
   // ---------- 投掷物 ----------
-  // 菠萝雷的弹体（参考 refer/grenade.jpeg）：把一个球拉长成蛋形，再按经纬网格压出沟槽，形成一格一格的方块
+  // 菠萝雷的弹体（参考 refer/guns/grenade.jpeg）：把一个球拉长成蛋形，再按经纬网格压出沟槽，形成一格一格的方块
   function pineappleGeometry() {
     const geo = new THREE.SphereGeometry(1, 56, 40);
     const pos = geo.attributes.position;

@@ -1,4 +1,4 @@
-# 中央战斗平台：把 Tripo 底模（tripo/model.glb）修整成游戏用的母版。
+# 中央战斗平台：把 Tripo 底模（raw/model.glb，在云盘；参考图 ref/）修整成游戏用的母版。
 #   blender -b --python assets-src/maps/yard/props/central-platform/build.py            # 输出 central-platform.glb（母版）
 #   blender -b --python assets-src/maps/yard/props/central-platform/build.py -- debug   # 每个部件涂一种纯色，输出 debug.glb 检查拆分
 # 然后由 assets-src/maps/yard/props/build.sh platform 压缩到 assets/maps/yard/props/central-platform.glb（#50）。
@@ -17,7 +17,7 @@ import bpy, bmesh, sys, os
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, 'tripo', 'model.glb')
+SRC = os.path.join(HERE, 'raw', 'model.glb')
 DEBUG = 'debug' in sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else False
 OUT = os.path.join(HERE, 'debug.glb' if DEBUG else 'central-platform.glb')
 

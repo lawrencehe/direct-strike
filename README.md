@@ -1,4 +1,4 @@
-# Direct-Strike v0.55
+# Direct-Strike v0.56
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -137,10 +137,11 @@ direct-strike/
 │   └── deploy.md         部署架构、首次接入、回滚
 ├── maps/yard.json    ★ 地图数据：布局（掩体、地面、远景）和玩法实体（出生点、巡逻点、靶子），每个都有编号
 ├── mapkit/index.html Blender 地图工具的下载页（zip 由 deploy.sh 打包到旁边）
-├── tools/            开发工具（验证、模型、图片、骨骼、地图、资源清单 build-manifest.mjs），不发布；tools/tests/ 是留在仓库里的针对性测试，
+├── tools/            开发工具（验证、模型、图片、骨骼、地图、资源清单 build-manifest.mjs、云盘中转 drive.sh），不发布；tools/tests/ 是留在仓库里的针对性测试，
 │                     tools/mapkit/ 是 Blender 地图工具（插件源码、打包脚本），
 │                     tools/devlog/analyze.mjs 分析开发者模式上传的数据
-├── assets-src/       母版和加工脚本，目录和 assets/ 一一对应（例如 assets-src/maps/yard/props/ → assets/maps/yard/props/），不发布
+├── assets-src/       母版和加工脚本，目录和 assets/ 一一对应（assets/X/名字.glb ↔ assets-src/X/名字/），不发布；
+│                     资产总表在 assets-src/README.md，各资产的原始大文件 raw/ 不进 git、放云盘（tools/drive.sh）
 ├── CLAUDE.md         给 AI 助手看的项目约定
 ├── css/style.css     界面和 HUD 样式（颜色、字体是开头的 CSS 变量）
 ├── assets/
@@ -155,9 +156,9 @@ direct-strike/
 │   ├── models/human/ukrainian-soldier.glb  NPC 模型（Mixamo 骨骼，带待机/走/跑动画）
 │   ├── models/human/init_soldier.glb  可选的 NPC 形象"特种兵"，也是动画来源
 │   ├── models/arm/arm.glb           第一人称手臂（蒙皮模型，CC0）
-│   ├── models/gun/ak47.glb            AK 枪模（Blender 加工，CC0，assets-src/models/gun/ak47.py）
-│   ├── models/gun/m4.glb              M4 枪模（Blender 加工，assets-src/models/gun/m4.py）
-│   ├── models/gun/sg.glb              SG 手枪枪模（Blender 加工，assets-src/models/gun/sg.py）
+│   ├── models/gun/ak47.glb            AK 枪模（Blender 加工，CC0，assets-src/models/gun/ak47/build.py）
+│   ├── models/gun/m4.glb              M4 枪模（Blender 加工，assets-src/models/gun/m4/build.py）
+│   ├── models/gun/sg.glb              SG 手枪枪模（Blender 加工，assets-src/models/gun/sg/build.py）
 │   ├── sound/                 真实录音的枪声、换弹、爆炸（mp3，CC0，由 assets-src/sound/build.py 剪出来）
 │   └── LICENSES.md          第三方资源的来源和协议，以及怎么换模型
 ├── vendor/
@@ -205,7 +206,7 @@ direct-strike/
 
 ## 想改点什么？
 
-- **改枪的样子**：AK、M4、SG 是 glb 模型，加工脚本在 `assets-src/models/gun/*.py`（Blender）；默认手枪还在 `gunmodel.js`，每个零件一行，坐标单位是米；枪在画面里的位置、手握在哪在 `weapon.js` 末尾的 `Weapon.VIEW`
+- **改枪的样子**：AK、M4、SG 是 glb 模型，加工脚本在 `assets-src/models/gun/<名字>/build.py`（Blender，原始模型先 `tools/drive.sh pull models/gun/<名字>`）；默认手枪还在 `gunmodel.js`，每个零件一行，坐标单位是米；枪在画面里的位置、手握在哪在 `weapon.js` 末尾的 `Weapon.VIEW`
 - **加一个可选的枪或 NPC 形象**：`config.js` 的 `loadout` 加一项（枪还要在 `Weapon.VIEW` 加一项、`economy.gunPrices` 定价、`economy.categories` 放进 B 菜单，并截图对手），NPC 自动会随机到
 - **改手和手臂**：模型是 `assets/models/arm/arm.glb`，摆法和手指弯曲在 `gunmodel.js` 的 `buildArms`，握在枪上的位置在 `weapon.js` 的 `Weapon.VIEW`，尺寸在 `config.js` 的 `weapons.arms`
 - **改武器手感和伤害**：`config.js` 的 `weapons`（枪）和 `grenades`（投掷物）

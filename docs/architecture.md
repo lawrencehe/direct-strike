@@ -211,7 +211,7 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
     按距离衰减音量、加低通变闷（`audio.samples.muffle`），并分左右声道。爆炸同样按距离变闷。
   - 录音由 `assets-src/sound/build.py`（`blender -b --python …`，用 Blender 自带的 aud 读写音频，不用装 ffmpeg）从原始素材切出来：
     找起音、剪空白、淡出、叠层、峰值归一化到 -1 dBFS，压成 96 kbps 单声道 mp3。各段的相对音量在 `config.js` 的 `audio.samples.gain` 调，不改文件。
-    原始枪声库（329 MB）只在开发机的 `assets-src/sound/Prepared SFX Library/`，已 gitignore；其他小素材在 `assets-src/sound/source/` 进仓库。
+    原始枪声库（329 MB）在 `assets-src/sound/raw/Prepared SFX Library/`，不进 git、放云盘（`tools/drive.sh pull sound`）；其他小素材在 `assets-src/sound/source/` 进仓库。
   - 开发机没有声卡，好不好听只能负责人真机听；`tools/tests/real-sfx.mjs` 只保证每段解码成功、起音在开头、接线对。
 
 ## 已知的坑
@@ -287,7 +287,7 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
   所以 `bots.js`、`targets.js`、测试拿到的列表和以前一样；`spawns[0]` / `spawns[3]` 由 `start` / `fallback` 标记决定，不靠文件里的顺序。`world.map` 留着原始数据（`map-check` 画编号用）。
 - **测试里替换地图文件要用正则匹配地址**：资源清单给请求加了 `?v=哈希`（#85），glob `**/maps/*.json` 匹配不到，会悄悄用回原来的地图（#115，`tools/lib/game-page.mjs`）。
 - **下载来的模型常是 HASHED / BLEND 材质。** M4、SG 的原始材质都是 HASHED（半透明抖动），在游戏里会透；加工脚本里统一改 `OPAQUE`。
-  原始单位也不统一（SG 是厘米），加工脚本按"全长"缩放，见 `assets-src/models/gun/m4.py`、`sg.py`。
+  原始单位也不统一（SG 是厘米），加工脚本按"全长"缩放，见 `assets-src/models/gun/m4/build.py`、`sg/build.py`。
 - **换 NPC 模型先看朝向和材质。** 下载来的模型可能面朝反方向（左手在 +X），`rig.sh add-anim` 会报"静止姿态相差 ~180°"，
   先转 180° 再移植动画；Sketchfab 类导出常把所有材质设成 `BLEND`、法线强度 0、透明度放在单独贴图里，要改成 `MASK`。
   例子见 `assets-src/models/human/ukrainian-soldier/build.sh`。

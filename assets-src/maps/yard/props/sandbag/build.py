@@ -3,7 +3,7 @@
 #   blender -b --factory-startup --python assets-src/maps/yard/props/sandbag/build.py
 #   调试时 TEX=1024 跑得快；PREVIEW=1 只出预览不烘 AO
 #
-# 底模：triposg/*.glb（prep_triposg.py 从 TripoSG 原始输出整理的，长 1 米、底面中心在原点）。
+# 底模：base/*.glb（prep_triposg.py 从 TripoSG 原始输出整理的，长 1 米、底面中心在原点）。
 #   参考图是负责人用 Gemini 画的四张（主沙袋、鼓胀、破口、压扁），压扁那张生成得不好，
 #   所以压扁的袋子不用单独的模型：每个袋子放下去时按随机比例压矮、两侧鼓出来（SQUASH），越往下压得越扁。
 #
@@ -130,7 +130,7 @@ TPL = []     # 每种袋子：dict(co=顶点 (n,3), faces=[(顶点号, uv)], siz
 for vi, (src, tris, weight) in enumerate(VARIANTS):
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, 'triposg', src + '.glb'))
+    bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, 'base', src + '.glb'))
     hi = [o for o in bpy.data.objects if o.type == 'MESH'][0]
     select_only(hi)
     bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM')

@@ -17,7 +17,7 @@
 | `/img <图片> [做什么]` | 压缩、转 WebP、缩放、裁切 | `/img logo.png 转 webp` |
 | `/rig <模型> [做什么]` | Blender 处理骨骼和动画 | `/rig soldier 加 Jump 动画` |
 | `/analyze [编号 \| 列表] [时刻] [哪里不对]` | 分析开发者模式录下的真机数据和画面，说清楚卡在哪、哪里闪 | `/analyze`、`/analyze c894f9 12.5 换弹手闪一下` |
-| `/tripo <参考图 \| 描述>` | AI 生成 3D 底模（先报价，同意了才花积分） | `/tripo refer/ak.png` |
+| `/tripo <参考图 \| 描述>` | AI 生成 3D 底模（先报价，同意了才花积分） | `/tripo refer/guns/ak.png` |
 
 命名的坑（#127）：项目命令不要跟 Claude Code 自带的命令重名，重名时启动会报警告。所以提交部署一条龙叫 `/deploy` 不叫 `/ship`
 （自带的 `/ship` 只建 PR、盯 CI，不合并也不部署）。加新命令时在 `.claude/skills/<名字>/SKILL.md` 里写 `name`、`description`（Claude 靠它判断什么时候自动用）
@@ -31,6 +31,7 @@
 | Mac mini | 租的 Apple M4，`ssh macmini` | 跑游戏实测、看效果：verify、完整测试、帧率对比；Blender Metal 渲染 | `tools/mac.sh …`（下面"Mac mini"） | 月租 |
 | Colab GPU | Google 机房，NVIDIA T4 / L4 | 图生模型（TripoSG，替代一部分 Tripo）、贴图、Cycles 渲染 | `tools/colab/triposg.sh`、`colab --auth=adc …`（下面"Colab GPU"） | AI Pro 每月 200 单元，T4 每小时 1.24；生成一个模型约 0.03 单元 |
 | Tripo | 云服务 | AI 生成底模，开源模型效果不够时用 | `/tripo`，先报价 | 积分，按次 |
+| 云盘 | 负责人的 Google Drive 5 TB，一个项目文件夹 | 大文件中转、原始文件备份、分享给朋友看 | `tools/drive.sh …`（下面"云盘"） | 负责人的订阅 |
 | 开发者模式 | 负责人自己的电脑 | 玩家真机的帧率、手感、画面 | 游戏里录、上传，`/analyze` | — |
 
 ## 安装
@@ -82,10 +83,11 @@ tools/setup.sh
 
 ## 资源目录
 
-- `assets-src/`：未压缩的母版和加工脚本，不发布。所有加工都从这里开始。目录和 `assets/` 一一对应（#105），
-  体积大的原始下载和能重新生成的中间母版只在开发机上（`.gitignore` 里列着），其余进 git。
+- `assets-src/`：未压缩的母版和加工脚本，不发布。所有加工都从这里开始。目录和 `assets/` 一一对应（#105），每个资产一个目录，资产总表在 `assets-src/README.md`；
+  各资产的原始文件 `raw/` 不进 git、放云盘（`tools/drive.sh pull` 取回，下面"云盘"），能重新生成的中间母版只在本地（#136）。
 - `assets/`：压缩后的结果，**整个目录都会发布到线上**，由母版生成。还没接进游戏的模型不要放这里。
 - 现在有哪些资源、各在哪、怎么来的：`art-sources.md` 的"现有资源"。
+- `tools/out/`：所有工具的草稿区（截图、测试结果、中间模型），已 gitignore，随时能删：`tools/clean.sh` 列出大小，`--yes` 清空。要留的不要放这里（#136）。
 
 Blender 读不了 meshopt 压缩过的文件，所以母版不能省。Blender 地图工具要显示游戏里的道具，用 `tools/mapkit/decode-props.mjs` 把压缩过的 glb 还原（#115，`blender-maps.md`）。
 
@@ -127,10 +129,11 @@ node tools/devlog/analyze.mjs [编号]     # 报告 + 曲线图 + 标记前后�
 2. 把 FBX 放到本机，运行：
 
 ```bash
-tools/rig.sh add-anim assets-src/models/human/init_soldier.glb 动画.fbx --name Jump -o tools/out/a.glb
+tools/drive.sh pull models/human/init_soldier
+tools/rig.sh add-anim assets-src/models/human/init_soldier/raw/init_soldier.glb 动画.fbx --name Jump -o tools/out/a.glb
 node tools/glb.mjs optimize tools/out/a.glb tools/out/b.glb --drop TPose
 node tools/glb-view.mjs preview tools/out/b.glb --clip Jump --time 0.3 --angle 200
-cp tools/out/a.glb assets-src/models/human/init_soldier.glb
+cp tools/out/a.glb assets-src/models/human/init_soldier/raw/init_soldier.glb && tools/drive.sh push models/human/init_soldier
 cp tools/out/b.glb assets/models/human/init_soldier.glb
 node tools/verify.mjs
 ```
@@ -215,7 +218,7 @@ colab --auth=adc run --gpu T4 script.py            # 一条命令：开机、跑
   长任务用 `colab run`（跑完自动关）。AI Pro 没有后台执行，会话闲着会被收回，结果要及时下载。
 - **GPU 不保证有**：`new` 返回 400 一般是这个型号暂时没有或账号没权限，换 `T4` / `L4` 再试。写错型号会默默变成 A100。
 - **Colab 禁止的用法**：托管网页或文件、当网页服务、连远程代理、挖矿、跑分布式计算节点。不拿它当游戏服务器、也不长期挂着。
-- 远端的工作目录是 `/content`，会话关掉就全没了，要留的东西都下载回 `tools/out/colab/`（已 gitignore 的 `tools/out` 下）。
+- 远端的工作目录是 `/content`，会话关掉就全没了，要留的东西都下载回来：临时的放 `tools/out/colab/`，要留的原始输出放资产的 `raw/` 再 `tools/drive.sh push`。
 - 公开仓库的代码可以传上去，部署密钥、GitHub 令牌、玩家数据不往 Colab 传。
 
 ### 图生模型（TripoSG）
@@ -223,7 +226,7 @@ colab --auth=adc run --gpu T4 script.py            # 一条命令：开机、跑
 参考图生成 3D 底模（只有形状），模型选型、授权和出图要求见 `art-sources.md` 的"五"（#132）。
 
 ```bash
-tools/colab/triposg.sh tools/out/colab/<名字> refer/a.jpeg refer/b.jpeg   # 每张图一个模型
+tools/colab/triposg.sh assets-src/<分类>/<名字>/raw <名字>/ref/a.jpeg <名字>/ref/b.jpeg   # 每张图一个模型；输出直接进 raw/，跑完 drive.sh push
 SEEDS=42,7 tools/colab/triposg.sh …                                        # 每张图出两个（随机种子不同，形状略有差别）
 ```
 
@@ -234,6 +237,49 @@ SEEDS=42,7 tools/colab/triposg.sh …                                        # �
   `colab usage` 的余额要过一会儿才更新，实际扣的比"开机时长 × 每小时单价"略少。
 - 坑：新版 diffusers 要先 `import` TripoSG 自己的组件才能 `from_pretrained`；`diso` 要 `--no-build-isolation` 才编得过；
   BiRefNet 带远端代码，固定了版本号。
+
+## 云盘（Google Drive，负责人和开发机之间的中转，#135）
+
+负责人买了 Google Drive 5 TB，专门做项目的数据共享。开发机用 [rclone](https://rclone.org)（MIT）读写其中**一个项目文件夹**，
+干三件事：负责人给大文件（放 `inbox/`）；Claude 把要给大家看的模型放进 `share/`，负责人和朋友一起看、提意见；资产的原始大文件放这里，不进 git（#136）。
+
+| 云盘目录 | 放什么 | 谁写 |
+|---|---|---|
+| `assets-raw/` | 各资产的 `raw/`，路径和 `assets-src/` 一样（清单 `assets-src/raw.md5`，规则见 `assets-src/README.md`） | `tools/drive.sh push` |
+| `refer/` | 参考图和草图，按 `guns/`、`props/<名字>/`、`ui/`、`brand/`、`feedback/` 分类；开发机的 `refer/` 是副本 | 负责人放；`drive.sh refer push` |
+| `inbox/` | 负责人给 Claude 的文件（下载的模型、录屏、素材库） | 负责人 |
+| `share/<名字>/` | 给朋友看的：预览图、转台视频、glb | Claude，**只在负责人说要分享时** |
+| `colab/` | Colab 任务的大输出（需要时） | Claude |
+
+```bash
+tools/drive.sh status [前缀]           # 本地 raw/ 和清单对比：缺的、改过的、新的
+tools/drive.sh pull models/gun/m4      # 取回原始文件（新 worktree 跑加工脚本前）；不写前缀就全部（约 950 MB）
+tools/drive.sh push models/gun/m4      # 新的或改过的原始文件传上去（不删云盘上的），重写 raw.md5，记得提交
+tools/drive.sh refer pull              # 参考图同步到开发机的 refer/（push 反过来）
+tools/drive.sh inbox [目录]            # 列出 / 下载 inbox/
+tools/drive.sh preview 模型.glb        # 0/90/180/270 度四张图 + 转一圈的 turntable.mp4，放 tools/out/share/<名字>/
+tools/drive.sh share 沙袋墙 tools/out/share/sandbag   # 传到 share/沙袋墙/
+```
+
+- **分享 glb 给朋友**：Drive 网页不能直接看 glb（只能下载），所以先 `preview` 出图和视频（Drive 能直接看、能在上面评论），连 glb 一起放进 `share/`。
+  想自己转着看的，下载 glb 拖进 https://gltf-viewer.donmccurdy.com 或用 Windows 的 3D 查看器。
+  转台用游戏同款 three.js 渲染（`tools/glb-view.mjs turntable`），72 帧在开发机上约 2 分钟；mp4 用 Blender 自带的 FFmpeg 合成（`tools/lib/frames2mp4.py`），开发机不用装 ffmpeg。
+  评论 rclone 读不到，负责人把意见汇总贴进会话。
+- **速度**（实测，300 MB）：上传约 24 MB/s，下载约 41 MB/s。全部原始文件（191 个，948 MB）首次上传约 3 分钟。
+- **规则**：rclone 只配了这一个文件夹（`root_folder_id`），不碰负责人 Drive 里别的东西；`share/` 只在负责人说要分享时才放（放进去朋友就能看到）；
+  部署密钥、GitHub 令牌、服务器密码、玩家数据不放云盘；仓库是公开的，文件夹链接和 ID 不写进仓库。
+- **配置**（开发机已配好，换机器时照做）：
+  1. 负责人的 Google Cloud 项目 `direct-strike`（**无组织**：组织下的项目有组织策略，踩过坑）里启用 Google Drive API；
+     "Google Auth Platform"的目标对象选"外部"，"品牌"里填首页和隐私权政策网址（用 `https://game.lightup.host`，已获授权的网域 `lightup.host`，不传徽标），然后**发布应用**改成正式版——
+     不发布的话授权 7 天就失效。客户端类型选"桌面应用"，**不勾**"供 AI 智能体使用"。客户端密钥 JSON 只放开发机（`chmod 600`），不进仓库。
+  2. 不要用 rclone 自带的公共 client_id：rclone 提示它 2026 年内停用，而且全世界共用配额。
+  3. 开发机没有浏览器：`rclone authorize drive <client_id> <client_secret> --auth-no-open-browser` 后台跑着，
+     `curl -s -o /dev/null -w '%{redirect_url}' 'http://127.0.0.1:53682/auth?state=…'` 拿到 Google 的授权网址给负责人；
+     负责人授权后浏览器跳到 `http://127.0.0.1:53682/?…&code=…` 打不开，把地址栏整个发回来，开发机上 `curl` 这个网址，rclone 就拿到令牌。
+  4. `rclone config create ds drive client_id=… client_secret=… scope=drive root_folder_id=<项目文件夹 ID> token='<令牌 JSON>' --non-interactive`。
+     scope 只能选整个 Drive（Google 不支持只授权一个文件夹），限定在一个文件夹靠 `root_folder_id`。负责人随时可以在 Google 账号"安全性 → 第三方应用"撤销。
+- **坑**：Drive 允许同名文件夹，按名字找可能找错，配置里用 ID；rclone 路径里写 `ds:assets-raw/.` 会建出一个名叫"."的文件夹（显示成全角"．"），所以脚本里不拼 `/.`；
+  同时用 `--include` 和 `--exclude` 时 rclone 不保证顺序，要用有序的 `--filter`。
 
 ## 这台机器的限制
 

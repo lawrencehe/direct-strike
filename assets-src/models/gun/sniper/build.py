@@ -1,7 +1,7 @@
 # ============================================================
 # 狙击枪第一人称枪模：把 Tripo 生成的底模加工成游戏用的 glb（#110）
 #
-# 原始模型：tripo/sniper-ac402a4d/model.glb（负责人用 Tripo 生成，见 assets/LICENSES.md）
+# 原始模型：raw/model.glb（负责人用 Tripo 生成，任务号 ac402a4d，见 tripo.json 和 assets/LICENSES.md；在云盘）
 # 运行：blender -b --factory-startup -P assets-src/models/gun/sniper/build.py -- 输出.glb
 # 然后：node tools/glb.mjs optimize 输出.glb assets/models/gun/sniper.glb --texture-size 1024
 #
@@ -19,7 +19,7 @@
 import bpy, bmesh, mathutils, math, sys, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, 'tripo/sniper-ac402a4d/model.glb')
+SRC = os.path.join(HERE, 'raw', 'model.glb')
 OUT = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else '/tmp/sniper.glb'
 
 LENGTH = 1.15         # 全长（米），真枪 1.1 ~ 1.2

@@ -1,0 +1,47 @@
+# assets-src：资产母版和加工脚本
+
+游戏加载的成品在 `assets/`（整个目录发布到线上）；这里放生成成品要用的东西：加工脚本、参考图、底模、原始文件。不发布。
+两边路径一一对应：`assets/X/名字.glb` 的母版在 `assets-src/X/名字/`。授权和署名在 `assets/LICENSES.md`，素材规则在 `docs/art-sources.md`。
+
+## 每个资产一个目录（#136）
+
+```
+assets-src/<分类>/<名字>/
+├── build.py / build.sh   加工脚本：从 base/ 或 raw/ 生成成品（可重复跑）
+├── tripo.json            AI 生成的任务记录（Tripo 的任务号、模型版本、参数），有就放
+├── ref/                  参考图（负责人给的图、AI 生成时用的图、生成方给的预览图）      → 进 git
+├── base/                 整理过、脚本直接读的底模（摆正、缩放、减到几万面，几百 KB）  → 进 git
+└── raw/                  原始文件：下载的模型 / 贴图 / FBX、AI 的原始输出、录音素材库  → 不进 git，在云盘
+```
+
+- **`raw/` 一律不进 git**（`.gitignore` 的 `assets-src/**/raw/`），放在云盘 `assets-raw/` 的同一路径下，清单是本目录的 `raw.md5`（进 git，`tools/drive.sh push` 自动重写）。
+  新的 worktree 或别的机器要跑加工脚本时先 `tools/drive.sh pull <前缀>`，例如 `tools/drive.sh pull models/gun/m4`；`tools/drive.sh status` 看缺什么。
+  加了或改了原始文件：`tools/drive.sh push <前缀>`，再提交 `raw.md5`。云盘的配置和规则见 `docs/tools.md` 的"云盘"。
+- 脚本生成的中间母版（未压缩的 glb、烘焙图）放 `tools/out/` 或脚本旁边（`.gitignore` 里列了），随时能重新生成，不备份。
+- 还没接进游戏的备选模型也按这个结构放这里，不放 `assets/`（`assets/` 整个发布）。
+- 地图共用的东西放地图目录：`maps/<地图>/fetch_textures.py` 和它下载的 `raw/`（Poly Haven 原图）；道具的公共脚本放 `maps/<地图>/props/`（`build.sh`、`lib.py`）。
+
+## 资产总表
+
+"原始文件"都在各自的 `raw/` 里（云盘），"能否重来"指云盘丢了怎么办。
+
+| 成品（`assets/` 下） | 母版目录（`assets-src/` 下） | 加工 | 原始文件（raw/） | 能否重来 |
+|---|---|---|---|---|
+| `models/gun/ak47.glb` | `models/gun/ak47/` | `build.py` → `tools/glb.mjs optimize` | `ak47-sketchfab.glb`（Sketchfab） | 重新下载（链接在 LICENSES.md） |
+| `models/gun/m4.glb` | `models/gun/m4/` | 同上 | `m4-download.glb`（57 MB，同事提供） | 只有云盘这一份 |
+| `models/gun/sg.glb` | `models/gun/sg/` | 同上 | `sg-handgun-download.glb` + `sg-handgun/`（FBX、贴图，共 194 MB，同事提供） | 只有云盘这一份 |
+| `models/gun/sniper.glb` | `models/gun/sniper/` | `build.py` | `model.glb`（Tripo，任务号见 `tripo.json`）；参考图在 `ref/` | Tripo 重新生成要花积分，形状会变 |
+| `models/arm/arm.glb` | `models/arm/arm/` | 直接 `tools/glb.mjs optimize --texture-size 1024` | `arm-sketchfab.glb`（H.John，CC0，没有登记链接） | 只有云盘这一份 |
+| `models/human/init_soldier.glb` | `models/human/init_soldier/` | 删 TPose 动画后压缩（`docs/tools.md` 的"给角色加 Mixamo 动画"）；也是乌克兰士兵的动画来源 | `init_soldier.glb`（three.js 示例） | three.js 仓库里有 |
+| `models/human/ukrainian-soldier.glb` | `models/human/ukrainian-soldier/` | `build.sh`（转向、移植动画、修材质、压缩） | `ukrainian-soldier-download.glb` + `source/`（FBX）+ `textures/`，共 120 MB，同事提供 | 只有云盘这一份 |
+| `maps/yard/props/container*.glb`、`jersey.glb` | `maps/yard/props/` | `container.py`、`jersey.py`（纯脚本建模），入口 `build.sh` | 用 `maps/yard/raw/` 的 Poly Haven 贴图 | 脚本自动重新下载 |
+| `maps/yard/props/sandbag.glb` | `maps/yard/props/sandbag/` | `prep_triposg.py`（raw → base）→ `build.py`（垒墙、烘贴图），入口 `build.sh sandbag` | TripoSG 原始输出 `reference-*-s*.glb`（每个 20 MB）、抠图结果；底模 `base/`、参考图 `ref/` 在 git | 按同样的图和种子在 Colab 重新生成（#132） |
+| `maps/yard/props/central-platform.glb` | `maps/yard/props/central-platform/` | `build.py`，入口 `build.sh platform` | `model.glb`（Tripo） | 花 Tripo 积分，形状会变 |
+| `maps/yard/props/ammo-crate.glb` | `maps/yard/props/ammo-crate/` | `build.py`，入口 `build.sh crate` | `model.glb`（Tripo） | 同上 |
+| `maps/yard/props/steel-drum.glb` | `maps/yard/props/steel-drum/` | `build.py`，入口 `build.sh drum` | `model.glb`（Tripo，文字生成） | 同上 |
+| `maps/yard/textures/`、`env.hdr` | `maps/yard/` | `fetch_textures.py` | Poly Haven 2k 原图 | 脚本自动重新下载 |
+| `weather/rain-dusk/sky.webp` | `weather/` | `fetch_weather.py` | Poly Haven HDRI（本地没留） | 脚本自动重新下载 |
+| `sound/*.mp3` | `sound/` | `build.py`（`blender -b --python`） | `Prepared SFX Library/`（329 MB，CC0 枪声库）；小素材在 `source/`（进 git） | 重新下载（链接在 LICENSES.md） |
+| `brand/`、`ui/` | —— | 负责人给的图 / 游戏截图 | logo 原图在云盘 `refer/brand/` | —— |
+
+**备选、还没接进游戏的**：`models/human/russian_soldier/`（没有骨骼，#19）、`models/arm/sawnoff/`（锯短霰弹枪，带手臂和动画）、`models/arm/fps-arms/`（另一套第一人称手臂），都只有 `raw/`。

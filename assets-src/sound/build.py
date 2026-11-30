@@ -11,7 +11,7 @@ import aud
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LIB = os.path.join(HERE, 'Prepared SFX Library')   # The Free Firearm Sound Library 的 Prepared 版（CC0，体积大，不入仓库）
+LIB = os.path.join(HERE, 'raw', 'Prepared SFX Library')   # The Free Firearm Sound Library 的 Prepared 版（CC0，329 MB，不入仓库，在云盘）
 SRC = os.path.join(HERE, 'source')                  # 其他小素材（CC0，入仓库）
 OUT = os.path.join(HERE, '..', '..', 'assets', 'sound')
 RATE = 44100

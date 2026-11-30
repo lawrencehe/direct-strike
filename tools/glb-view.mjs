@@ -2,6 +2,8 @@
 // 用游戏实际使用的 three.js 加载 glb，做预览和压缩前后对比。
 //   node tools/glb-view.mjs preview 文件.glb [--clip Walk] [--time 0.3] [--angle 20] [--out 图片.jpg]
 //   node tools/glb-view.mjs compare 原始.glb 新.glb [--tolerance 0.01]
+//   node tools/glb-view.mjs turntable 文件.glb 输出目录 [--frames 72] [--size 720] [--elev 0.35]
+//     转一圈的逐帧图 frame-000.png…，外加 0/90/180/270 度四张 jpg（tools/drive.sh preview 用，#135）
 // compare 逐动画采样骨骼位置和蒙皮后顶点的包围盒，偏差超过容差（米）时退出码为 1，并输出并排渲染图。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,7 +48,7 @@ await page.evaluate(() => {
       return { bones, boxes };
     },
     // 用独立的 canvas 渲染，避免和游戏循环抢画布
-    render(gltf, clipName, t, angle = 20, w = 480, h = 640) {
+    render(gltf, clipName, t, angle = 20, w = 480, h = 640, elev = 0.08) {
       const canvas = document.createElement('canvas');
       const r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
       r.setSize(w, h, false); r.outputEncoding = THREE.sRGBEncoding; r.setClearColor(0x8a939c);
@@ -72,14 +74,14 @@ await page.evaluate(() => {
       });
       const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
       const cam = new THREE.PerspectiveCamera(35, w / h, 0.01, 1000);
-      const dist = Math.max(size.y / 2 / Math.tan(35 * Math.PI / 360), size.x * 1.6) * 1.15;
+      const dist = Math.max(size.y / 2 / Math.tan(35 * Math.PI / 360), Math.max(size.x, size.z) * 1.6) * 1.15;   // 取 x、z 里大的：转台转到侧面也装得下
       // angle 是相机绕模型的水平角度（度），0 在 +z 方向。朝向不对时改 --angle
       const ang = angle * Math.PI / 180;
-      cam.position.set(c.x + dist * Math.sin(ang), c.y + dist * 0.08, c.z + dist * Math.cos(ang));
+      cam.position.set(c.x + dist * Math.sin(ang), c.y + dist * elev, c.z + dist * Math.cos(ang));
       cam.lookAt(c);
       r.render(s, cam);
       const url = canvas.toDataURL('image/png');
-      s.remove(gltf.scene); r.dispose();
+      s.remove(gltf.scene); r.dispose(); r.forceContextLoss();   // 转台连续渲染几十帧，不释放会超过浏览器的 WebGL 上下文上限
       return url;
     },
   };
@@ -141,6 +143,19 @@ if (cmd === 'preview' && a) {
   }
   execFileSync('magick', [pa, pb, '+append', '-quality', '80', side]);
   console.log(`并排图（左原始 右新，动画 ${clip}）: ${path.relative(process.cwd(), side)}`);
+} else if (cmd === 'turntable' && a && b) {
+  // 转台：模型只加载一次，相机绕一圈。尺寸取正方形，长条的模型（沙袋墙）也装得下
+  await serve('a.glb', a);
+  fs.mkdirSync(b, { recursive: true });
+  const n = Number(opt('frames', 72)), size = Number(opt('size', 720)), elev = Number(opt('elev', 0.35));
+  await page.evaluate(async () => { window.__tt = await __view.load('/__glb/a.glb'); });
+  for (let i = 0; i < n; i++) {
+    const ang = 360 * i / n;
+    const png = path.join(b, `frame-${String(i).padStart(3, '0')}.png`);
+    writePng(await page.evaluate(([g, s, e]) => __view.render(window.__tt, null, 0, g, s, s, e), [ang, size, elev]), png);
+    if (ang % 90 === 0) execFileSync('magick', [png, '-quality', '85', path.join(b, `view-${String(ang).padStart(3, '0')}.jpg`)]);
+  }
+  console.log(`转台: ${n} 帧 → ${path.relative(process.cwd(), b)}`);
 } else { console.error('用法见文件开头'); code = 2; }
 
 const real = problems.filter((p) => !p.includes('__glb'));

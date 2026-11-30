@@ -22,34 +22,46 @@
 **还是代码拼的**（JS 几何体 + Canvas 贴图，要按约定换成 glb）：默认手枪 beretta（#106）、手雷 / 闪光弹 / 烟雾弹（#107）、
 货车、轮胎堆、木托盘、灯柱、远景楼房、铁丝网、远山（#50）。各个 glb 加载失败时退回的几何体是保底，不算。
 
-**备选、还没接进游戏的**：`assets-src/models/human/russian_soldier.glb`（H.John CC0，没有骨骼，#19），只在开发机上的锯短霰弹枪和另一套手臂（`assets-src/models/arm/`）。
+**备选、还没接进游戏的**：`russian_soldier`（H.John CC0，没有骨骼，#19）、锯短霰弹枪 `sawnoff` 和另一套手臂 `fps-arms`，原始文件都在云盘（`assets-src/README.md` 的资产总表）。
 
 ## 目录
 
-`assets-src/` 和 `assets/` 一一对应：`assets/X/` 的成品，原始文件和加工脚本就在 `assets-src/X/`。
+`assets-src/` 和 `assets/` 一一对应：`assets/X/名字.glb` 的母版和加工脚本在 `assets-src/X/名字/`。**每个资产在哪、怎么来的、原始文件丢了怎么办，看 `assets-src/README.md` 的资产总表。**
 
 ```
 assets-src/
-├── models/{human,arm,gun}/   人物、手臂、枪：原始下载 + 加工脚本（ak47.py、m4.py、sg.py、ukrainian-soldier/build.sh）
+├── README.md、raw.md5        资产总表；云盘上原始文件的清单
+├── models/{gun,arm,human}/<名字>/   枪、手臂、人物，一个一个目录（ak47/、m4/、sg/、sniper/、ukrainian-soldier/ …）
 ├── maps/<地图>/
-│   ├── fetch_textures.py     下载转换地面材质和 HDRI
+│   ├── fetch_textures.py + raw/      下载转换地面材质和 HDRI
 │   └── props/
 │       ├── build.sh          这张地图所有道具的总入口：建模 / 修整 → 压缩进 assets/maps/<地图>/props/
 │       ├── lib.py、container.py、jersey.py   纯脚本建模的道具
-│       └── <名字>/build.py + tripo/          Tripo 底模的道具：修整脚本 + 原始输出
-│                         （TripoSG 的放 triposg/：参考图 + 整理过的底模，原始输出太大不进仓库）
+│       └── <名字>/           AI 底模的道具（sandbag/、central-platform/ …）
 ├── weather/fetch_weather.py
-└── sound/build.py + source/
+└── sound/build.py + source/ + raw/
 ```
 
-- 一个物体一个目录（`<名字>/`），Tripo 的原始输出放它的 `tripo/` 子目录。地图道具放 `maps/<地图>/props/<名字>/`，枪、人物放 `models/<类>/<名字>/`。
-- **进不进 git**：加工脚本、Tripo 原始输出（花钱生成的）、小的原始下载进 git；体积大的原始下载（几十上百 MB 的 FBX、贴图、音效库）和能由脚本重新生成的中间母版
-  只在开发机上，列在 `.gitignore` 里。**只在开发机上的文件没有备份**，丢了要重新下载（链接在 `LICENSES.md`）。
+每个资产目录里统一这几样（#136）：
+
+| 放什么 | 位置 | 进 git？ |
+|---|---|---|
+| 加工脚本 | `build.py` / `build.sh` | ✅ |
+| AI 生成的任务记录（任务号、模型版本） | `tripo.json` | ✅ |
+| 参考图（负责人给的、生成时用的、生成方给的预览图） | `ref/` | ✅ |
+| 整理过、脚本直接读的底模（几百 KB） | `base/` | ✅ |
+| 原始文件：下载的模型 / FBX / 贴图、AI 原始输出（Tripo 的 `model.glb`、TripoSG 的百万面模型）、音效库 | `raw/` | ❌ 放云盘 |
+
+- **`raw/` 不进 git，放负责人的 Google Drive**（云盘 `assets-raw/` 下同样的路径）。Tripo 的原始输出花了积分、几个下载的模型只有这一份，云盘就是它们的备份；
+  git 里只记清单 `assets-src/raw.md5`。要用时 `tools/drive.sh pull <前缀>`，加了新的 `tools/drive.sh push <前缀>`（`docs/tools.md` 的"云盘"）。
+  以前进过 git 的原始文件（Tripo 的 `model.glb`、Sketchfab 下载）在旧提交里也还有。
+- 脚本能重新生成的中间母版（未压缩的 glb、烘焙图）放 `tools/out/` 或脚本旁边，列在 `.gitignore` 里，不备份。
 - **还没接进游戏的模型放 `assets-src/`，不放 `assets/`**：`assets/` 整个目录都会发布到线上。
 
 ## 授权规则（先看）
 
-- **参考图**（照片、线稿、别人的作品截图）只是用来看的，不进游戏，**不受授权限制**。放进 `refer/`，不提交。
+- **参考图**（照片、线稿、别人的作品截图）只是用来看的，不进游戏，**不受授权限制**。放进云盘的 `refer/`（按 `guns/`、`props/`、`ui/`、`brand/`、`feedback/` 分类），不提交 git；
+  开发机的 `refer/` 是它的副本（`tools/drive.sh refer pull`）。生成模型实际用到的那几张，复制一份到资产目录的 `ref/` 进 git。
 - **进游戏的素材**（模型、贴图、HDRI、音效）**用 CC0、MIT 或 CC BY 4.0**，来源登记在 `assets/LICENSES.md`。
   - CC BY 要署名：作者名、原作链接、授权名称、做过哪些修改，写进 `LICENSES.md` 的表格（首页的"素材来源与署名"链接指向它）。
   - 下载的 glb 里通常带着这些信息（Sketchfab 导出的文件里有 author、license、source 字段）。
@@ -118,7 +130,7 @@ PBR 材质一般包含 5 张贴图：颜色（Color / Albedo）、法线（Norma
 开发机上装了命令行 `tripo`，账号是负责人的国际站账号，安装和登录见 `tools.md` 的"Tripo"，Claude 的操作步骤见 `/tripo` skill。
 
 **分工**
-1. 负责人找图放进 `refer/`：一个物体一张**干净的图**最好——物体完整、居中、背景简单、不被遮挡，接近正侧 45° 的角度；
+1. 负责人找图放进云盘的 `refer/<分类>/`（或开发机的 `refer/`）：一个物体一张**干净的图**最好——物体完整、居中、背景简单、不被遮挡，接近正侧 45° 的角度；
    有正面、侧面、背面几张同一物体的图更好（多视角生成更准）。文件名写清是什么，比如 `container-40ft-rusty.jpg`。
 2. Claude 先报价（`--dry-run`，不花积分），负责人同意再生成。看 `preview.png`，不行的话问过负责人再重来（重来也花积分）。
 3. Claude 在 Blender 里修整：
@@ -128,8 +140,8 @@ PBR 材质一般包含 5 张贴图：颜色（Color / Albedo）、法线（Norma
    - 渲染预览图给负责人确认，再 `/glb` 压缩进 `assets/`，登记 `assets/LICENSES.md`。
 4. 碰撞盒仍然按地图 json 的尺寸，不用生成的网格做碰撞。
 
-**文件放哪**：按上面"目录"的规则建 `<名字>/` 目录，放加工脚本（如 `build.py`），Tripo 的输出原样放在它的 `tripo/` 子目录里（`model.glb`、`preview.png`、`task.json`，再放一份用到的参考图）。
-生成要花钱，丢了不能免费重来，所以这几个文件进 git；`task.json` 里有任务号，可以查到当时的模型和参数。
+**文件放哪**：按上面"目录"的规则建 `<名字>/` 目录，放加工脚本（如 `build.py`）；Tripo 的 `model.glb` 放 `raw/`（云盘），`task.json` 改名 `tripo.json` 放目录里，
+`preview.png` 改名 `tripo-preview.png` 和用到的参考图一起放 `ref/`。生成要花钱，丢了不能免费重来，所以 `model.glb` 生成完马上 `tools/drive.sh push`；`tripo.json` 里有任务号，可以查到当时的模型和参数。
 
 **积分**：国际站按积分计费，生成失败自动退。默认模型 P2 每次 100–130 积分，H3.1 每次 20–50 积分（看贴图档位）；
 底模反正要在 Blender 里减面换材质，一般用 H3.1 就够，要干净拓扑的再用 P2。余额 `tripo balance`，充值 `tripo topup`（负责人来做）。
@@ -141,7 +153,7 @@ PBR 材质一般包含 5 张贴图：颜色（Color / Albedo）、法线（Norma
 软的、圆的东西（沙袋、布料、石头）效果好，细绳、薄片会丢或变形。方正的硬物体（箱子、墩子、货架）不用 AI，直接按图写 Blender 脚本建更准。
 
 **流程**
-1. 负责人用 AI（Gemini 等）出参考图放进 `refer/`。要求：一张图一个物体、完整入画、居中留白；纯色浅灰 / 白背景，不要地面和别的东西；
+1. 负责人用 AI（Gemini 等）出参考图放进云盘的 `refer/<分类>/`。要求：一张图一个物体、完整入画、居中留白；纯色浅灰 / 白背景，不要地面和别的东西；
    柔和均匀的光，不要强阴影和高光（会被当成形状）；斜 45°、稍微俯视；1024 以上，没有文字水印。
    要几种变体就在同一个对话里让它"same object, exact same … , but …"照着改，比一次画几个更一致。提示词用英文效果好。
 2. Claude 跑 `tools/colab/triposg.sh <输出目录> 图1 图2 …`（`docs/tools.md` 的"图生模型（TripoSG）"），渲染几个角度的灰模给负责人看。
@@ -152,16 +164,16 @@ TripoSG 自带的抠图模型 RMBG-1.4 **不能商用**，所以不用它。生�
 没选的：TRELLIS.2（微软，MIT）要用 Meta 的 DINOv3，Hugging Face 上要人工审批，许可证还禁止军事和枪支相关用途；
 混元 3D 2.1（腾讯）的许可证不许在欧盟、英国、韩国使用和展示生成的东西，公开的网页游戏不合适。
 
-**文件放哪**：`<名字>/triposg/` 放参考图和整理过的底模（摆正、缩到几万面，进 git）；原始输出约 100 万面、每个 20 MB，只留在 `tools/out/colab/`，丢了可以按种子重新生成。
+**文件放哪**：参考图放 `<名字>/ref/`，整理过的底模（摆正、缩到几万面）放 `base/`，都进 git；原始输出约 100 万面、每个 20 MB，直接输出到 `raw/`，再 `tools/drive.sh push` 到云盘。丢了也可以按同样的图和种子重新生成。
 
 ## 挑好以后交什么
 
-每把枪尽量放进 `refer/`（文件名带上型号，比如 `ak74-side.jpg`）：
+每把枪尽量放进云盘的 `refer/guns/`（文件名带上型号，比如 `ak74-side.jpg`）：
 
 1. **标准侧视照片或线稿**：最关键，用来定比例
 2. 俯视图或正面图：有就放
 3. 几张细节特写：机匣、枪口、握把、弹匣、准星
 4. 一张质感参考：想要的新旧程度和颜色，比如"黑色烤漆带磨损""木托""沙色"
-5. 找到的模型或材质：把链接给 Claude，下载的文件放进 `assets/models/` 下对应的目录（如 `gun/`）也行，Claude 会挪到 `assets-src/` 当母版
+5. 找到的模型或材质：把链接给 Claude，或者把下载的文件放进云盘的 `inbox/`，Claude 会挪到 `assets-src/<分类>/<名字>/raw/` 当母版
 
 然后告诉 Claude 型号和想要的感觉。先只定一把主武器，把"建模 → 预览图确认 → 导出 → 接进游戏"整条流程跑通，再做其他的。

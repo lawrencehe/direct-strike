@@ -247,4 +247,23 @@ fi
 
 # 回到原来的分支继续开发
 [ "$BR" != main ] && git checkout -q "$BR" && echo "· 回到分支 $BR"
+
+# ---- 7. 上线后删掉这个 issue 的 worktree（分支本地和远端都保留，#136）----
+# 只删 /issue 建的 direct-strike-issue-N；有没提交的改动、或者 raw/ 里有没传到云盘的文件就保留，提示手动处理
+raw_safe() {
+  [ -z "$(find assets-src -path '*/raw/*' -type f -print -quit 2>/dev/null)" ] && return 0
+  local s; s=$(tools/drive.sh status 2>&1) || return 1
+  ! echo "$s" | grep -qE '和清单不一样|清单里没有'
+}
+TOP=$(git rev-parse --show-toplevel)
+MAIN_WT=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+if [ $DEPLOY = 1 ] && [ "$TOP" != "$MAIN_WT" ] && [[ "$(basename "$TOP")" == direct-strike-issue-* ]]; then
+  if [ -n "$(git status --porcelain)" ]; then
+    echo "! $TOP 有没提交的改动，worktree 保留"
+  elif ! raw_safe; then
+    echo "! $TOP 的 raw/ 有没传到云盘的文件，worktree 保留（tools/drive.sh push 后 git worktree remove）"
+  else
+    cd "$MAIN_WT" && git worktree remove "$TOP" && echo "✓ 删掉 worktree $TOP（分支 $BR 保留，要再改就重新建）"
+  fi
+fi
 exit 0

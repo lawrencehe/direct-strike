@@ -1,9 +1,9 @@
 # ============================================================
 # SG 手枪第一人称枪模：把原始模型加工成游戏用的 glb
 #
-# 原始模型：sg-handgun-download.glb（模型文件内标注作者 H.John、CC0，见 assets/LICENSES.md），
+# 原始模型：raw/sg-handgun-download.glb（模型文件内标注作者 H.John、CC0，见 assets/LICENSES.md），
 # 原始 FBX 和贴图在 sg-handgun/ 下。
-# 运行：blender -b --factory-startup -P assets-src/models/gun/sg.py -- 输出.glb
+# 运行：blender -b --factory-startup -P assets-src/models/gun/sg/build.py -- 输出.glb
 # 然后：node tools/glb.mjs optimize 输出.glb assets/models/gun/sg.glb --texture-size 1024
 #
 # 原始模型单位是厘米，长轴是 Blender 的 X、枪口朝 +X、上方 +Z，物体名没有意义（Solid_xxx），
@@ -20,7 +20,7 @@
 import bpy, bmesh, mathutils, math, sys, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, 'sg-handgun-download.glb')
+SRC = os.path.join(HERE, 'raw', 'sg-handgun-download.glb')   # 原始下载在云盘：tools/drive.sh pull models/gun/sg
 OUT = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else '/tmp/sg.glb'
 
 LENGTH = 0.205        # 全长（真枪约 0.2 米）

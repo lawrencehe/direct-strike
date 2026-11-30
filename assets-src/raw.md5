@@ -1,0 +1,191 @@
+ac2d24ebb972638c365293c7c727a5fe  maps/yard/props/ammo-crate/raw/model.glb
+9082b6f441f06db0a9b05cc50e9e5687  maps/yard/props/central-platform/raw/model.glb
+923464c7a8f5544767163b2830140a9f  maps/yard/props/sandbag/raw/flat-input.png
+8eda30daaf6a61f79d7426d3139a5cdc  maps/yard/props/sandbag/raw/flat-rgba.png
+ddc6fc38b4c4260c777ee1a6f0652ecc  maps/yard/props/sandbag/raw/main-input.png
+798b5be88a2c9d5b27f8ef92443c0e20  maps/yard/props/sandbag/raw/main-rgba.png
+172cd89779ac8af55148cc40590c5339  maps/yard/props/sandbag/raw/plump-input.png
+6aa99a6dabc174429adc2c991563cdc7  maps/yard/props/sandbag/raw/plump-rgba.png
+d4d1fc311de8085090c72ca84d09c424  maps/yard/props/sandbag/raw/reference-flat-s42.glb
+8cfc4f2ea441a86237194120dfc8ec1a  maps/yard/props/sandbag/raw/reference-main-s42.glb
+c7b0d3c6dd37a7770d4c54cfe98617ea  maps/yard/props/sandbag/raw/reference-main-s7.glb
+9fc8efbdc0e86cc47bb534c181f4669b  maps/yard/props/sandbag/raw/reference-plump-s42.glb
+21970aa3fb67f04ff5a29441bfb5de0f  maps/yard/props/sandbag/raw/reference-torn-s42.glb
+81f6111479f4041a0ebf166e928e08e5  maps/yard/props/sandbag/raw/stats.json
+ce6d2e348127bc7f97c9ba1dc7b3a160  maps/yard/props/sandbag/raw/torn-input.png
+054d2b550c3c6296550e0a240f3b68a4  maps/yard/props/sandbag/raw/torn-rgba.png
+bd7d39403c8a0cbf901fa1743e8ba5c1  maps/yard/props/steel-drum/raw/model.glb
+9d67f178c07118add802f982d9f1ce65  maps/yard/raw/abandoned_parking_1k.hdr
+ec7046a93962a6e6d6846f5f13352bf5  maps/yard/raw/concrete_floor_damaged_01_diff_2k.jpg
+1d2d8ad59f5f9f43980a45612f1e54c1  maps/yard/raw/concrete_floor_damaged_01_nor_2k.jpg
+b84cf5d23cd1de46c2f2f819abe0fea2  maps/yard/raw/concrete_floor_damaged_01_rough_2k.jpg
+8e6fb7316bca5840c386cb72a3f16c62  maps/yard/raw/dirt_diff_2k.jpg
+060d0ca175eeb140ac46f48bc56263ad  maps/yard/raw/dirt_nor_2k.jpg
+420569deb8fab894119e32ed3712f7b8  maps/yard/raw/dirt_rough_2k.jpg
+935b487b6c68388fdbb705f37682cb24  maps/yard/raw/dirty_concrete_diff_2k.jpg
+7ae7d791c6750752441ec50e8ec38189  maps/yard/raw/dirty_concrete_nor_2k.jpg
+dd3e9394c3d3b5dff0fb6ceb793241de  maps/yard/raw/dirty_concrete_rough_2k.jpg
+e73dcb7ae06f7267f74fc5869c63233c  maps/yard/raw/hessian_230_diff_2k.jpg
+3926d1f27d318a410b41ac5952aae574  maps/yard/raw/hessian_230_nor_2k.jpg
+ecb347b5a4299c3c39fed62b8393e008  maps/yard/raw/hessian_230_rough_2k.jpg
+ced39cf20e4f53032f60c64c53a0b3b9  maps/yard/raw/tarred_gravel_diff_2k.jpg
+6e8e442e9335585b8637e597d5984b91  maps/yard/raw/tarred_gravel_nor_2k.jpg
+d04cfffb9eff813a2d036fa2b56f25c1  maps/yard/raw/tarred_gravel_rough_2k.jpg
+49822fa1cdccf521ce378c9ab3b103e9  models/arm/arm/raw/arm-sketchfab.glb
+a3404bc47c4b6dcad112d909ae6e3b4d  models/arm/fps-arms/raw/source/fpsarmsC.fbx
+cb5d2a6fd014387b57a52fe8b5f962dc  models/arm/fps-arms/raw/textures/armCNormal.png
+75b9eb48df760b42001e3637bceb58df  models/arm/fps-arms/raw/textures/armCcolor.png
+cb66fe857b62bb34d661a4001d9d48df  models/arm/fps-arms/raw/textures/armcRoughness.png
+64211cb3b115a597886dc65332e87452  models/arm/sawnoff/raw/sawnoff-download.glb
+ea590d1b62058f50a379f8deff5287fa  models/arm/sawnoff/raw/source/arms@sawnoff.fbx
+64a1cc22fbba14a796533c9b7c3c4ffe  models/arm/sawnoff/raw/textures/armAO.png
+2e37110c7d3f7dc84a71f78d3691830f  models/arm/sawnoff/raw/textures/armColor.png
+d4d3411a66ab9723b504ceb88c36569e  models/arm/sawnoff/raw/textures/armNormal.png
+4031ac77616c7a9ce60da0d94a24852b  models/arm/sawnoff/raw/textures/armmetallic.png
+2d2603d45edab43b9bb9a04c1e1d5a74  models/arm/sawnoff/raw/textures/armsmoothness.png
+2395489f6dd3141877a0280aa8508ad8  models/arm/sawnoff/raw/textures/sawnoffAo.png
+4155550803e26fd0252e5b257bc1c202  models/arm/sawnoff/raw/textures/sawnoffColor.png
+76d5facd4a1dc431153c40a41868914b  models/arm/sawnoff/raw/textures/sawnoffMetallic.png
+bf3ef6e74cd7bd31575cdcb7bbc651f5  models/arm/sawnoff/raw/textures/sawnoffNormal.png
+cfe2f75c4a418c7758d4ca0c702a79f1  models/arm/sawnoff/raw/textures/sawnoffSmoothness.png
+c7f9816dfd5c2991b54d42427bce915d  models/gun/ak47/raw/ak47-sketchfab.glb
+9e50662e7a17ad11bb6e12e03ef7d622  models/gun/m4/raw/m4-download.glb
+1afde144ff0f60030382ef9eb7fd97ba  models/gun/sg/raw/sg-handgun-download.glb
+2c69d1fad3adb89c9b486fd6171c38c6  models/gun/sg/raw/sg-handgun/source/SG_09R_Sketchfab.fbx
+30b861cdaa0661650b99ceff7aa9b858  models/gun/sg/raw/sg-handgun/textures/BackOfCylinder_BaseColor.1001.png
+95ce9b7032a0453b52b62e1de01af207  models/gun/sg/raw/sg-handgun/textures/BackOfCylinder_Metallic.1001.png
+5f4826e192e4ecf4b81c1314da235ede  models/gun/sg/raw/sg-handgun/textures/BackOfCylinder_Normal.1001.png
+2ffeca659ddc82a9f63fb35aff839737  models/gun/sg/raw/sg-handgun/textures/BackOfCylinder_Roughness.1001.png
+e4706c1881f2d6b687e2ee1a14c215e4  models/gun/sg/raw/sg-handgun/textures/Cylinder_BaseColor.1001.png
+63dee899ea6b2d3b1bbdf63cbe2f65f7  models/gun/sg/raw/sg-handgun/textures/Cylinder_Metallic.1001.png
+d1e506fbe1caceeb2de71b24b5346536  models/gun/sg/raw/sg-handgun/textures/Cylinder_Normal.1001.png
+109e2106c61c52e759905fc38a494fb1  models/gun/sg/raw/sg-handgun/textures/Cylinder_Roughness.1001.png
+b416248454aa894b505f1af8ea4b18bb  models/gun/sg/raw/sg-handgun/textures/Frame_Back_BaseColor.1001.png
+95ce9b7032a0453b52b62e1de01af207  models/gun/sg/raw/sg-handgun/textures/Frame_Back_Metallic.1001.png
+c0784cb0f0cc745eebc05a56f5372af7  models/gun/sg/raw/sg-handgun/textures/Frame_Back_Normal.1001.png
+e5c488ce8fa0ffc7a820bafd0cc2f0d4  models/gun/sg/raw/sg-handgun/textures/Frame_Back_Roughness.1001.png
+3ae83f28d544371886e954d5264d335d  models/gun/sg/raw/sg-handgun/textures/Frame_Front_Top_BaseColor.1001.png
+95ce9b7032a0453b52b62e1de01af207  models/gun/sg/raw/sg-handgun/textures/Frame_Front_Top_Metallic.1001.png
+7efe57fb8a85bee952155c6624947b91  models/gun/sg/raw/sg-handgun/textures/Frame_Front_Top_Normal.1001.png
+a7310e1c057458197ad412b4e49004d6  models/gun/sg/raw/sg-handgun/textures/Frame_Front_Top_Roughness.1001.png
+a3390113412d8180de5c41a633c4f6ab  models/gun/sg/raw/sg-handgun/textures/Frame_Top_BaseColor.1001.png
+4ac8959ec6e22f89ed56a9d5766bc8ab  models/gun/sg/raw/sg-handgun/textures/Frame_Top_Metallic.1001.png
+d8c3c63a2a92c8f98de8d43be1fac041  models/gun/sg/raw/sg-handgun/textures/Frame_Top_Normal.1001.png
+b8ae7d2b352ca85e86cb3aedcd48d775  models/gun/sg/raw/sg-handgun/textures/Frame_Top_Roughness.1001.png
+0ffcc6332fa838a348bd3bb56c495229  models/gun/sg/raw/sg-handgun/textures/FrontSight_BaseColor.1001.png
+bd557c0b39d06d8ff788dbe08d16c997  models/gun/sg/raw/sg-handgun/textures/FrontSight_Normal.1001.png
+ccff608d2ec2b979880f3f60c2124a2f  models/gun/sg/raw/sg-handgun/textures/Hammer_BaseColor.1001.png
+c1e0046fd7dee607fd7d894f66bd5c96  models/gun/sg/raw/sg-handgun/textures/Mag_BaseColor.1001.png
+5f2816fe60cb5a2391c90cc2376814ff  models/gun/sg/raw/sg-handgun/textures/Mag_Detail_001_BaseColor.1001.png
+d927117b01d813d4c4822cc7e5ab8d31  models/gun/sg/raw/sg-handgun/textures/Mag_Detail_002_BaseColor.1001.png
+273c38e4fde7ede7b1d3839903d3b0a2  models/gun/sg/raw/sg-handgun/textures/Mag_Metallic.1001.png
+4f305f839a46e2ac14d30d4caf0409a3  models/gun/sg/raw/sg-handgun/textures/Mag_Normal.1001.png
+102a148f8bccd75698ad920581240cd2  models/gun/sg/raw/sg-handgun/textures/Mag_Roughness.1001.png
+02ab58c798e5bac5d6e69a67ac8be06d  models/gun/sg/raw/sg-handgun/textures/Pad_BaseColor.1001.png
+bcd66fa112cf40a054ea8e00aecbadd3  models/gun/sg/raw/sg-handgun/textures/Pad_Normal.1001.png
+1fcb131989d73f8886c4741f9ca9cd2d  models/gun/sg/raw/sg-handgun/textures/Pad_Roughness.1001.png
+19418c0a6dd6a9a1f0d1894ad8420a14  models/gun/sg/raw/sg-handgun/textures/RearSight_BaseColor.1001.png
+b7de74cdc32d18228f3922beff04a28a  models/gun/sg/raw/sg-handgun/textures/Screw_001_BaseColor.1001.png
+95ce9b7032a0453b52b62e1de01af207  models/gun/sg/raw/sg-handgun/textures/Screw_001_Metallic.1001.png
+3161aa9c91dd444913c0ca66c0e67b83  models/gun/sg/raw/sg-handgun/textures/Screw_001_Normal.1001.png
+29266dcf57e116e45dd295ffef54d0f7  models/gun/sg/raw/sg-handgun/textures/Screw_001_Roughness.1001.png
+676dee1bf71d805d72407787b418ee97  models/gun/sg/raw/sg-handgun/textures/Side_Bar_001_BaseColor.1001.png
+486adbaa1cef4e51ce2ddaaf54bdf760  models/gun/sg/raw/sg-handgun/textures/Side_Bar_001_Metallic.1001.png
+61190a7812cac94d3bb610831c23043e  models/gun/sg/raw/sg-handgun/textures/Side_Bar_001_Roughness.1001.png
+d1703d24bd92aa0883102e6b855367d2  models/gun/sg/raw/sg-handgun/textures/Side_Bar_002_BaseColor.1001.png
+da995c5dd9900673049e0345dbd6299c  models/gun/sg/raw/sg-handgun/textures/Side_Bar_002_Metallic.1001.png
+a68695ab13cf026a83ef2066417e1035  models/gun/sg/raw/sg-handgun/textures/Side_Bar_002_Roughness.1001.png
+b5398d6739c0f8b90d746bcd492250e3  models/gun/sg/raw/sg-handgun/textures/Stock_Front_BaseColor.1001.png
+273c38e4fde7ede7b1d3839903d3b0a2  models/gun/sg/raw/sg-handgun/textures/Stock_Front_Metallic.1001.png
+2ecfebbeb4dba8da66c54ec8519df05c  models/gun/sg/raw/sg-handgun/textures/Stock_Front_Normal.1001.png
+6ccb4297a3d8bb86d735b7ed2e22b70a  models/gun/sg/raw/sg-handgun/textures/Stock_Front_Roughness.1001.png
+f7a9a696c0c9149d0cb915df231f72a1  models/gun/sg/raw/sg-handgun/textures/Stock_InnerDetail_BaseColor.1001.png
+273c38e4fde7ede7b1d3839903d3b0a2  models/gun/sg/raw/sg-handgun/textures/Stock_InnerDetail_Metallic.1001.png
+7179decf33480fb22bf46739acde5729  models/gun/sg/raw/sg-handgun/textures/Stock_InnerDetail_Normal.1001.png
+7e29990ecf1889b56ac7f91cf4832acc  models/gun/sg/raw/sg-handgun/textures/Stock_InnerDetail_Roughness.1001.png
+9b2359204e1e8c68c1a07829e9a3b974  models/gun/sg/raw/sg-handgun/textures/Stock_Main_BaseColor.1001.png
+273c38e4fde7ede7b1d3839903d3b0a2  models/gun/sg/raw/sg-handgun/textures/Stock_Main_Metallic.1001.png
+0865c2ef29301322e2995161f90ae96e  models/gun/sg/raw/sg-handgun/textures/Stock_Main_Normal.1001.png
+25168bb535c672b61a227889924b19fe  models/gun/sg/raw/sg-handgun/textures/Stock_Main_Roughness.1001.png
+7ae7ca3f35fbef0a2639c7baa4023548  models/gun/sg/raw/sg-handgun/textures/TriggerGourd_Back_BaseColor.1001.png
+f781057a2a1ebdedd5129a6580893cd3  models/gun/sg/raw/sg-handgun/textures/TriggerGourd_BaseColor.1001.png
+93bb7488ecffa0ace3d969687130f110  models/gun/sg/raw/sg-handgun/textures/TriggerGourd_Detail_BaseColor.1001.png
+3f4da309467baddce22880aa4ab05deb  models/gun/sg/raw/sg-handgun/textures/TriggerGourd_Metallic.1001.png
+443ce17b2763f69d548f9dc6d0f91dd7  models/gun/sg/raw/sg-handgun/textures/TriggerGourd_Roughness.1001.png
+78a5a49cdb0dda966fde4b56453f05e6  models/gun/sg/raw/sg-handgun/textures/Trigger_Main_BaseColor.1001.png
+d93194934a7e46b9ece830c7c347524a  models/gun/sg/raw/sg-handgun/textures/Trigger_Main_Metallic.1001.png
+8d30e705ab37e697fcd65f3d9024ed71  models/gun/sg/raw/sg-handgun/textures/Trigger_Main_Roughness.1001.png
+aafa20235dd5e7fc9ff96a34414d6d5c  models/gun/sniper/raw/model.glb
+0998e2b4baf1dfd2e0877805fe1f5f5b  models/human/init_soldier/raw/init_soldier.glb
+315eda0a85aa718e272ed74b56edef86  models/human/russian_soldier/raw/russian_soldier.glb
+309e9049b849ec55cc8caac187dc97a2  models/human/ukrainian-soldier/raw/source/Ukrainian_Soldier1.fbx
+1fb37ae12c7f3f252ece449c4a830883  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed0_Diffuse.png
+b9c9d64055bde7e24d98f9e23506a191  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed0_Normal.png
+4cbb1e496b467d0b87f0c43a241f70c4  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed0_Opacity.png
+45a05c372fac2fbe684635d4d28a1a72  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed0_Specular.png
+52b47cf10b85a332184230682b5c4709  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed1_Diffuse.png
+bb993f0b5f9a6e5db6fe9c5d63bad113  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed1_Normal.png
+1daea905a240719400449c1d5a409ec6  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed1_Opacity.png
+1068b6f0603cd9f3d2c4f7a0cb3d454d  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed1_Specular.png
+209b9119e02e50063704d07756162c8e  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed2_Diffuse.png
+35801d1c264a751ebfbbae6f4a39d7f2  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed2_Normal.png
+228b940d86047281725cf5b0ba6f0824  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed2_Opacity.png
+d5d596ca7fd0ac67546f87242eee5b43  models/human/ukrainian-soldier/raw/textures/Ukrainian_Soldier1_Packed2_Specular.png
+94c8ed2bc7795ad5d5e7b26298c6c4b1  models/human/ukrainian-soldier/raw/ukrainian-soldier-download.glb
+8af3500e1e992d79384af1c3d9d738d4  sound/raw/Prepared SFX Library/1911/A_34P.wav
+03d2fdf2ba496e1a6e3d95893226917f  sound/raw/Prepared SFX Library/1911/A_42P.wav
+f8cc2efd59e4a3770d4bbed92c322509  sound/raw/Prepared SFX Library/1917/B_16P.wav
+86c229bba58bc5fce83cc7b2b4389d12  sound/raw/Prepared SFX Library/1917/B_24P.wav
+9cc3581593318069b706051c87cd4c6f  sound/raw/Prepared SFX Library/AK-47/C_27P.wav
+03826ebad91e02e405ad50d278796c0a  sound/raw/Prepared SFX Library/AK-47/C_28P.wav
+b9b146679066a774903e604cae6fc06d  sound/raw/Prepared SFX Library/AK-47/C_29P.wav
+4ad7bbd7604c090457a9491f405e0ac5  sound/raw/Prepared SFX Library/AK-47/C_31P.wav
+a8d2e42c0ee03de8ff6bd3908ad95897  sound/raw/Prepared SFX Library/AK-47/C_34P.wav
+6c2a88f4fd55177e3db791d91d986082  sound/raw/Prepared SFX Library/AK-47/C_36P.wav
+4ace6a958361d3019e58f430b1f82188  sound/raw/Prepared SFX Library/AR-15/D_24P.wav
+646ac12a9fe97f0645cd21d6311096dc  sound/raw/Prepared SFX Library/AR-15/D_32P.wav
+6c1aa2f8253407d48f530f8268081be2  sound/raw/Prepared SFX Library/Arisaka/E_18P.wav
+268a5bff01ed047ddf41a786656d9dc8  sound/raw/Prepared SFX Library/Arisaka/E_25P.wav
+f12f5e75c74acff259b3c07288798222  sound/raw/Prepared SFX Library/Bersa/F_41P.wav
+bc9989bf195b0db8f8bc3180a7c3bd97  sound/raw/Prepared SFX Library/Bersa/F_47P.wav
+2093adfe9f8a85768c38da6f6b5bd778  sound/raw/Prepared SFX Library/CD/H_16P.wav
+ff7c2993c3b075f7c26530414191af05  sound/raw/Prepared SFX Library/CD/H_21P.wav
+4b5ffc781fd7a640af446ff997f0e46f  sound/raw/Prepared SFX Library/Carl Gustav M45/G_20P.wav
+eec7843282913a996aa60d06b9fb93e5  sound/raw/Prepared SFX Library/Carl Gustav M45/G_22P.wav
+f50b942d8014a0642bdc0e43c7c05ca2  sound/raw/Prepared SFX Library/Carl Gustav M45/G_24P.wav
+547e6147b3dfa5135e14229f50499971  sound/raw/Prepared SFX Library/Carl Gustav M45/G_31P.wav
+fe93a423c2d63876586dcedbf010408a  sound/raw/Prepared SFX Library/Carl Gustav M45/G_33P.wav
+60462a64d1ff4bd53826223546e74cdf  sound/raw/Prepared SFX Library/Carl Gustav M45/G_35P.wav
+9ac39f6cb8314d09636697f9903ab586  sound/raw/Prepared SFX Library/Marlin 336/I_17P.wav
+c5890d7a4b27423b52fa0b3f5f41cbca  sound/raw/Prepared SFX Library/Marlin 336/I_22P.wav
+6d465e2df691d4d28b87367ab67248c5  sound/raw/Prepared SFX Library/Model 12/K_17P.wav
+4227502a9f091b157b37576f82b835f4  sound/raw/Prepared SFX Library/Model 12/K_22P.wav
+5da0d10eb3b91754b0b86c8432e85ab3  sound/raw/Prepared SFX Library/Model 1894/L_17P.wav
+771310edbc84c1eca05d5e5fec063c8c  sound/raw/Prepared SFX Library/Model 1894/L_23P.wav
+f4ce461cfa24d2e1e42b4d53a2a9d9bd  sound/raw/Prepared SFX Library/Mosin Nagant/M_21P.wav
+a5b7ced1731415b4568b349bc0eedf4a  sound/raw/Prepared SFX Library/Mosin Nagant/M_26P.wav
+a4502e15404dfff486d746ad70af7de6  sound/raw/Prepared SFX Library/Mossberg/N_26P.wav
+26dbd24559905f5c9cbe97b3eeb03558  sound/raw/Prepared SFX Library/Mossberg/N_30P.wav
+d0ccc396a25b5c0c6b620b7b85ecd6aa  sound/raw/Prepared SFX Library/Nova/O_17P.wav
+91d192ea4bffd8ddb951edabf2adec16  sound/raw/Prepared SFX Library/Nova/O_21P.wav
+b7b63bf398ac34d0617a4e34e8fe44c1  sound/raw/Prepared SFX Library/PPSh/P_16P.wav
+1f179f842ba703fa788119c11a6e4bfc  sound/raw/Prepared SFX Library/PPSh/P_18P.wav
+8885b2db1fee779d70f4230bfcbbc883  sound/raw/Prepared SFX Library/PPSh/P_22P.wav
+2c3427b252367b57fa859046e0ab2417  sound/raw/Prepared SFX Library/PPSh/P_30P.wav
+023daf932567e95bcf99b8d58c05cc05  sound/raw/Prepared SFX Library/PPSh/P_32P.wav
+329fa86d20cc3992967c51b2f1d9996e  sound/raw/Prepared SFX Library/PPSh/P_34P.wav
+51ae2fb452444afedd2f59a2f70a9387  sound/raw/Prepared SFX Library/Prepared Master Sheet.csv
+1a4505cdd6e57a30aec987ea03985374  sound/raw/Prepared SFX Library/Ruger Mark III/R_30P.wav
+19dde1f49bff218dde7aaff01209a5f0  sound/raw/Prepared SFX Library/Ruger Mark III/R_35P.wav
+2b09049bebaccdccea1cb2ef6153e968  sound/raw/Prepared SFX Library/Ruger Single Six/S_11P.wav
+cd65be4bbfa4c906e0259fcd594344e2  sound/raw/Prepared SFX Library/Ruger Single Six/S_14P.wav
+e5f23c39e299c12713022d7c385fd018  sound/raw/Prepared SFX Library/SKS/U_14P.wav
+d7cb354eb7aaaf3e80bf7ccb301cd834  sound/raw/Prepared SFX Library/SKS/U_19P.wav
+9c61c4e9f7b16eadf103c47e47f9bc73  sound/raw/Prepared SFX Library/Savage 10 .300 Blackout/T_17P.wav
+fbc45ffbb5df9cd3cb2fa69597c85879  sound/raw/Prepared SFX Library/Savage 10 .300 Blackout/T_27P.wav
+de5da5b606a62f281013e25683e768f0  sound/raw/Prepared SFX Library/Smith & Wesson 642/V_22P.wav
+a64647ae90eaae64c6aa6401b934d307  sound/raw/Prepared SFX Library/Smith & Wesson 642/V_27P.wav
+5b11aca434187445abf498646cab20bd  sound/raw/Prepared SFX Library/Tikka/W_24P.wav
+860c272b8036d0a1fc598aa5e7e11525  sound/raw/Prepared SFX Library/Tikka/W_29P.wav
+943e079d983cc7f1bc09b7de518d8cc6  sound/raw/Prepared SFX Library/Walther PPQ/X_31P.wav
+da6fe9fe657ad92f6f5e3c72b78d5a60  sound/raw/Prepared SFX Library/Walther PPQ/X_39P.wav
