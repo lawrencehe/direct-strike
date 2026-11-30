@@ -915,20 +915,46 @@ Game.Bots = (function () {
 
     // ---- 出生点、巡逻点 ----
 
-    // 出生点：离 avoid（对方现在的位置）最远的那个（#97）。距离一样时随机，没有 avoid 就随便挑一个。
-    // used：这一批已经占了的点（波次一次出好几个），离它们 2 米内的不要；都被占了就从全部里挑
-    pickSpawn(avoid, used = []) {
+    // 出生点（#97、#145）：avoid 是对方现在的位置。不固定挑最远的点，否则对方蹲着不动就知道人从哪儿出来。规则：
+    //   安全的点 = avoid 看不见（spawnSeen）、离它至少 spawnPick.minDist 米，在里面按距离加权随机挑，不连着两次用同一个点（last）；
+    //   一个安全的点都没有就退一步：看不见的点里挑最远的，还没有就挑最远的。没有 avoid 就随便挑一个。
+    // used：这一批已经占了的点（波次一次出好几个），离它们 2 米内的先不挑；安全的点都被占了就从安全的点里重复挑（位置由调用方错开）
+    pickSpawn(avoid, used = [], last = null) {
+      const cfg = Game.Config.spawnPick;
       const free = this.world.spawns.filter((s) => this.isFree(s));
-      let list = free.filter((s) => used.every((u) => Math.hypot(u.x - s.x, u.z - s.z) > 2));
-      if (!list.length) list = free;
-      if (!list.length) return this.world.spawns[3];
-      if (!avoid) return list[randInt(0, list.length - 1)];
-      const d = (s) => Math.hypot(s.x - avoid.x, s.z - avoid.z) + Math.random() * 0.01;
-      return list.map((s) => ({ s, d: d(s) })).sort((a, b) => b.d - a.d)[0].s;
+      const unused = (s) => used.every((u) => Math.hypot(u.x - s.x, u.z - s.z) > 2);
+      if (!free.length) return this.world.spawns[3];
+      if (!avoid) { const l = free.filter(unused); return (l.length ? l : free)[randInt(0, (l.length ? l : free).length - 1)]; }
+      const eye = new THREE.Vector3(avoid.x, (avoid.y || 0) + EYE, avoid.z);
+      const c = free.map((s) => ({ s, d: Math.hypot(s.x - avoid.x, s.z - avoid.z), seen: this.spawnSeen(eye, s) }));
+      const safe = c.filter((o) => !o.seen && o.d >= cfg.minDist);
+      let pool = safe.filter((o) => unused(o.s));
+      if (!pool.length) pool = safe;
+      if (pool.length > 1 && last) pool = pool.filter((o) => o.s !== last);
+      if (!pool.length) {
+        const hidden = c.filter((o) => !o.seen);
+        return (hidden.length ? hidden : c).reduce((a, b) => (b.d > a.d ? b : a)).s;
+      }
+      const w = pool.map((o) => Math.pow(o.d, cfg.distPower));
+      let r = Math.random() * w.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < pool.length; i++) if ((r -= w[i]) <= 0) return pool[i].s;
+      return pool[pool.length - 1].s;
+    }
+
+    // 从 eye 看不看得见站在出生点 s 上的人：打到头和胸两条射线，有一条没被挡住就算看得见（#145）。
+    // 只算掩体不算烟雾（烟一会儿就散），也不管对方朝哪边看（转身只要一瞬间）
+    spawnSeen(eye, s) {
+      return Game.Config.spawnPick.checkHeights.some((h) => {
+        const dir = new THREE.Vector3(s.x, h, s.z).sub(eye), dist = dir.length();
+        this.raycaster.set(eye, dir.normalize());
+        this.raycaster.far = dist;
+        return this.raycaster.intersectObjects(this.obstacles, false).length === 0;
+      });
     }
 
     spawnBot(skill, avoid, used) {
-      const s = this.pickSpawn(avoid, used);
+      const s = this.pickSpawn(avoid, used, this.lastBotSpawn);
+      this.lastBotSpawn = s;
       const bot = new Bot(this, s.x, s.z, s.yaw, skill, this.pickGuns());
       this.bots.push(bot);
       if (this.onChange) this.onChange();
@@ -973,10 +999,10 @@ Game.Bots = (function () {
       this.total = Math.min(cfg.maxAlive, cfg.firstWave + cfg.perWave * (this.wave - 1));
       const skill = Math.min(1, (this.wave - 1) * 0.15);
 
-      // 波次：从离玩家最远的出生点开始依次排，一个点站满了（人数比出生点多）再轮一遍，位置错开一点（#97）
+      // 波次：每个 NPC 按 pickSpawn 的规则挑点，已经占了的点不再挑；占满一半的点（人数多）就再轮一遍，位置错开一点（#97、#145）
       const used = [];
       for (let i = 0; i < this.total; i++) {
-        if (used.length >= this.world.spawns.length / 2) used.length = 0;   // 只用离玩家远的那一半
+        if (used.length >= this.world.spawns.length / 2) used.length = 0;   // 一轮最多占一半的点
         const s = this.pickSpawn(this.player.position, used);
         used.push(s);
         let x = s.x, z = s.z;
@@ -1070,10 +1096,10 @@ Game.Bots = (function () {
       return true;
     }
 
-    // 玩家重生点：离对手最远
+    // 玩家重生点：和 NPC 用同一套规则，避开对手看得见的点和近处，随机挑（#145）
     playerSpawn() {
       const enemy = this.bots.find((b) => b.alive);
-      return this.pickSpawn(enemy ? enemy.pos : null);
+      return (this.lastPlayerSpawn = this.pickSpawn(enemy ? enemy.pos : null, [], this.lastPlayerSpawn));
     }
 
     updateHud() {

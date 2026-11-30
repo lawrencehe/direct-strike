@@ -124,9 +124,12 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
   出手瞬间握片弹开（"叮"一声），`grenades.throw` 带**满的** `fuse` 飞出去，飞出去的雷隐藏拉环和握片（`gunmodel.js` 里握片叫 `spoon`）。
   手上不会炸；人被打死时手一松，雷掉在脚下，从这时开始算满的引信。攥着雷不能切武器，只能丢出去，没有"把环插回去"。
   没有"捏雷"（先松握片再丢让它空爆，#22）。闪光、烟雾同样两道保险。
-- **出生点和出生保护**（#97）：出生点选离对方**现在位置**最远的那个（`bots.Manager.pickSpawn(avoid, used)`，距离一样随机）：
-  对决开局玩家在 `spawns[0]`、NPC 离玩家最远；玩家重生 `playerSpawn()` 避开活着的 NPC（NPC 也死了就随便挑），NPC 重生避开玩家；
-  波次一波从离玩家最远的点依次排，只用远的那一半，人比点多就再轮一遍、位置随机错开 1 米内（`isFree` 检查不卡进掩体）。
+- **出生点和出生保护**（#97、#145）：出生点看对方**现在的位置**挑（`bots.Manager.pickSpawn(avoid, used, last)`），不固定挑最远的（那样对方蹲着不动就知道人从哪出来，#145）：
+  安全的点 = 对方看不见（`spawnSeen`：从对方眼睛往出生点的头、胸打射线，只算掩体不算烟，不管对方朝向）且离对方至少 `config.spawnPick.minDist` 米，
+  在安全的点里按距离加权随机挑（`distPower`），不连着两次同一个点（`lastBotSpawn` / `lastPlayerSpawn`）；没有安全的点就挑看不见的点里最远的，再没有就挑最远的。
+  被碰撞盒占住的点（`isFree`，人周围 0.6 米）永远不会被挑，**新加的出生点离掩体至少留 0.6 米**，否则它就白加了（map-check 只查能不能走到，查不出来）。
+  对决开局玩家在 `spawns[0]`、NPC 按上面的规则挑；玩家重生 `playerSpawn()` 避开活着的 NPC（NPC 也死了就随便挑），NPC 重生避开玩家；
+  波次每个 NPC 都按这个规则挑，已经占了的点先不挑，一轮占满一半的点就再轮一遍，位置随机错开 1 米内（`isFree` 检查不卡进掩体）。
   出生保护：`player.protect` / `bot.protect` 是剩余秒数（`config.spawnProtect.time`），`reset()` / 构造时设，各自 `update` 里扣。
   期间 `takeDamage` 直接返回（NPC 返回 `null`，和"打尸体"一样没有命中反应）；自己开枪清零（玩家在 `main.js` 的 `weapon.onShot`，NPC 在 `fireRay`），
   投掷物不算（落地时保护早就过了）。NPC 闪烁是 `syncModel` 里切 `model.root.visible`：只是不画，射线照样打得到；
