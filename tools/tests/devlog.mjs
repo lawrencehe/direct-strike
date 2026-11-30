@@ -132,7 +132,8 @@ try {
   const nSeg = Number((segs.match(/画面\s*(\d+) 片/) || [])[1] || 0);
   check(nSeg > 0, '有视频切片', segs.match(/画面[^显]*/)?.[0]);
 
-  // ---- 上传 ----
+  // ---- 上传（默认不带设备信息，#17）----
+  check(!(await p.isChecked('#dev-device')), '"附带设备信息"默认不勾');
   await p.click('#dev-upload');
   await p.waitForFunction(() => /已上传|失败/.test(document.getElementById('dev-result').textContent), null, { timeout: 60000 });
   const result = await p.evaluate(() => document.getElementById('dev-result').textContent);
@@ -153,9 +154,28 @@ try {
     const j = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, 'frames.json.gz'))));
     check(j.format === 'direct-strike-devlog' && j.t.length > 300 && j.data.vmY.length === j.t.length, '帧数据格式', `${j.t.length} 帧，${j.channels.length} 个通道`);
     check(j.video.length > 0, '附带视频索引', j.video.length);
-    check(!('gpu' in j.meta) && !('userAgent' in j.meta) && !('screen' in j.meta) && !('url' in j.meta), '帧数据不带设备和浏览器信息', Object.keys(j.meta).join(','));
+    check(j.meta.device === null && !('gpu' in j.meta) && !('userAgent' in j.meta) && !('screen' in j.meta) && !('url' in j.meta), '没勾时帧数据不带设备和浏览器信息', Object.keys(j.meta).join(','));
+    check(j.meta.map && j.meta.map.id && j.meta.settings && j.meta.settings.weather && j.meta.settings.winScore, '帧数据带地图和玩家设置', JSON.stringify([j.meta.map, j.meta.settings]));
   }
   await p.screenshot({ path: path.join(DIR, 'devlog-uploaded.jpg'), type: 'jpeg', quality: 85 });
+
+  // ---- 勾上"附带设备信息"再传一次（#17）----
+  await p.check('#dev-device');
+  await p.click('#dev-upload');
+  await p.waitForFunction((prev) => { const t = document.getElementById('dev-result').textContent; return /失败/.test(t) || (/已上传/.test(t) && !t.includes(prev)); }, id, { timeout: 60000 });
+  const result2 = await p.evaluate(() => document.getElementById('dev-result').textContent);
+  const id2 = (result2.match(/\d{8}-\d{6}-[0-9a-f]{6}/) || [])[0];
+  const dir2 = id2 && path.join(DATA, id2);
+  check(!!id2 && fs.existsSync(path.join(dir2, 'frames.json.gz')), '勾上后上传', result2);
+  if (id2 && fs.existsSync(path.join(dir2, 'frames.json.gz'))) {
+    const d = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir2, 'frames.json.gz')))).meta.device || {};
+    check(d.browser && d.browser.name && d.os && d.screen && d.screen.w > 0 && d.screen.pixelRatio && d.screen.gamut
+      && d.gpu && d.gpu.renderer && d.gpu.maxTextureSize > 0 && d.cpuCores > 0, '勾上后帧数据带设备信息', JSON.stringify(d).slice(0, 300));
+    const keys = JSON.stringify(d);
+    check(!/Mozilla|userAgent|language|timezone|127\.0\.0\.1/.test(keys), '设备信息不含完整浏览器标识、语言、IP');
+    const sm2 = JSON.parse(fs.readFileSync(path.join(dir2, 'meta.json'), 'utf8'));
+    check(typeof sm2.client.device === 'string' && sm2.client.device.length > 0 && !/Mozilla/.test(sm2.client.device), '服务器 meta.json 留设备简称', sm2.client.device);
+  }
 
   // ---- 战斗中的浮层 ----
   await p.evaluate(() => { game.ui.show(null); game.input.locked = true; });
@@ -183,6 +203,7 @@ try {
   } catch (e) { out = String(e.stdout || '') + String(e.stderr || e.message); }
   check(/## 帧时间/.test(out) && /#1 /.test(out), '分析脚本出报告', (out.match(/中位 [\d.]+ms[^\n]*/) || [''])[0]);
   check(/marker-1\.png/.test(out), '分析脚本出标记曲线图');
+  check(/## 设备/.test(out) && /- 浏览器：/.test(out) && /- 设置：地图/.test(out), '分析报告有设备和设置', (out.match(/- 浏览器：[^\n]*/) || [''])[0]);
 }
 
 console.log(fails ? `失败 ${fails} 项` : '全部通过');

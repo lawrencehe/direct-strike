@@ -44,7 +44,7 @@ MAX_FILES_PER_UPLOAD = 64             # 一次上传最多放几个文件
 UPLOAD_OPEN_SECONDS = 3600            # 新建上传后多久内可以往里放文件
 LOGIN_FAILS = 10                      # 同一个 IP 在 LOGIN_WINDOW 秒内最多输错几次
 LOGIN_WINDOW = 600
-CLIENT_KEYS = {'version', 'frames', 'seconds', 'fps', 'markers', 'videoSegments', 'mode', 'kind', 'map'}   # meta.json 里留的客户端摘要（kind: 'map' 是上传的地图，#115）
+CLIENT_KEYS = {'version', 'frames', 'seconds', 'fps', 'markers', 'videoSegments', 'mode', 'kind', 'map', 'device'}   # meta.json 里留的客户端摘要（kind: 'map' 是上传的地图，#115；device: 玩家勾了"附带设备信息"才有的一行简称，#17）
 FILE_NAME = re.compile(r'^(frames\.json\.gz|meta\.json|map\.json|seg-\d{3}\.(webm|mp4))$')   # map.json：开发者模式上传的本地地图（#115）
 UPLOAD_ID = re.compile(r'^\d{8}-\d{6}-[0-9a-f]{6}$')
 
@@ -103,8 +103,10 @@ class Api:
         uid = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(3)
         path = os.path.join(self.data_dir, uid)
         os.makedirs(path)
-        # 隐私：不记 IP；客户端给的摘要只留游戏相关的键，别的（比如旧版页面带的浏览器、显卡）丢掉
+        # 隐私：不记 IP；客户端给的摘要只按白名单留键，别的丢掉。device 只收一行短字符串（玩家同意才有，#17）
         client = {k: v for k, v in meta.items() if k in CLIENT_KEYS} if isinstance(meta, dict) else {}
+        if 'device' in client and not (isinstance(client['device'], str) and len(client['device']) <= 160):
+            del client['device']
         info = {'id': uid, 'received': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'client': client}
         with open(os.path.join(path, 'meta.json'), 'w', encoding='utf-8') as f:
             json.dump(info, f, ensure_ascii=False, indent=1)
