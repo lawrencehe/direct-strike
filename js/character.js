@@ -73,8 +73,9 @@ Game.Character = (function () {
     for (const m of tmp) scene.remove(m);
   }
   // 已经下载好的有几个、随机挑一个（没有就 null）
+  // 返回 [路径, 资源]
   function pick() {
-    const list = Object.values(ready);
+    const list = Object.entries(ready);
     return list.length ? list[Math.floor(Math.random() * list.length)] : null;
   }
 
@@ -685,9 +686,13 @@ Game.Character = (function () {
 
   // guns = { rifle: key, pistol: key }：手上拿哪两把枪（loadout 里的名字）
   // 形象从已经下载好的里随机挑一个（#90），一个都没有就用方块小人
+  // model.label 是形象的名字（loadout.npc 的 name），死后对手卡片上写它（#162）
   function create(guns) {
-    const asset = pick();
-    return asset ? new SoldierModel(guns, asset) : new BlockModel(guns);
+    const p = pick();
+    const model = p ? new SoldierModel(guns, p[1]) : new BlockModel(guns);
+    const npc = p && Object.values(Game.Config.loadout.npc).find((n) => n.model === p[0]);
+    model.label = npc ? npc.name : '敌人';
+    return model;
   }
 
   return { load, create, paths, precompileHelmets };

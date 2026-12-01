@@ -22,7 +22,10 @@
     <div id="flash-white"></div>
     <div id="damage-flash"></div>
     <div id="damage-blood"></div>
-    <div id="spawn-protect"><span>出生保护</span></div>
+    <div id="spawn-protect"></div>
+    <!-- 被击杀（#162）：四角压暗泛红（画面去色在 body.dead-fx 上），杀你的人头上的菱形框，下方的对手卡片 -->
+    <div id="death-fx"></div>
+    <div id="killer-mark"><i></i></div>
     <div id="damage-dir"><i></i></div>
 
     <!-- 狙击镜镜框：开镜时显示（hud.js 的 setScope，#110） -->
@@ -41,7 +44,12 @@
     <div id="buy-cursor"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1l5 14 2-6 6-2z"/></svg></div>
 
     <div id="wave-info"></div>
-    <div id="banner"></div>
+    <!-- 关键事件（hudfx.js，#162）：准星下方的击杀图标、飞向钱数的赏金、胜负徽章、波次条幅、对手卡片 -->
+    <div id="kill-mark"></div>
+    <div id="money-fly"></div>
+    <div id="big-moment"></div>
+    <div id="wave-banner"></div>
+    <div id="killer-card"></div>
 
     <div id="stats">
       <div class="battle-only"><span>击杀</span><b id="stat-kills">0</b></div>
@@ -54,6 +62,8 @@
     <div id="health">
       <span class="label">HP</span><span id="health-val">100</span>
       <div class="bar"><i id="health-trail"></i><i id="health-bar"></i></div>
+      <!-- 出生保护的盾牌和倒计时环（#162） -->
+      <div id="shield"><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="26" class="bg"/><circle cx="30" cy="30" r="26" class="fg"/><path class="s1" d="M30 15l11 4v8c0 8-5 13-11 16z"/><path class="s2" d="M30 15l-11 4v8c0 8 5 13 11 16z"/></svg></div>
     </div>
 
     <div id="weapons"></div>
@@ -81,7 +91,7 @@
       <header class="topbar">
         <a class="brand" href="#" data-tab="play">
           <img src="assets/brand/logo-dark.png" alt="" width="63" height="32">
-          <span>DIRECT-STRIKE <small>v0.62</small></span>
+          <span>DIRECT-STRIKE <small>v0.64</small></span>
         </a>
         <nav class="tabs">
           <a href="#" data-tab="play" class="on">作战</a>
@@ -273,6 +283,7 @@
   <script src="js/weapon.js"></script>
   <script src="js/bots.js"></script>
   <script src="js/hud.js"></script>
+  <script src="js/hudfx.js"></script>
   <script src="js/economy.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/devlog.js"></script>

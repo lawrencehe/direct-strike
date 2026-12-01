@@ -20,7 +20,11 @@ Game.Audio = class Audio {
     this.ctx = new AC();
     this.master = this.ctx.createGain();
     this.master.gain.value = Game.Config.audio.volume;
-    this.master.connect(this.ctx.destination);
+    // 总低通：平时全开，死了以后压到 eventFx.death.muffle 让声音变闷（#162）
+    this.post = this.ctx.createBiquadFilter();
+    this.post.type = 'lowpass';
+    this.post.frequency.value = 20000;
+    this.master.connect(this.post).connect(this.ctx.destination);
 
     // 预先生成 1 秒白噪声，之后反复使用
     const len = this.ctx.sampleRate;
@@ -149,7 +153,45 @@ Game.Audio = class Audio {
     src.stop(t + 0.18);
   }
 
-  kill(head) { this.tone(head ? 1500 : 1100, 0.07, 'sine', 0.35); this.tone(head ? 2400 : 1650, 0.18, 'sine', 0.3, 0.06); }
+  // 击杀（#162）：短促的确认音 + 低频的"咚"，爆头再加一声清脆的"叮"
+  kill(head) {
+    this.tone(head ? 1500 : 1100, 0.07, 'sine', 0.35); this.tone(head ? 2400 : 1650, 0.18, 'sine', 0.3, 0.06);
+    this.thump(0.02, 0.55);
+    if (head) { this.tone(3800, 0.25, 'sine', 0.16, 0.09); this.tone(5700, 0.12, 'sine', 0.06, 0.09); }
+  }
+  // 死了以后声音变闷，on = false 恢复（#162）
+  setMuffle(on) {
+    if (!this.post) return;
+    const t = this.ctx.currentTime, f = this.post.frequency;
+    f.cancelScheduledValues(t);
+    f.setValueAtTime(f.value, t);
+    f.exponentialRampToValueAtTime(on ? Game.Config.eventFx.death.muffle : 20000, t + (on ? 0.4 : 0.25));
+  }
+  // 低频的"咚"：正弦从 110Hz 掉到 40Hz
+  thump(delay, vol) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(110, t);
+    osc.frequency.exponentialRampToValueAtTime(40, t + 0.18);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.connect(g).connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.24);
+  }
+  // 赛点的心跳：三下"咚-咚"
+  heartbeat() { for (let i = 0; i < 3; i++) { this.thump(i * 0.8, 0.5); this.thump(i * 0.8 + 0.2, 0.35); } }
+  // 出生保护结束：玻璃裂开的"咔"
+  shieldBreak() { this.click(0, 0.4); this.click(0.03, 0.25); this.tone(2600, 0.12, 'triangle', 0.08); this.tone(1300, 0.2, 'triangle', 0.06, 0.02); }
+  // 胜利：上扬的大三和弦；失败：往下走的低音
+  victory() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.9 - i * 0.1, 'triangle', 0.16, i * 0.09)); this.thump(0, 0.6); }
+  defeat()  { [392, 330, 262].forEach((f, i) => this.tone(f, 0.7, 'sawtooth', 0.07, i * 0.22)); this.thump(0, 0.5); this.thump(0.44, 0.5); }
+  // 波次开始：三声鼓点；清空：两声上扬的亮音
+  waveStart() { this.thump(0, 0.7); this.thump(0.18, 0.7); this.thump(0.36, 0.9); this.noiseBurst(900, 120, 0.25, 0.25); }
+  waveClear() { this.tone(880, 0.12, 'triangle', 0.2); this.tone(1320, 0.3, 'triangle', 0.2, 0.1); }
   hurt()     { this.tone(180, 0.12, 'sawtooth', 0.25); }
   death()    { this.tone(300, 0.6, 'sawtooth', 0.3); this.tone(150, 0.9, 'sine', 0.3, 0.1); }
   hit()      { this.tone(900, 0.05, 'square', 0.12); }

@@ -76,7 +76,11 @@ Game.Bots = (function () {
       this.yaw = yaw;
       this.health = Game.Config.bots.health;
       this.alive = true;
-      this.protect = Game.Config.spawnProtect.time;   // 出生保护的剩余秒数（#97）：不掉血、模型闪烁，自己开枪就结束
+      this.protect = Game.Config.spawnProtect.time;   // 出生保护的剩余秒数（#97）：不掉血、罩着护盾外壳（#162），自己开枪就结束
+      this.shell = null;               // 护盾外壳（#162）：出生时罩上，保护结束时胀开散掉
+      this.shellBreak = -1;            // 外壳散掉的进度（秒），-1 = 还没开始
+      this.fromPlayer = { hits: 0, dmg: 0 };   // 被玩家打中几次、掉了多少血（死后对手卡片上"你打中他"，#162）
+      this.hitsOnPlayer = 0;                  // 打中玩家几次
       this.state = 'patrol';
 
       this.waypoint = null;
@@ -164,6 +168,7 @@ Game.Bots = (function () {
     // 出生保护期间（#97）也返回 null：不掉血，也没有命中提示
     takeDamage(amount, hit = {}) {
       if (!this.alive || this.protect > 0) return null;
+      if (!hit.byBot) { this.fromPlayer.hits++; this.fromPlayer.dmg += Math.min(amount, this.health); }
       this.health -= amount;
       this.model.hitFlash();
       if (this.health > 0) this.hitReaction(amount, hit);
@@ -215,6 +220,7 @@ Game.Bots = (function () {
     update(dt) {
       if (!this.alive) {
         this.deathTimer += dt;
+        this.updateShell(dt);   // 外壳正在散开时被打死：接着散完（#162）
         this.model.update(dt);
         this.updateBleeding(dt);
         return this.deathTimer > Game.Config.ragdoll.corpseTime;
@@ -844,8 +850,7 @@ Game.Bots = (function () {
 
     syncModel(dt) {
       this.model.root.position.copy(this.pos);
-      // 出生保护：模型一闪一闪（#97）。只是不画，射线照样打得到（打到也不掉血）
-      this.model.root.visible = !(this.protect > 0 && Math.floor(this.protect * Game.Config.spawnProtect.blinkRate * 2) % 2 === 1);
+      this.updateShell(dt);
       // 朝向和速度一起交给模型：它自己决定腿朝哪、上半身扭多少、动画播到哪
       // 爬梯子（#144，简版动作）：腿按朝箱壁走的样子原地倒腾，枪口朝上
       const cl = this.climb && this.climb.phase === 'climb' ? this.climb.l : null;
@@ -866,7 +871,38 @@ Game.Bots = (function () {
       this.model.update(dt);
     }
 
+    // 出生保护的护盾外壳（#162）：保护期间罩着、跟着人走；保护结束（时间到或开枪）胀开散掉再拿掉
+    updateShell(dt) {
+      const S = Game.Config.spawnProtect.shell;
+      if (this.protect > 0 && this.alive) {
+        if (!this.shell) {
+          this.shell = new THREE.Mesh(shellGeometry(), shellMaterial().clone());
+          this.shell.scale.set(S.size[0], S.size[1], S.size[0]);
+          this.shell.renderOrder = 2;
+          this.mgr.scene.add(this.shell);
+        }
+        this.shell.material.uniforms.time.value += dt;
+      } else if (this.shell) {
+        if (this.shellBreak < 0) this.shellBreak = 0;
+        this.shellBreak += dt;
+        const k = Math.min(1, this.shellBreak / S.breakTime);
+        const grow = 1 + 0.35 * k;
+        this.shell.scale.set(S.size[0] * grow, S.size[1] * (1 + 0.15 * k), S.size[0] * grow);
+        this.shell.material.uniforms.opacity.value = S.opacity * (1 - k) * (1 + 0.8 * (1 - k));
+        if (k >= 1) this.removeShell();
+      }
+      if (this.shell) this.shell.position.set(this.pos.x, this.pos.y + S.size[1] * 0.92, this.pos.z);
+    }
+
+    removeShell() {
+      if (!this.shell) return;
+      this.mgr.scene.remove(this.shell);
+      this.shell.material.dispose();
+      this.shell = null;
+    }
+
     dispose() {
+      this.removeShell();
       this.mgr.scene.remove(this.model.root);
       this.model.dispose();
     }
@@ -1041,7 +1077,7 @@ Game.Bots = (function () {
         this.bots.push(new Bot(this, x, z, s.yaw, stats, this.pickGuns()));
       }
       this.phase = 'fighting';
-      this.hud.banner(`第 ${this.wave} 波`);
+      this.hud.waveBanner(this.wave);   // 橙色条幅 + 鼓点（#162）
       this.updateHud();
       if (this.onChange) this.onChange();
     }
@@ -1073,7 +1109,8 @@ Game.Bots = (function () {
         const rel = hitPlayer.y - this.player.position.y;
         const part = rel > this.player.height - 0.25 ? 'head' : rel < this.player.height * 0.45 ? 'leg' : 'body';
         const dmg = bot.gun[bot.weapon].damage[part] * Game.Config.bots.damageMul;
-        this.player.takeDamage(dmg, bot.pos);
+        if (this.player.protect <= 0) bot.hitsOnPlayer++;
+        this.player.takeDamage(dmg, bot.pos, { part, bot });   // bot：死了以后镜头转向他、卡片上写他（#162）
       } else {
         end = wall ? wall.point : origin.clone().addScaledVector(dir, maxDist);
       }
@@ -1092,14 +1129,14 @@ Game.Bots = (function () {
     // 玩家的击杀通知 onPlayerKill(hit)：hit 是最后一击（part 部位、explosion 是不是手雷），main.js 拿去算赏金
     onBotKilled(bot, hit = {}) {
       if (!hit.byBot && this.onPlayerKill) this.onPlayerKill(hit);
+      // 准星下方的击杀图标（#162）；被 NPC 的雷炸死（包括自己的）是灰色手雷，不算你的
+      this.hud.killMark(hit.byBot ? 'self' : hit.explosion ? 'frag' : hit.part === 'head' ? 'head' : 'body');
       if (this.mode === 'duel' && hit.byBot) {
-        this.hud.banner('对手被自己的雷炸死', 1.5);
         this.phase = 'respawning';
         this.timer = Game.Config.duel.respawnDelay;
       } else if (this.mode === 'duel') {
         this.score.player++;
         this.updateHud();
-        this.hud.banner('击杀！', 1.2);
         if (this.score.player >= this.winScore) {
           this.phase = 'over';
           if (this.onDuelEnd) this.onDuelEnd('win');
@@ -1155,6 +1192,9 @@ Game.Bots = (function () {
       }
 
       if (this.mode === 'duel') {
+        // 计分牌右侧的对手状态（#162）：手上的枪 / 重生倒计时
+        const foe = this.bots.find((b) => b.alive);
+        this.hud.setEnemy(foe ? foe.weapon : null, this.phase === 'respawning' ? this.timer : 0);
         if (this.phase === 'respawning') {
           this.timer -= dt;
           if (this.timer <= 0) {
@@ -1172,7 +1212,7 @@ Game.Bots = (function () {
         if (alive === 0) {
           this.phase = 'pause';
           this.timer = Game.Config.bots.wavePause;
-          this.hud.banner(`第 ${this.wave} 波清空`, 2);
+          this.hud.waveClear(this.wave);
           if (this.onWaveCleared) this.onWaveCleared();
         }
       } else if (this.phase === 'pause') {
@@ -1182,5 +1222,44 @@ Game.Bots = (function () {
     }
   }
 
-  return { Manager, abilities, levelStats };
+  // 护盾外壳（#162）：一个球按 spawnProtect.shell.size 压成椭球罩住人。着色器只画边缘（菲涅尔），中间透明，
+  // 加一点往上走的横纹；叠加混合、不写深度，不挡后面的东西。几何体和材质共用一份，每个 NPC 拿材质的克隆（同一个着色器程序）
+  let _shellGeo = null, _shellMat = null;
+  function shellGeometry() { return _shellGeo || (_shellGeo = new THREE.SphereGeometry(1, 28, 18)); }
+  function shellMaterial() {
+    if (_shellMat) return _shellMat;
+    const S = Game.Config.spawnProtect.shell;
+    _shellMat = new THREE.ShaderMaterial({
+      uniforms: { color: { value: new THREE.Color(S.color) }, opacity: { value: S.opacity }, time: { value: 0 } },
+      vertexShader: `
+        varying vec3 vN; varying vec3 vV; varying float vY;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vN = normalize(normalMatrix * normal); vV = -mv.xyz; vY = position.y;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform vec3 color; uniform float opacity; uniform float time;
+        varying vec3 vN; varying vec3 vV; varying float vY;
+        void main() {
+          float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
+          float band = 0.5 + 0.5 * sin(vY * 38.0 - time * 7.0);
+          float a = opacity * (0.06 + f * (0.85 + 0.25 * band));
+          gl_FragColor = vec4(color * (0.6 + f), a);
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    return _shellMat;
+  }
+  // 开局先把外壳的着色器编译好，第一次有 NPC 出生时不卡一下（main.js 调）
+  function precompileShield(renderer, scene, camera) {
+    const m = new THREE.Mesh(shellGeometry(), shellMaterial());
+    m.position.copy(camera.position);
+    m.position.z -= 3;
+    scene.add(m);
+    renderer.compile(scene, camera);
+    scene.remove(m);
+  }
+
+  return { Manager, abilities, levelStats, precompileShield };
 })();
