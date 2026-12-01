@@ -1,14 +1,14 @@
 # 项目状态
 
-> 最近更新：2026-11-30　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
+> 最近更新：2026-12-01　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
 > 本页只写"现在怎样"，旧内容直接改掉或删掉；历史看 GitHub 的 issue、PR、Releases 和 git log。
 
 ## 版本
 
 | | 版本 | 说明 |
 |---|---|---|
-| 线上 https://game.lightup.host | v0.60 | 从 `main` 部署（2026-11-30） |
-| `main` | v0.60 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
+| 线上 https://game.lightup.host | v0.61 | 从 `main` 部署（2026-12-01） |
+| `main` | v0.61 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
 
 ## 进行中
 
@@ -18,7 +18,7 @@ Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收
 
 - 开发机（GCP，无 GPU）是主力；有一台租的 Mac mini（M4，真 GPU）当执行机，`tools/mac.sh` 同步仓库过去跑 verify、完整测试、Blender（#125）；要 NVIDIA GPU 的重活（AI 模型、Cycles 渲染）用负责人 Google AI Pro 订阅带的 Colab，`colab` 命令行从开发机开会话（#130）。
   出租方的账号和软件还在那台机器上，磁盘 245 GB、空着约 92 GB（我们的目录占 2 GB）；那边只放公开仓库的代码，不放部署密钥和 GitHub 令牌。
-- 负责人的 Google Drive（5 TB）有一个项目文件夹，做开发机和负责人之间的中转：负责人在 `inbox/` 给大文件，Claude 把要大家看的模型出预览图和转台视频放 `share/`；
+- 负责人的 Google Drive（5 TB）有一个项目文件夹，做开发机和负责人之间的中转：负责人在 `inbox/` 给大文件，Claude 把要大家看的模型出预览图和转台视频放 `share/`，Blender 地图工具放 `mapkit/`（#151）；
   各资产的原始大文件（`assets-src/**/raw/`，约 950 MB）不进 git、放云盘 `assets-raw/`，参考图也在云盘 `refer/`，都用 `tools/drive.sh` 同步（#135、#136）。资产总表在 `assets-src/README.md`。
 - Claude Code 里常用流程都是斜杠命令，可以带参数（`/deploy`、`/rollback v0.50`、`/analyze <编号>`…），速查表在 `docs/tools.md`（#127）。
 - 真机问题靠开发者模式录数据上传（`devmode.md`）。画面有问题时让玩家上传前勾"附带设备信息"（默认不勾），能看到浏览器、屏幕、显卡、CPU 核数和内存；IP、语言、位置一律不收（#17）。
@@ -44,7 +44,7 @@ Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收
   对决和波次有经济：开局 / 重生至少 $2000（一定买得起 $1500 的主武器），击杀拿赏金（爆头 $500、其他 $300），回出生点（左侧出购物车图标）买枪、子弹和投掷物：
   F 快捷菜单在屏幕左侧、纯键盘，开着照样瞄准开枪，1 ~ 3 买一套（全套 / 经济 / 上次，主武器有就不换、没有买上次那把），买完或中弹就关（#90）；
   B 经典菜单在屏幕中间、有光标，逐件买（主武器 / 手枪 / 弹药 / 投掷物）。训练场买枪免费。买成功 / 买不了都有音效和动画回应。
-- **地图在 Blender 里改**（#115）：Blender 地图工具（https://game.lightup.host/mapkit/ 下载插件）打开 yard，挪、转、复制、加物体和出生点、贴备注，
+- **地图在 Blender 里改**（#115）：Blender 地图工具（插件在负责人云盘的 `mapkit/`，Blender 把它当扩展仓库，部署后有新版本点"更新"就行，#151）打开 yard，挪、转、复制、加物体和出生点、贴备注，
   导出后在游戏的 设置 → 开发者 → "载入地图文件" 试玩，"上传给开发"合进游戏。地图格式是 v2（布局层 + 玩法实体，每个东西有编号、区域有名字、网格坐标每格 2 米），
   俯视图和 Blender 里都标着，沟通时说"C4 往北 2 米""P:D12"（格子带 `P:`，区域写 `A1-C3`，不带前缀的是编号）。负责人的教程在 `docs/blender-lessons.md`（第 1 课已写好）。
 - 细节见 `../README.md`。

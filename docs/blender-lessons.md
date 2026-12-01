@@ -12,9 +12,19 @@ Blender 的菜单默认是英文，下面写成"中文（English）"。想换中
 ### 1. 装 Blender 和地图工具（只做一次）
 
 1. 到 https://www.blender.org/download/ 下载 **Blender 5.2 LTS**，安装。和开发机同一个版本，文件能互相打开。
-2. 下载地图工具：https://game.lightup.host/mapkit/ → "下载 ds_mapkit.zip"（不用解压）。
-3. 打开 Blender，启动画面点一下空白处关掉。菜单 **编辑 → 偏好设置**（Edit → Preferences）→ 左边 **获取扩展**（Get Extensions）
-   → 右上角的 **⌄** 下拉 → **从磁盘安装…**（Install from Disk…），选 `ds_mapkit.zip`。也可以直接把 zip 拖进 Blender 窗口。
+2. 地图工具在云盘项目文件夹的 `mapkit/` 里。Google Drive 桌面版会把它同步到电脑上，Blender 直接从这个文件夹装和更新，**以后有新版本点一下"更新"就行，不用卸载重装**。
+   - 在访达里找到这个 `mapkit` 文件夹（访达左边"Google Drive"→ 我的云端硬盘 → 项目文件夹 → `mapkit`），右键 → **离线可用**，免得 Blender 读的时候文件还没下载下来。
+   - 按住 **Option** 右键它 → **将"mapkit"拷贝为路径名称**，路径就复制好了，下一步要用。
+3. 打开 Blender，启动画面点一下空白处关掉。菜单 **编辑 → 偏好设置**（Edit → Preferences）：
+   1. 左边 **系统**（System）→ **网络**（Network）里勾上 **允许联机访问**（Allow Online Access）。只有开了这个 Blender 才会去看有没有更新，我们的仓库就在本地，不会连到别的地方。
+   2. 左边 **获取扩展**（Get Extensions）→ 右上角 **存储库**（Repositories）的下拉 → **+** → **添加远程存储库**（Add Remote Repository）。
+      **URL** 填 `file://` 再粘贴刚才复制的路径，像这样：`file:///Users/你/Library/CloudStorage/GoogleDrive-…/我的云端硬盘/…/mapkit`；
+      勾上 **启动时检查更新**（Check for Updates on Startup），点确定。
+   3. 搜索框输入 `direct`，"可用项"里出现 **Direct-Strike 地图工具**，点 **安装**（Install）。
+      以前用 zip "从磁盘安装"装过的，先在"已安装"里点它右边的 **⌄ → 卸载**（Uninstall），再从这里装。只要卸这一次。
+   - **以后更新**：开发改了插件或地图，云盘上的包会自动换成新版本。Blender 启动时自己去看，有新版本时右下角状态栏会亮一个小提示，
+     偏好设置 → 获取扩展里插件那一行显示"旧版本 → 新版本"和 **更新** 按钮，点一下就好（有几个一起更新就点"全部更新"）。
+     更新完重新点 **打开游戏自带的地图**，拿到的就是最新的地图。
 4. 关掉偏好设置。**用笔记本触控板、没有鼠标中键的**：偏好设置 → **输入**（Input）→ 勾上 **模拟三键鼠标**（Emulate 3 Button Mouse），
    以后"按住中键"都换成"按住 Alt + 左键"。
 

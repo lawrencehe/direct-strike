@@ -46,7 +46,7 @@
   **Claude 在 GitHub 上用机器账号 `primorigin`**（负责人是 `lawrencehe`），负责人说"给 primorigin 处理"和"给 Claude 处理"一样，配置见 `docs/tools.md`。
   **开 issue 只是记录**；负责人在会话里说"ISSUE51 / #51 / 做 51"才做那一条，用 `/issue` skill 走完接手 → 开发 → PR 待验收 → 上线，Claude 不自己挑 issue（`docs/workflow.md`）。
   流程标签（`Claude处理中`、`等你回复`、`待验收`）只改负责人指定的那条 issue 的，`已上线` 由 ship.sh 打。
-- **云盘**（负责人的 Google Drive 项目文件夹）：负责人在 `inbox/` 给大文件；给朋友看的模型用 `tools/drive.sh preview` 出图和视频，**负责人说要分享才**放进 `share/`。只碰这个文件夹，不放密钥、令牌、玩家数据，仓库里不写文件夹链接。
+- **云盘**（负责人的 Google Drive 项目文件夹）：负责人在 `inbox/` 给大文件；给朋友看的模型用 `tools/drive.sh preview` 出图和视频，**负责人说要分享才**放进 `share/`；给负责人的工具物料（Blender 地图插件）也走云盘，不放网站下载（`mapkit/`，`deploy.sh` 自动传，#151）。只碰这个文件夹，不放密钥、令牌、玩家数据，仓库里不写文件夹链接。
 - 中文：注释、文档、提交信息都用中文。提交信息格式 `vX.Y：一句话摘要`，正文列要点，每个上线的版本都打 tag（`ship.sh --tag`）。
 - 发版时版本号改两处：`README.md` 标题和 `index.html` 的 `<small>vX.Y</small>`。
 - `refer/` 是用户的创意草图和参考图（按 `guns/`、`props/`、`ui/` 等分类），已 gitignore，不要删、不要提交；源头在负责人云盘的 `refer/`，`tools/drive.sh refer pull` 同步。用户说"看图"就是指这里，动手前先看图。
