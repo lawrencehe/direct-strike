@@ -251,6 +251,7 @@ SEEDS=42,7 tools/colab/triposg.sh …                                        # �
 | `outbox/` | Claude 给负责人的文件（地图俯视图、截图），只负责人看 | Claude，`drive.sh outbox` |
 | `share/<名字>/` | 给朋友看的：预览图、转台视频、glb | Claude，**只在负责人说要分享时** |
 | `colab/` | Colab 任务的大输出（需要时） | Claude |
+| `mapkit/` | Blender 地图工具的扩展仓库：`ds_mapkit-vX.Y-日期-时间.zip`（只留最新一个）、`index.json`、`安装说明.txt`；负责人的 Drive 桌面版同步到本地，Blender 从这里装和一键更新（#151，`blender-maps.md`） | Claude，`drive.sh mapkit`（`deploy.sh` 发布后自动调，内容没变不传） |
 
 ```bash
 tools/drive.sh status [前缀]           # 本地 raw/ 和清单对比：缺的、改过的、新的
@@ -261,6 +262,7 @@ tools/drive.sh inbox [目录]            # 列出 / 下载 inbox/
 tools/drive.sh outbox 文件…            # 传到 outbox/ 给负责人看
 tools/drive.sh preview 模型.glb        # 0/90/180/270 度四张图 + 转一圈的 turntable.mp4，放 tools/out/share/<名字>/
 tools/drive.sh share 沙袋墙 tools/out/share/sandbag   # 传到 share/沙袋墙/
+tools/drive.sh mapkit                  # Blender 地图工具打包传到 mapkit/，内容没变就跳过（--force 强制）
 ```
 
 - **分享 glb 给朋友**：Drive 网页不能直接看 glb（只能下载），所以先 `preview` 出图和视频（Drive 能直接看、能在上面评论），连 glb 一起放进 `share/`。

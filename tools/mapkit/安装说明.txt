@@ -1,0 +1,26 @@
+Direct-Strike 地图工具（Blender 插件）
+
+这个文件夹是一个 Blender 扩展仓库：Blender 直接从这里安装插件，以后有新版本点"更新"就行，不用卸载重装。
+ds_mapkit-v版本-日期-时间.zip 是插件本身（只留最新一个），index.json 告诉 Blender 现在是哪个版本，都由开发自动更新，不要改。
+需要 Google Drive 桌面版把这个文件夹同步到电脑上，Blender 4.2 以上（推荐 5.2 LTS）。
+
+第一次设置（只做一次）
+1. 访达里右键这个 mapkit 文件夹 → 离线可用。按住 Option 右键 → 将"mapkit"拷贝为路径名称。
+2. Blender：编辑 → 偏好设置 → 系统 → 网络，勾上"允许联机访问"（Allow Online Access）。
+3. 偏好设置 → 获取扩展 → 右上角"存储库"下拉 → + → 添加远程存储库（Add Remote Repository）：
+   URL 填 file:// 再粘贴刚才的路径（file:///Users/…/mapkit），勾上"启动时检查更新"，确定。
+4. 搜索 direct，"Direct-Strike 地图工具"点安装。以前用 zip 装过的，先在"已安装"里把它卸载，再从这里装。
+5. 回到 3D 视图，按 N 打开侧栏，找到 Direct-Strike 标签页。
+
+以后更新
+Blender 启动时会自己检查。有新版本时：偏好设置 → 获取扩展，插件那一行显示"旧版本 → 新版本"，点"更新"。
+更新完在侧栏重新点"打开游戏自带的地图"，拿到的就是最新的地图。
+
+用法
+1. 侧栏点"打开游戏自带的地图"。
+2. 改地图：选中物体按 G 移动、R 转动；侧栏"添加"里放新的东西。
+3. 点"导出地图…"，存成 json 文件。
+4. 打开游戏 → 设置 → 开发者 → "载入地图文件…"，选刚导出的文件。进入战斗就是改过的地图。
+5. 满意了点"上传给开发"，把编号告诉开发。
+
+一步步的教程（带每一步的说明）：https://github.com/lawrencehe/direct-strike/blob/main/docs/blender-lessons.md

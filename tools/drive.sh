@@ -9,11 +9,12 @@
 #   tools/drive.sh preview <glb> [目录]    出 4 个角度的预览图 + 转一圈的 turntable.mp4（默认 tools/out/share/<名字>/）
 #   tools/drive.sh outbox <文件…>          上传到云盘 outbox/（Claude 给负责人一个人看的：俯视图、截图），不分享
 #   tools/drive.sh share <名字> <文件…>    上传到云盘 share/<名字>/，朋友能看到。只在负责人说要分享时用
+#   tools/drive.sh mapkit [--force]        打包 Blender 地图工具，传到云盘 mapkit/ 当 Blender 扩展仓库（内容没变就不传，deploy.sh 发布后自动调，#151）
 #
 # 前缀是 assets-src/ 下的路径，例如 models/gun/m4、maps/yard/props/sandbag。
 # 远端：rclone 的 ds:（根目录就是项目文件夹）。云盘上：
 #   assets-raw/  和 assets-src/ 同路径，只放各资产的 raw/
-#   refer/  inbox/  outbox/  share/  colab/
+#   refer/  inbox/  outbox/  share/  colab/  mapkit/
 set -euo pipefail
 cd "$(dirname "$0")/.."
 R=${DRIVE_REMOTE:-ds}
@@ -99,5 +100,28 @@ case "$cmd" in
     rclone lsl "$R:share/$name"
     echo "✓ 已放到云盘 share/$name/"
     ;;
-  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  mapkit)
+    out=tools/out/mapkit
+    tools/mapkit/build.sh "$out"
+    field() { python3 -c 'import json,sys;print(json.load(sys.stdin).get(sys.argv[1],""))' "$1"; }
+    ver=$(field version < "$out/ds_mapkit.json"); new=$(field hash < "$out/ds_mapkit.json")
+    old=$(rclone cat "$R:mapkit/ds_mapkit.json" 2>/dev/null | field hash 2>/dev/null || true)
+    if [ "$new" = "$old" ] && [ "${1:-}" != "--force" ]; then
+      echo "✓ 插件没变，云盘 mapkit/ 上的 v$(rclone cat "$R:mapkit/ds_mapkit.json" | field version) 不用换"; exit 0
+    fi
+    zip=ds_mapkit-v$ver-$(field stamp < "$out/ds_mapkit.json").zip   # 版本 + 打包的日期时间（开发机时区，北京时间），一眼分得清新旧
+    # 云盘 mapkit/ 是一个 Blender 扩展仓库：负责人的 Google Drive 桌面版把它同步到本地，Blender 里加成 file:// 仓库，
+    # 启动时读 index.json 发现新版本，点"更新"就装好（blender-maps.md）。index.json 用 Blender 自带的命令生成
+    repo=tools/out/mapkit-repo; rm -rf "$repo"; mkdir -p "$repo"; cp "$out/ds_mapkit.zip" "$repo/$zip"
+    blender -b --factory-startup --command extension server-generate --repo-dir="$repo" > /dev/null
+    rclone copyto "$repo/$zip" "$R:mapkit/$zip"
+    rclone copyto "$repo/index.json" "$R:mapkit/index.json"   # zip 先到，index.json 才指过去
+    rclone copyto tools/mapkit/安装说明.txt "$R:mapkit/安装说明.txt"
+    # 旧版本的 zip 删掉（进 Drive 回收站），只留这一个
+    rclone delete "$R:mapkit" --max-depth 1 --filter "- $zip" --filter '+ ds_mapkit*.zip' --filter '- **'
+    rclone copyto "$out/ds_mapkit.json" "$R:mapkit/ds_mapkit.json"   # 最后写：前面失败了下次还会重传
+    rclone lsl "$R:mapkit"
+    echo "✓ 云盘 mapkit/$zip"
+    ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
