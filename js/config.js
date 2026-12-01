@@ -286,20 +286,11 @@ Game.Config = {
     health: 100,
     walkSpeed: 2.4,        // 巡逻、交战时的移动速度
     runSpeed: 4.2,         // 搜索玩家时的奔跑速度
-    turnSpeed: 4,          // 每秒最多转多少弧度
-    viewDistance: 45,      // 最远能看多远
-    viewAngle: 120,        // 视野角度（度），背后是盲区
-    reactionTime: [0.6, 1.0],  // 发现玩家后多久开第一枪（随机范围）
     preferredRange: [8, 20],   // 喜欢的交战距离：太远会靠近，太近会后退
-    burstCount: [3, 5],    // AK 每次点射几发（点射中每发的间隔 = AK 的 fireInterval）
-    burstPause: [0.7, 1.3],    // AK 两次点射之间的停顿
     pistolPause: [0.28, 0.5],  // 手枪两发之间的间隔（人扣扳机没那么快）
     pistolRange: 15,       // AK 打空时：玩家在这个距离内就掏手枪，远了就换弹
     damageMul: 1,          // NPC 子弹伤害倍数。1 = 和玩家的枪一样（爆头 100、身体 34…）；嫌太难打就调小
-    aimHeight: [0.45, 0.8],    // 瞄准玩家身高的哪一段（0 脚底 ~ 1 头顶）。头部是顶上 0.25 米，散布偶尔会爆头
-    spread: 0.05,          // 基础散布，越大越打不准
-    moveSpreadMul: 1.0,    // 玩家全速移动时，NPC 散布额外增加的倍数
-    searchTime: 10,        // 丢失目标后搜索多久（先去推算的位置，没找到再去附近几个看不到的点）
+    aimHeight: [0.45, 0.8],    // 不瞄头时瞄准玩家身高的哪一段（0 脚底 ~ 1 头顶）。头部是顶上 0.25 米；瞄头的概率看枪法（skill.effects.headChance）
     searchSpeed: 3.0,      // 搜索时拿不准玩家在哪：放慢脚步边走边张望（确定时用 runSpeed 跑过去）
     sureTime: 1.5,         // 刚看见 / 刚听到枪声 / 刚被打的这几秒算"确定玩家在哪"：直奔过去、只盯着那边，不张望
     searchRadius: 12,      // 搜索时只去离推算位置这么近的点
@@ -312,11 +303,7 @@ Game.Config = {
     patrolNear: 4,         // 巡逻：知道玩家大概在哪时，从离那最近的几个巡逻点里挑下一个
 
     // 投掷物：什么时候丢、丢哪种
-    grenadeChance: 0.6,    // 玩家躲起来（丢失视线）或开枪暴露位置时，有多大概率朝推算的位置丢雷
     nadeDelay: [0.4, 1.0], // 丢失视线后等多久再判断玩家躲到了哪、丢不丢雷（秒，随机范围）
-    predictTime: 1.2,      // 推算玩家位置：沿玩家消失时的移动方向最多往前推几秒（碰到墙就停）
-    hearRange: 35,         // 玩家开枪，这个距离内看不见玩家的 NPC 能听到，知道玩家大概在哪
-    hearError: 1.5,        // 听声辨位的误差（米）
     fragMaxMiss: 3.5,      // 预演出的爆点离目标超过这个距离（或被墙挡住）就不丢手雷，留着
     flashMaxMiss: 6,       // 闪光弹同上
     fragRange: [8, 26],    // 手雷：离目标这个距离内才丢（太近会炸到自己）
@@ -334,6 +321,62 @@ Game.Config = {
       snap: 3,             // 目标点站不了人（贴着箱子、在墙里）时，改去这个距离内最近的可走点
       repath: 1.5,         // 最多隔几秒重新算一次路（目标挪动超过 1 米、卡住时立刻重算）
       reach: 0.4,          // 离拐角多近算走到了，接着去下一个
+    },
+
+    // NPC 能力（#154）：六项能力，每项 0 ~ 100，首页选对手时画成雷达图。
+    // 等级（levels）就是六项能力的一组数值，玩家在首页选（存在浏览器里），每级的形状不一样，不是一刀切。
+    // 每项能力管下面 effects 里的几个数值：能力 0 时取 range[0]、100 时取 range[1]，中间线性插值；
+    // curve > 1 表示前面涨得慢、后面涨得快（例如爆头倾向只有枪法很好才明显）。range 的两端也可以是 [最小, 最大] 的随机范围。
+    // 能力 50 大致是原来不分等级时的 NPC。逻辑在 bots.js 的 abilities()。
+    skill: {
+      level: 'average',      // 默认等级（玩家在首页选过的存在浏览器里，settings.js 写回这里）
+      waveStep: 4,           // 波次模式：每多一波，六项能力各加几（到 100 封顶）。第 1 波就是选的等级
+      // 雷达图的六个角，顺序就是从正上方开始顺时针
+      axes: [
+        { key: 'aim', name: '枪法', desc: '散布、爱不爱打头、点射长短' },
+        { key: 'reaction', name: '反应', desc: '看见你到开第一枪要多久' },
+        { key: 'awareness', name: '察觉', desc: '视野多宽多远、多久看一眼、听枪声多远' },
+        { key: 'tracking', name: '跟枪', desc: '转身多快、你跑动时还打不打得准' },
+        { key: 'movement', name: '身法', desc: '交战时横移躲子弹、走动中开枪稳不稳' },
+        { key: 'tactics', name: '战术', desc: '丢雷、推算你躲到哪、搜多久、听声辨位' },
+      ],
+      // 首页按这个顺序从左到右排（弱 → 强）
+      levels: {
+        rookie:  { name: '菜鸟', en: 'ROOKIE',  desc: '刚摸枪的新兵：反应慢半拍，枪口乱飘，常常没发现你就倒下了。',
+                   stats: { aim: 22, reaction: 20, awareness: 28, tracking: 25, movement: 35, tactics: 20 } },
+        average: { name: '平庸', en: 'AVERAGE', desc: '普通士兵：打得中站着不动的你，你一跑动就跟不上。',
+                   stats: { aim: 50, reaction: 50, awareness: 50, tracking: 48, movement: 50, tactics: 50 } },
+        elite:   { name: '精锐', en: 'ELITE',   desc: '身经百战的老兵：发现得快、点射稳，会算你躲到哪、往那丢雷。',
+                   stats: { aim: 76, reaction: 74, awareness: 72, tracking: 75, movement: 66, tactics: 72 } },
+        godlike: { name: '逆天', en: 'GODLIKE', desc: '人形外挂：眼观六路，一照面就打头，别站着不动。',
+                   stats: { aim: 96, reaction: 95, awareness: 92, tracking: 93, movement: 86, tactics: 90 } },
+      },
+      effects: {
+        // 枪法
+        spread:       { stat: 'aim', range: [0.075, 0.008] },          // 基础散布（弧度），越大越打不准
+        headChance:   { stat: 'aim', range: [0, 0.4], curve: 2 },      // 每一枪有多大概率瞄头（其余瞄胸口到脖子）
+        burstCount:   { stat: 'aim', range: [[2, 3], [4, 7]] },        // AK 每次点射几发（点射中每发的间隔 = 枪的 fireInterval）
+        burstPause:   { stat: 'aim', range: [[1.1, 1.8], [0.35, 0.6]] },  // 两次点射之间停多久（秒）
+        // 反应
+        reactionTime: { stat: 'reaction', range: [[1.0, 1.5], [0.15, 0.25]] },  // 发现玩家后多久开第一枪（秒）
+        // 察觉
+        viewAngle:    { stat: 'awareness', range: [90, 160] },         // 视野角度（度），背后是盲区
+        viewDistance: { stat: 'awareness', range: [30, 60] },          // 最远能看多远（米）
+        perceive:     { stat: 'awareness', range: [0.3, 0.06] },       // 多久看一次（秒）：看见你要等到下一次"看"
+        hearRange:    { stat: 'awareness', range: [20, 50] },          // 玩家开枪，这个距离内看不见玩家的 NPC 能听到
+        // 跟枪
+        turnSpeed:    { stat: 'tracking', range: [2.5, 10] },          // 每秒最多转多少弧度
+        moveSpreadMul: { stat: 'tracking', range: [2.0, 0.2] },        // 玩家全速移动时，散布额外增加的倍数
+        // 身法
+        selfMoveSpread: { stat: 'movement', range: [1.8, 1.05] },      // 自己在走动时散布乘几
+        strafeChance: { stat: 'movement', range: [0.35, 0.9] },        // 交战时每次换方向，有多大概率横移（否则站定打）
+        strafeTime:   { stat: 'movement', range: [[1.2, 2.4], [0.4, 1.0]] },  // 多久换一次横移方向（秒），越短越难打
+        // 战术
+        grenadeChance: { stat: 'tactics', range: [0.2, 0.9] },         // 玩家躲起来或开枪暴露位置时，朝推算的位置丢雷的概率
+        predictTime:  { stat: 'tactics', range: [0.4, 2.0] },          // 推算玩家位置：沿玩家消失时的方向最多往前推几秒（碰到墙就停）
+        searchTime:   { stat: 'tactics', range: [6, 16] },             // 丢失目标后搜索多久（秒）
+        hearError:    { stat: 'tactics', range: [3, 0.5] },            // 听声辨位的误差（米）
+      },
     },
     firstWave: 2,         // 波次模式：第一波几个敌人
     perWave: 1,            // 每波多几个
@@ -382,7 +425,6 @@ Game.Config = {
     winScore: 5,           // 先打到几杀获胜（默认值；玩家在首页选过的存在浏览器里，优先于这里）
     winScoreOptions: [3, 5, 10],   // 首页可选的杀数
     respawnDelay: 3,       // 被击杀后几秒重生
-    botSkill: 0.5,         // 对手强度 0 ~ 1（影响反应、准度、转身）
   },
 
   // 出生保护（#97）：对决和波次里玩家、NPC 刚出生的一小段时间不掉血，NPC 闪烁、玩家屏幕边缘泛蓝光。

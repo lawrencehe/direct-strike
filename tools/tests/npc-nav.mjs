@@ -24,8 +24,8 @@ await p.evaluate(() => {
   game.ui.show(null);
   game.input.locked = false;
   game.startMode('duel');
-  Game.Config.bots.searchTime = 60;      // 测试里不让搜索中途结束
-  Game.Config.bots.grenadeChance = 0;
+  Game.Config.bots.skill.effects.searchTime.range = [60, 60];      // 测试里不让搜索中途结束
+  Game.Config.bots.skill.effects.grenadeChance.range = [0, 0];
   const park = () => {
     game.player.alive = true;
     game.player.position.set(400, 0, 400);
@@ -46,7 +46,7 @@ await p.evaluate(() => {
     m.bots = [];
     m.pickGuns = () => ({ rifle: 'ak', pistol: 'beretta' });
     park();
-    const b = m.spawnBot(0.5, null);
+    const b = m.spawnBot(Game.Bots.levelStats('average'), null);
     b.protect = 0;
     b.pos.set(x, 0, z); b.vel.set(0, 0, 0); b.updateBox();
     if (mode === 'search') {
@@ -69,7 +69,7 @@ await p.evaluate(() => {
     m.bots = [];
     m.pickGuns = () => ({ rifle: 'ak', pistol: 'beretta' });
     park();
-    const b = m.spawnBot(0.5, null);
+    const b = m.spawnBot(Game.Bots.levelStats('average'), null);
     b.protect = 0;
     b.pos.set(x, 0, z); b.vel.set(0, 0, 0); b.updateBox();
     b.reachedSpot = (d) => d < 1;   // 必须真走到（原逻辑 5 米内看得见就算查看过，会转去别的搜索点）

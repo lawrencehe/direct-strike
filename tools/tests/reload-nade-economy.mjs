@@ -90,7 +90,7 @@ await p.evaluate(() => tick(4));
 r = await p.evaluate(() => {
   const e = game.economy, out = {};
   out.start = e.money;
-  const kill = (hit) => { const b = game.bots.bots.find((x) => x.alive); b.takeDamage(999, hit); game.bots.phase = 'fighting'; game.bots.spawnBot(0.5, game.player.position); for (const nb of game.bots.bots) if (nb.alive) { nb.pos.set(30, 0, 30); nb.update = () => false; } };
+  const kill = (hit) => { const b = game.bots.bots.find((x) => x.alive); b.takeDamage(999, hit); game.bots.phase = 'fighting'; game.bots.spawnBot(Game.Bots.levelStats('average'), game.player.position); for (const nb of game.bots.bots) if (nb.alive) { nb.pos.set(30, 0, 30); nb.update = () => false; } };
   kill({ part: 'head' }); out.head = e.money;
   kill({ part: 'leg' }); out.leg = e.money;
   kill({ part: 'body', explosion: true }); out.frag = e.money;

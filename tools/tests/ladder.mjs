@@ -21,8 +21,8 @@ await p.evaluate(() => {
   game.ui.show(null);
   game.input.locked = false;
   game.startMode('duel');
-  Game.Config.bots.searchTime = 60;
-  Game.Config.bots.grenadeChance = 0;
+  Game.Config.bots.skill.effects.searchTime.range = [60, 60];
+  Game.Config.bots.skill.effects.grenadeChance.range = [0, 0];
   const I = game.input;
   window.hold = (...codes) => { I.down.clear(); for (const c of codes) I.down.add(c); };
   window.press = (c) => { I.pressed.add(c); I.down.add(c); };
@@ -188,7 +188,7 @@ await p.evaluate(() => {
     m.bots = [];
     m.pickGuns = () => ({ rifle: 'ak', pistol: 'beretta' });
     park();
-    const b = m.spawnBot(0.5, null);
+    const b = m.spawnBot(Game.Bots.levelStats('average'), null);
     b.protect = 0;
     b.pos.set(x, y, z); b.vel.set(0, 0, 0); b.updateBox();
     if (mode === 'search') {
