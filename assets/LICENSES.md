@@ -23,6 +23,7 @@
 | `maps/yard/props/central-platform.glb` | Tripo 生成（H3.1，`v3.1-20260211`），任务号 `b5b32867-c004-4a8b-b86a-af5b1e765a0e`，参考图：负责人用 AI 生成的场景概念图，裁出中央平台部分 | Tripo 付费账号生成，可商用（见 #72）。**有改动**：删掉参考图前景里被一起生成的枪，按区域拆成 base / canopy / cover / lamp_l / lamp_r 五个节点，缩放到真实尺寸（台面高 1.4 米），原点放在底面中心，贴图转 WebP；脚本 `assets-src/maps/yard/props/central-platform/build.py`，原始输出在 `raw/`（云盘），参考图在 `ref/` |
 | `maps/yard/props/ammo-crate.glb` | Tripo 生成（H3.1，`v3.1-20260211`），任务号 `22fd052d-3c70-44fe-9f81-e4ce53d18bbf`，参考图：负责人提供（`assets-src/maps/yard/props/ammo-crate/ref/box.png`） | Tripo 付费账号生成，可商用（见 #72）。**有改动**：删掉悬浮碎粒、合成单网格，缩放到真实尺寸（长 0.6 米），原点放在底面中心，Decimate 减面到 3000，贴图转 WebP；脚本 `assets-src/maps/yard/props/ammo-crate/build.py`，原始输出在 `raw/`（云盘），参考图在 `ref/` |
 | `maps/yard/props/steel-drum.glb` | Tripo 生成（H3.1，`v3.1-20260211`），任务号 `be421d3f-9f9e-49ac-9dfd-937adedc5d16`，文字描述（锈绿色 55 加仑油桶） | Tripo 付费账号生成，可商用（见 #72）。**有改动**：等比缩放到高 0.9 米，原点放在底面中心，Decimate 减面到 2000，贴图缩到 1024 转 WebP（#98）；脚本 `assets-src/maps/yard/props/steel-drum/build.py`，原始输出在 `raw/`（云盘） |
+| `maps/yard/props/military-truck.glb` | Tripo 生成（H3.1，`v3.1-20260211`，四视角、精细贴图），任务号 `54bd7297-9e50-47c2-9a53-8fe5fba1d622`，参考图：负责人提供的多视角图和补的后视图（`assets-src/maps/yard/props/military-truck/ref/`，#155） | Tripo 付费账号生成，可商用（见 #72）。**有改动**：车头转向北，等比缩放到车长 7.2 米，原点放在底面中心，贴图缩到 2048 转 WebP；脚本 `assets-src/maps/yard/props/military-truck/build.py`，原始输出在 `raw/`（云盘），参考图在 `ref/` |
 | `maps/yard/env.hdr` | [Abandoned Parking](https://polyhaven.com/a/abandoned_parking)（1k HDRI），作者 Sergej Majboroda，来自 Poly Haven | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。未改动 |
 | `weather/rain-dusk/sky.webp` | [Kloppenheim 07 (Pure Sky)](https://polyhaven.com/a/kloppenheim_07_puresky)（4k HDRI），作者 Greg Zaal（天空修饰 Jarod Guest），来自 Poly Haven | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。有改动：转成普通图片，降饱和、加对比、压暗偏蓝，转 WebP（#77） |
 | `../vendor/RGBELoader.js` | three.js r147 `examples/js/loaders/RGBELoader.js` | MIT |
@@ -71,7 +72,7 @@ CC BY 授权要求署名：作者、原作链接、授权名称、是否修改�
 | `weather/` | `assets-src/weather/fetch_weather.py` 从 Poly Haven 下载、调色（#77） |
 | `sound/*.mp3` | `assets-src/sound/build.py`（`blender -b --python`）从原始录音剪出来；小素材在 `assets-src/sound/source/`，329 MB 的枪声库在 `assets-src/sound/raw/Prepared SFX Library/`（云盘） |
 
-货车、轮胎、木托盘、灯柱、远景楼房和远山、默认手枪、投掷物还是代码拼的几何体 + Canvas 贴图（`js/textures.js`、`js/truck.js`、`js/gunmodel.js`），
+轮胎、木托盘、灯柱、远景楼房和远山、默认手枪、投掷物还是代码拼的几何体 + Canvas 贴图（`js/textures.js`、`js/gunmodel.js`；`js/truck.js` 的平头货车只在卡车模型加载失败时用），
 正在换成模型（#50、#106、#107）；提示音由 `js/audio.js` 实时合成。这些都没有外部文件。
 
 ## 换模型

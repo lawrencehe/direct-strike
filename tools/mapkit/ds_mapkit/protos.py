@@ -435,7 +435,7 @@ BUILDERS = {
     'tires': _tires,
     'palletStack': _pallets,
     'cableReel': _cable,
-    'truck': _truck,
+    'truck': _simple_model('truck', _truck),   # 有模型（#155）显示军用卡车，没有就是方块
     'lampPost': _lamp,
     'crane': _crane,
     'waterTower': _tower,
