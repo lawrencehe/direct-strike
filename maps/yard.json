@@ -64,7 +64,7 @@
       { "id": "C5", "type": "container", "x": 11.5, "y": 0, "z": 0, "alongZ": false, "color": "#b8912a", "label": "HLXU 640021" },
       { "id": "C6", "type": "container", "x": 8, "y": 0, "z": -18, "alongZ": false, "color": "#2f5f8f", "label": "TCLU 905311", "note": "北排" },
       { "id": "C7", "type": "container", "x": -8, "y": 0, "z": -18, "alongZ": false, "color": "#8c3b2a", "label": "MSCU 207466" },
-      { "id": "C8", "type": "container", "x": -8, "y": 2.6, "z": -18, "alongZ": false, "color": "#3e6b3a", "label": "OOLU 558120", "note": "叠放" },
+      { "id": "C8", "type": "container", "x": -8.6, "y": 2.6, "z": -18.2, "alongZ": false, "color": "#3e6b3a", "label": "OOLU 558120", "note": "叠放，和 C2 / C3 一样错开：往西 0.6、往外 0.2，错出来的台阶缝能远程扔雷" },
       { "id": "LD1", "type": "ladder", "x": -9.4, "z": 1.22, "rot": 3.1416, "note": "C4 南面的直梯（#144）：靠东头（朝地图中间那头）" },
       { "id": "LD2", "type": "ladder", "x": 9.4, "z": -1.22, "note": "C5 北面的直梯（#144）：靠西头（朝地图中间那头）" },
       { "id": "LD3", "type": "ladder", "x": -11, "z": 17.72, "rot": 3.1416, "note": "C1 南面的直梯（#144），P:D23" },
