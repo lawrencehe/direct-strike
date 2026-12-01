@@ -13,14 +13,14 @@
 | 第一人称手臂 | `models/arm/arm.glb` | H.John CC0（问题见 #35） |
 | 枪 | `models/gun/ak47.glb`、`m4.glb`、`sg.glb` | Sketchfab / H.John，CC0 |
 | 枪 | `models/gun/sniper.glb`（#110） | 负责人用 Tripo 生成（#109 的概念图），`assets-src/models/gun/sniper/build.py` 加工 |
-| 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩、集装箱直梯（#144）是 Blender 脚本建的；中央平台、弹药箱、油桶是 Tripo 底模修整的；沙袋墙是 TripoSG（Colab）生成的四种袋子垒的（#132） | 自制 / Tripo（#72）/ TripoSG（MIT） |
+| 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩、集装箱直梯（#144）是 Blender 脚本建的；中央平台、弹药箱、油桶、军用卡车（#155）是 Tripo 底模修整的；沙袋墙是 TripoSG（Colab）生成的四种袋子垒的（#132） | 自制 / Tripo（#72）/ TripoSG（MIT） |
 | 地图 yard 材质 | `maps/yard/textures/`：沥青、水泥地、脏水泥、泥土，各有颜色 2k + 法线 1k + 粗糙度 1k；环境光 `env.hdr` | Poly Haven CC0 |
 | 天气 | `weather/rain-dusk/sky.webp` | Poly Haven CC0 |
 | 音效 | `sound/`：枪声（近 / 远）、换弹、手雷 / 闪光爆炸 | OpenGameArt、Kenney，CC0 |
 | 界面 | `brand/`（logo、图标、分享图）、`ui/`（首页背景、地图预览图） | 负责人提供 / 游戏截图 |
 
 **还是代码拼的**（JS 几何体 + Canvas 贴图，要按约定换成 glb）：默认手枪 beretta（#106）、手雷 / 闪光弹 / 烟雾弹（#107）、
-货车、轮胎堆、木托盘、灯柱、远景楼房、铁丝网、远山（#50）。各个 glb 加载失败时退回的几何体是保底，不算。
+轮胎堆、木托盘、灯柱、远景楼房、铁丝网、远山（#50）。各个 glb 加载失败时退回的几何体是保底，不算。
 
 **备选、还没接进游戏的**：`russian_soldier`（H.John CC0，没有骨骼，#19）、锯短霰弹枪 `sawnoff` 和另一套手臂 `fps-arms`，原始文件都在云盘（`assets-src/README.md` 的资产总表）。
 
