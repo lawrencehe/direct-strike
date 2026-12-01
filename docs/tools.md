@@ -27,8 +27,9 @@
 
 | 资源 | 在哪 | 主要干什么 | 怎么用 | 花费 |
 |---|---|---|---|---|
-| 开发机 | GCP，4 核 32G，无 GPU | 写代码、跑 Blender 脚本、部署、GitHub；截图和报错可信，帧率不可信 | 直接用 | 固定 |
-| Mac mini | 租的 Apple M4，`ssh macmini` | 跑游戏实测、看效果：verify、完整测试、帧率对比；Blender Metal 渲染 | `tools/mac.sh …`（下面"Mac mini"） | 月租 |
+| 开发机 | GCP 新加坡，4 核 12G，无 GPU | 写代码、跑 Blender 脚本、部署、GitHub | 直接用 | 固定 |
+| astra | 负责人的新加坡机器，4 核 ARM 24G，无 GPU | **日常的 verify、测试、截图**（报错和画面可信，帧率不可信） | `tools/astra.sh …`（下面"astra"） | 负责人已有 |
+| Mac mini | 租的 Apple M4，国内，`ssh macmini` | 只在要真 GPU 时用：帧率对比、真 GPU 下的画面、Blender Metal 渲染 | `tools/mac.sh …`（下面"Mac mini"） | 月租 |
 | Colab GPU | Google 机房，NVIDIA T4 / L4 | 图生模型（TripoSG，替代一部分 Tripo）、贴图、Cycles 渲染 | `tools/colab/triposg.sh`、`colab --auth=adc …`（下面"Colab GPU"） | AI Pro 每月 200 单元，T4 每小时 1.24；生成一个模型约 0.03 单元 |
 | Tripo | 云服务 | AI 生成底模，开源模型效果不够时用 | `/tripo`，先报价 | 积分，按次 |
 | 云盘 | 负责人的 Google Drive 5 TB，一个项目文件夹 | 大文件中转、原始文件备份、分享给朋友看 | `tools/drive.sh …`（下面"云盘"） | 负责人的订阅 |
@@ -142,10 +143,37 @@ node tools/verify.mjs
 `assets-src/models/human/ukrainian-soldier/build.sh`（脚本里加一行 `add-anim`）。
 `add-anim` 的来源也可以是另一个同骨架的 glb，用 `--clip` 选其中一段动画。
 
+## astra（日常验证和测试的执行机）
+
+负责人的一台新加坡机器（Oracle 云，4 核 ARM Neoverse-N1、24 GB，Oracle Linux 9），通过 tailscale 用 `ssh astra` 登录（#158）。
+和开发机同城：延迟约 6 ms，同步约 40 MB/s。开发机跑浏览器测试会把 4 核 CPU 占满，所以 **verify 和测试默认放到这里跑**，开发机留给写代码。
+它也没有 GPU，截图和报错可信，帧率不可信；要真 GPU 去 Mac mini。
+
+```bash
+tools/astra.sh node tools/verify.mjs          # verify，截图拷回 tools/out/astra/verify/
+tools/astra.sh node tools/tests/sniper.mjs    # 测试脚本
+tools/astra.sh sync                           # 只同步
+tools/astra.sh setup                          # 重装工具链；平时不用，新 worktree 第一次用时自动装
+```
+
+- 每个 worktree 在那边一个目录（`~/direct-strike/<worktree 名>`），不同分支的文件不会互相覆盖；Playwright 的浏览器在 `~/.cache/ms-playwright`，几个目录共用。
+- **几个会话同时用会排队**：`tools/remote.sh`（`astra.sh`、`mac.sh` 都调它）在开发机上对每台机器加 `flock` 锁，后来的等前一个跑完，提示"排队等它跑完"。
+- 那台机器上还跑着负责人自己的服务：命令以 `nice 10` 运行，CPU 紧的时候让着它们；不放部署密钥和令牌。
+- **实测**（`verify`，1280x720，#158）：整个 verify（含同步、拷回）约 1 分钟，启动 33 秒；同一时间开发机上跑要 4 分钟（开发机当时还有别的会话在跑测试）。
+
+坑：
+
+- **WebGL 走 Mesa llvmpipe，不走 SwiftShader。** Chromium 自带的 SwiftShader 在这台 ARM 机器上一画东西 GPU 进程就段错误（`SEGV_ACCERR`），
+  页面上表现为所有着色器"VALIDATE_STATUS false"、画面空白、帧率反而 60。`game-page.mjs` 的 `GL_ARGS` 在 ARM Linux 上改用 `--use-angle=gl-egl`，
+  走系统的 Mesa（`mesa-libEGL`、`mesa-dri-drivers`，机器上已装），渲染器显示 `ANGLE (Mesa, llvmpipe …)`。
+- **Playwright 官方不支持 Oracle Linux**（`install-deps` 只会用 apt），装浏览器时提示"downloading fallback build for ubuntu24.04-arm64"，能用；不跑 `install-deps`，系统库已经齐了（`tools/setup-linux.sh`）。
+- node 用机器上 nvm 装的 v26，`setup-linux.sh` 只检查大版本。
+
 ## Mac mini（真 GPU 的执行机）
 
 负责人租的 Mac mini，通过 tailscale 用 `ssh macmini` 登录（开发机的 `~/.ssh/config` 里配好了 IP 和账号 `super-agent`）（#125）。
-开发机没有 GPU，要真 GPU 跑浏览器或 Blender 时，用 `tools/mac.sh` 把仓库同步过去在那边跑，输出拷回 `tools/out/mac/`：
+**只在要真 GPU 时用**（#158）：发版前比帧率、看真 GPU 下的画面（比如 #133 的沙袋墙残影）、Blender Metal 渲染；日常的验证和测试去 astra。
+用 `tools/mac.sh` 把仓库同步过去在那边跑，输出拷回 `tools/out/mac/`：
 
 ```bash
 tools/mac.sh setup                        # 首次：同步并安装（tools/setup-mac.sh），可重复执行
@@ -159,7 +187,7 @@ tools/mac.sh sync                         # 只同步
 - **实测对比**（`verify`，1280x720）：开发机 SwiftShader 启动 13 秒、0.3 ~ 0.7 帧、整个 verify 2 分半；Mac 启动 1.2 秒、54 ~ 60 帧、半分钟。
   `asset-cache` 测试 27 秒。Mac 上的帧率是这台 M4 的数字，用来比较改动前后，不代表玩家的电脑。
 - Blender 能用 Metal GPU（`Apple M4 (GPU - 10 cores)`），Cycles 渲染预览图可以选 METAL。
-- `tools/lib/game-page.mjs` 的 `GL_ARGS` 按平台选 WebGL 参数：macOS 用 `--use-angle=metal`，开发机用 SwiftShader。自己起 Chromium 的测试也用它。
+- `tools/lib/game-page.mjs` 的 `GL_ARGS` 按平台选 WebGL 参数：macOS 用 `--use-angle=metal`，开发机用 SwiftShader，ARM Linux（astra）用 Mesa llvmpipe。自己起 Chromium 的测试也用它。
 - 装了什么：node、Playwright Chromium（`tools/node_modules` 和 `~/Library/Caches/ms-playwright`）、Blender（`~/Applications/Blender-5.2.3.app`，`~/.local/bin/blender`）。
   全部在 `super-agent` 自己的目录，不用 sudo，不用机器上的 Homebrew 和 `/usr/local/bin/node`：那是出租方账号装的。
 - Cycles METAL 渲染一个地图场景约 96 秒。出租方账号基本闲着，留给我们约 12 GB 内存。
@@ -171,13 +199,27 @@ tools/mac.sh sync                         # 只同步
 
 坑：
 
-- **网络慢。** Mac 在国内，开发机 → Mac 只有约 100 KB/s，首次同步整个仓库（约 95 MB）要十几分钟，之后只传改动的文件；
+- **网络慢。** Mac 在国内，开发机 → Mac 打不通直连（Mac 那边每连一个新地址换一个端口），走 Tailscale 官方中转，实测 10 ~ 100 KB/s（见下面"Tailscale 中转"），首次同步整个仓库（约 95 MB）要十几分钟以上，之后只传改动的文件；
   在 Mac 上直连 GitHub 约 20 KB/s，所以不在 Mac 上 `git clone`。下载 node / Blender / Chromium 走国内镜像（npmmirror、阿里云），
   校验值仍然从官方取，见 `setup-mac.sh` 开头。
-- **Mac 上没有 ImageMagick**：`verify.mjs` 的缩略图在 macOS 上改用系统自带的 `sips`。别的工具脚本如果调 `magick` 在 Mac 上会失败，需要时同样加平台判断。
+- **Mac 和 astra 上没有 ImageMagick**：`verify.mjs` 的缩略图用 sharp（tools 的依赖）做，三台机器都能用（#158）。别的工具脚本如果调 `magick`，在执行机上会失败，改用 sharp。
 - **`blender` 是启动脚本，不是软链接。** Blender 按自己的路径找 App 包里的 Python，软链接启动会报 `No module named 'encodings'`。
 - **rsync 要加 `--protocol=29`。** macOS 自带的是 openrsync，和开发机的 rsync 3.x 用默认协议握手会卡死不动。
-- 同一时间只跑一个 `mac.sh`：两个 rsync 同时往 Mac 传，有一个会被断掉。
+- 两个 rsync 同时往 Mac 传，有一个会被断掉；`remote.sh` 的 `flock` 锁让它们排队（#158）。
+- **中文文件名**：`git ls-files` 默认把中文路径加引号转义，rsync 认不出来报 `link_stat … failed`；`remote.sh` 用 `-z` / `--from0` 传文件列表（#158）。
+
+## Tailscale 中转（开发机 ↔ Mac mini，#159）
+
+开发机（新加坡）和 Mac（上海）打不通直连：Mac 那边的 NAT 每连一个新地址换一个端口（`tailscale netcheck` 里 `MappingVariesByDestIP: true`），
+只能走 Tailscale 官方的 DERP 中转。Mac 测出来离它最近的官方中转是**旧金山**，所以流量绕美国一圈，延迟 400 ~ 800 ms，实测约 9 KB/s。
+
+在开发机上开了 Tailscale 的 **Peer Relay**（自建中转，开发机有公网 IP）：`sudo tailscale set --relay-server-port=40000`（UDP 40000）。要生效还要两步，都在负责人那边：
+1. GCP 防火墙放行入站 UDP 40000 到开发机；
+2. tailnet 策略（Tailscale 管理后台 → Access controls）加一条授权，`dst` 是开发机：
+   `{"src": ["autogroup:member"], "dst": ["<开发机的 tailscale IP>"], "app": {"tailscale.com/cap/relay": []}}`（放在 `"grants"` 里）。
+
+验证：`tailscale status` 里 Mac 那一行从 `relay "sfo"` 变成 `peer-relay …`，`tailscale ping` 显示走 peer relay。
+它解决的是绕路；上海出境本身的带宽限制解决不了，所以 Mac 只用在要真 GPU 的时候。关掉：`sudo tailscale set --relay-server-port=""`。
 
 ## Colab GPU（NVIDIA 的临时执行机）
 
@@ -287,9 +329,9 @@ tools/drive.sh mapkit                  # Blender 地图工具打包传到 mapkit
 
 ## 这台机器的限制
 
-开发机是 GCP 实例：4 核 32G，x86_64，无 GPU、无显示器。
+开发机是 GCP 实例（`e2-custom-4-12288`）：4 核 12G，x86_64，无 GPU、无显示器。跑浏览器测试时 SwiftShader 会把 4 核占满，所以测试默认放 astra（#158）。
 
-- **没有 GPU。** WebGL 靠 SwiftShader 软件渲染，帧率只有个位数，启动可达 40 秒，这些都不代表玩家体验。要真 GPU 用上面的 Mac mini（浏览器、Blender）或 Colab（NVIDIA，AI 模型）；手感和玩家显示器上的帧率靠开发者模式录数据（`devmode.md`）。
+- **没有 GPU。** WebGL 靠 SwiftShader 软件渲染，帧率只有个位数，启动可达 40 秒，这些都不代表玩家体验。日常验证放上面的 astra；要真 GPU 用 Mac mini（浏览器、Blender）或 Colab（NVIDIA，AI 模型）；手感和玩家显示器上的帧率靠开发者模式录数据（`devmode.md`）。
 - **指针锁定没有真实测试。** 工具直接把 `game.input.locked` 设为真。
 - **Ubuntu 26.10** 不在 Playwright 官方支持列表里，目前实测能用，升级 Playwright 后要留意。
 - `npm audit` 有 4 个中等级别提示，来自 gltf-transform CLI 的依赖（minimatch）。工具只在本地运行，不会发布到线上。

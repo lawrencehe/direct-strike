@@ -7,8 +7,8 @@
 
 | | 版本 | 说明 |
 |---|---|---|
-| 线上 https://game.lightup.host | v0.61 | 从 `main` 部署（2026-12-01） |
-| `main` | v0.61 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
+| 线上 https://game.lightup.host | v0.63 | 从 `main` 部署（2026-12-01） |
+| `main` | v0.63 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
 
 ## 进行中
 
@@ -16,7 +16,8 @@ Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收
 
 ## 开发环境
 
-- 开发机（GCP，无 GPU）是主力；有一台租的 Mac mini（M4，真 GPU）当执行机，`tools/mac.sh` 同步仓库过去跑 verify、完整测试、Blender（#125）；要 NVIDIA GPU 的重活（AI 模型、Cycles 渲染）用负责人 Google AI Pro 订阅带的 Colab，`colab` 命令行从开发机开会话（#130）。
+- 开发机（GCP 新加坡，4 核 12G，无 GPU）是主力，写代码、部署；浏览器验证和测试默认放 astra（负责人的新加坡机器，4 核 ARM 24G，无 GPU），`tools/astra.sh` 同步过去跑（#158）；
+  租的 Mac mini（M4，真 GPU，在国内、网络慢）只在要真 GPU 时用（比帧率、看真 GPU 画面、Blender Metal），`tools/mac.sh`（#125）；开发机上开了 Tailscale Peer Relay 给 Mac 当中转（#159）；要 NVIDIA GPU 的重活（AI 模型、Cycles 渲染）用负责人 Google AI Pro 订阅带的 Colab，`colab` 命令行从开发机开会话（#130）。
   出租方的账号和软件还在那台机器上，磁盘 245 GB、空着约 92 GB（我们的目录占 2 GB）；那边只放公开仓库的代码，不放部署密钥和 GitHub 令牌。
 - 负责人的 Google Drive（5 TB）有一个项目文件夹，做开发机和负责人之间的中转：负责人在 `inbox/` 给大文件，Claude 把要大家看的模型出预览图和转台视频放 `share/`，Blender 地图工具放 `mapkit/`（#151）；
   各资产的原始大文件（`assets-src/**/raw/`，约 950 MB）不进 git、放云盘 `assets-raw/`，参考图也在云盘 `refer/`，都用 `tools/drive.sh` 同步（#135、#136）。资产总表在 `assets-src/README.md`。

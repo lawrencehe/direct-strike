@@ -108,7 +108,7 @@ v0.11：手雷按住拉环、飞行轨迹，枪和投掷物都加上手
 0. 看 `status.md` 和开着的 issue；本次需求没有 issue 就开一条（`需求` 标签，挂这个版本的 Milestone，没有就建）。
    需求不清楚先问，结论回在 issue 里。
 1. 改代码或资源。可调的数值放进 `js/config.js`，带中文注释。方案和负责人中途改的要求简短记在 issue 评论里。
-2. 跑验证：`node tools/verify.mjs`（Claude Code 里是 `/verify`），必须"问题: 0"。
+2. 跑验证：`tools/astra.sh node tools/verify.mjs`（Claude Code 里是 `/verify`，默认在 astra 上跑，#158；astra 连不上时本机 `node tools/verify.mjs`），必须"问题: 0"。
    改动涉及玩法逻辑时，再写一个针对性的测试脚本，见 `testing.md`。
    **发版前判断要不要上 Mac mini 测**（负责人要求）：开发机没有 GPU，帧率和画面性能测不准。改了会影响渲染性能或真 GPU 下表现的东西——
    模型、贴图、灯光阴影、特效、着色器、大量物体、每帧跑的逻辑——发版前在 Mac mini 上跑一次 `tools/mac.sh node tools/verify.mjs`，
