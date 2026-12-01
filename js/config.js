@@ -346,6 +346,8 @@ Game.Config = {
                    stats: { aim: 22, reaction: 20, awareness: 28, tracking: 25, movement: 35, tactics: 20 } },
         average: { name: '平庸', en: 'AVERAGE', desc: '普通士兵：打得中站着不动的你，你一跑动就跟不上。',
                    stats: { aim: 50, reaction: 50, awareness: 50, tracking: 48, movement: 50, tactics: 50 } },
+        tough:   { name: '硬茬', en: 'TOUGH',   desc: '不好惹的老手：枪法和反应都过得去，你一大意、跑直线就会被它点掉。',
+                   stats: { aim: 63, reaction: 62, awareness: 61, tracking: 62, movement: 58, tactics: 61 } },
         elite:   { name: '精锐', en: 'ELITE',   desc: '身经百战的老兵：发现得快、点射稳，会算你躲到哪、往那丢雷。',
                    stats: { aim: 76, reaction: 74, awareness: 72, tracking: 75, movement: 66, tactics: 72 } },
         godlike: { name: '逆天', en: 'GODLIKE', desc: '人形外挂：眼观六路，一照面就打头，别站着不动。',

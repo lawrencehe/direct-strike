@@ -1,5 +1,5 @@
 // #154 的针对性测试：NPC 能力分层（六项能力 → 实际数值）、首页选的等级生效、各等级实测的命中率和开第一枪的时间
-//   1. 等级从弱到强（菜鸟 → 平庸 → 精锐 → 逆天）：散布、反应时间越来越小，视野、转身越来越大
+//   1. 等级从弱到强（菜鸟 → 平庸 → 硬茬 → 精锐 → 逆天）：散布、反应时间越来越小，视野、转身越来越大
 //   2. "平庸"（能力 50 左右）和原来不分等级的 NPC 差不多：散布约 0.04、反应约 0.5 ~ 0.9 秒
 //   3. 设置里选了等级 → 对决开局的 NPC 用这个等级的六项能力；波次第 2 波每项加 waveStep
 //   4. 实测（地图外空地，玩家站着不动 / 跑动，15 米）：命中率、爆头率、从进入视野到开第一枪的时间，逐级变强
@@ -13,7 +13,7 @@ const g = await openGame({ width: 1280, height: 720 });
 const p = g.page;
 let fails = 0;
 const check = (ok, name, v) => { if (!ok) fails++; console.log(ok ? 'PASS' : 'FAIL', name, v === undefined ? '' : JSON.stringify(v)); };
-const ORDER = ['rookie', 'average', 'elite', 'godlike'];
+const ORDER = ['rookie', 'average', 'tough', 'elite', 'godlike'];
 
 // 1、2：数值
 const ab = await p.evaluate((order) => order.map((k) => Game.Bots.abilities(Game.Bots.levelStats(k))), ORDER);
@@ -104,6 +104,8 @@ const inc = (a) => a.every((v, i) => i === 0 || v >= a[i - 1]);
 check(inc(series((s) => s.still)), '站着不动时命中率逐级变高', series((s) => +s.still.toFixed(2)));
 check(inc(series((s) => s.run)), '跑动时命中率逐级变高', series((s) => +s.run.toFixed(2)));
 check(series((s) => med(s.first)).every((v, i, a) => i === 0 || v < a[i - 1]), '开第一枪逐级变快', series((s) => +med(s.first).toFixed(2)));
+const gaps = series((s) => s.still).slice(1).map((v, i, a) => +(v - series((s) => s.still)[i]).toFixed(2));
+check(Math.max(...gaps) < 0.3, '相邻两级站着的命中率差得不太多（< 30%）', gaps);
 check(sim.godlike.still > 0.85 && sim.rookie.still < sim.godlike.still * 0.75, '逆天和菜鸟拉得开', { god: sim.godlike.still, rookie: sim.rookie.still });
 
 // 5：首页
@@ -113,11 +115,11 @@ const r5 = await p.evaluate(async () => {
   const btns = [...document.querySelectorAll('#bot-level button')];
   const area = () => document.querySelector('#bot-radar .area').getAttribute('points');
   btns[0].click(); const a0 = area(); const n0 = document.getElementById('bot-name').textContent;
-  btns[3].click(); const a3 = area(); const n3 = document.getElementById('bot-name').textContent;
-  btns[2].click();
+  btns[btns.length - 1].click(); const a3 = area(); const n3 = document.getElementById('bot-name').textContent;
+  btns[3].click();
   return { n: btns.length, a0, a3, n0, n3, level: Game.Config.bots.skill.level, shown: getComputedStyle(document.getElementById('opt-bot')).display };
 });
-check(r5.n === 4 && r5.n0 === '菜鸟' && r5.n3 === '逆天' && r5.a0 !== r5.a3 && r5.level === 'elite', '首页对手按钮换等级、雷达图跟着变', r5);
+check(r5.n === 5 && r5.n0 === '菜鸟' && r5.n3 === '逆天' && r5.a0 !== r5.a3 && r5.level === 'elite', '首页对手按钮换等级、雷达图跟着变', r5);
 await g.page.screenshot({ path: OUT + 'npc-skill-home.png' });
 
 await g.close();
