@@ -1,4 +1,4 @@
-# Direct-Strike v0.62
+# Direct-Strike v0.65
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -110,8 +110,8 @@ NPC 死亡是实时物理（布娃娃）：爆头会被打飞，打身体有踉�
 
 一座废弃的集装箱堆场，36 × 48 米。南北两头各三个出生点（中间两个前面有一道一人高的沙袋墙），东西两侧中路还有三个，中间一座战术平台（楼梯朝东，台上有沙袋和弹药箱），
 两侧各有一排集装箱和一条侧道，C1、C4、C5、C6 四个集装箱侧面挂着直梯能爬上箱顶。所有掩体、出生点、NPC 巡逻点、靶子位置都在 `maps/yard.json` 里，
-格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，插件放负责人云盘的 `mapkit/`，`tools/drive.sh mapkit`）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩是 Blender 建的模型，中央战术平台、油桶、弹药箱是 Tripo 生成再修整的，沙袋墙是开源 TripoSG 生成的袋子用脚本垒的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
-轮胎、木托盘、货车和远景还是 `js/textures.js` 用 Canvas 画的贴图，正在逐个换成模型（#50）。
+格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，插件放负责人云盘的 `mapkit/`，`tools/drive.sh mapkit`）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩是 Blender 建的模型，中央战术平台、油桶、弹药箱、军用卡车是 Tripo 生成再修整的，沙袋墙是开源 TripoSG 生成的袋子用脚本垒的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
+轮胎、木托盘和远景还是 `js/textures.js` 用 Canvas 画的贴图，正在逐个换成模型（#50）。
 
 首页地图下面可以选**天气 / 时段**：晴天，或者阴雨傍晚（厚云、冷蓝灰、刚下过雨的湿地面和水洼，比晴天暗但看得清对手）。
 点了立刻换，记在浏览器里。每种天气的天空、雾、灯光、曝光、地面湿度在 `config.js` 的 `weather.presets`（#77）。
@@ -180,7 +180,7 @@ direct-strike/
     ├── weapon.js     ★ 切枪、射线射击、散布、后坐力、伤害、换弹、弹孔、投掷动作、枪模动画
     ├── grenades.js   投掷物丢出去之后的事：反弹、爆炸伤害、致盲、烟团
     ├── gunmodel.js   枪模和手臂：AK、手臂加载 glb；手枪、手雷还是基础几何体 + Canvas 贴图（逐步换成 glb）
-    ├── truck.js      地图里那辆平头货车：驾驶室、货斗、轮子、货物，全是基础几何体 + Canvas 贴图
+    ├── truck.js      平头货车（基础几何体 + Canvas 贴图），只在军用卡车模型加载失败时顶上
     ├── ragdoll.js    布娃娃：NPC 死亡时的物理（Verlet 质点 + 约束），不同死法的冲量都在这里
     ├── character.js  ★ NPC 外观：加载模型、按位移驱动走/跑动画（不滑步）、腿和上半身分开转、持枪姿势（简易 IK）、判定盒
     ├── bots.js       ★ NPC 脑子：状态机 AI、视野感知、点射、换弹切枪、丢雷、沿寻路路线走；对决 / 波次管理
@@ -224,6 +224,6 @@ direct-strike/
 - **改对决规则**：`config.js` 的 `duel`（赢的杀数、重生时间）
 - **改 NPC 强弱**：`config.js` 的 `bots.skill`（五个等级的六项能力、每项能力管哪些数值）
 - **换 NPC 模型**：见 `assets/LICENSES.md`。走/跑动画的步幅在加载时自动测量，换了模型不用调参数
-- **改卡车**：`truck.js`，每个零件一行；颜色在 `maps/yard.json` 的 truck 对象里改
+- **改卡车**：模型在 `assets-src/maps/yard/props/military-truck/`（`build.sh truck`），挡子弹的方块和货斗里的货在 `world.js` 的 `truck`、`truckCargo`（`docs/maps.md` 的"道具模型"）
 - **显示判定盒**：`config.js` 里 `character.showHitboxes: true`
 - **卡顿**：`config.js` 里把 `graphics.shadowMapSize` 改成 1024
