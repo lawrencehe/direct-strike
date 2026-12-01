@@ -92,7 +92,7 @@ r = await p.evaluate(() => {
   bot.pos.set(12, 0, -17);
   const pRe = chk(mgr.playerSpawn(), bot.pos);
   pl.position.set(-12, 0, 17);
-  const b2 = mgr.spawnBot(0.5, pl.position);
+  const b2 = mgr.spawnBot(Game.Bots.levelStats('average'), pl.position);
   const bRe = chk(b2.pos, pl.position);
   return { start, pRe, bRe, min: cfg.minDist };
 });
@@ -145,7 +145,7 @@ r = await p.evaluate(() => {
   const end = { protect: bot.protect, visible: bot.model.root.visible };
   const res2 = bot.takeDamage(50, { part: 'body' });
   // NPC 开枪提前结束
-  const b2 = game.bots.spawnBot(0.5, game.player.position);
+  const b2 = game.bots.spawnBot(Game.Bots.levelStats('average'), game.player.position);
   const before = b2.protect;
   game.bots.fireRay(b2.pos.clone().setY(1.5), new THREE.Vector3(0, 0, 1), b2);
   return { res, blink: [...vis], end, hp: bot.health, killed: res2 && res2.killed, before, shot: b2.protect };

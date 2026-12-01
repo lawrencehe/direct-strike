@@ -81,7 +81,7 @@
       <header class="topbar">
         <a class="brand" href="#" data-tab="play">
           <img src="assets/brand/logo-dark.png" alt="" width="63" height="32">
-          <span>DIRECT-STRIKE <small>v0.61</small></span>
+          <span>DIRECT-STRIKE <small>v0.62</small></span>
         </a>
         <nav class="tabs">
           <a href="#" data-tab="play" class="on">作战</a>
@@ -121,6 +121,18 @@
             <div class="opt" id="opt-duel">
               <span class="eyebrow">获胜条件</span>
               <div class="seg" id="duel-len"></div>
+            </div>
+            <!-- 对手等级（#154）：等级和六项能力在 config.js 的 bots.skill，雷达图由 ui.js 画 -->
+            <div class="opt" id="opt-bot">
+              <span class="eyebrow">对手</span>
+              <div class="seg" id="bot-level"></div>
+              <div class="bot-card">
+                <svg class="radar" id="bot-radar" viewBox="-80 -64 160 128" aria-hidden="true"></svg>
+                <div class="bot-info">
+                  <b id="bot-name"></b><small id="bot-en"></small>
+                  <p id="bot-desc"></p>
+                </div>
+              </div>
             </div>
             <button class="btn-deploy" id="btn-deploy"><span>进入战斗</span><i></i></button>
           </div>

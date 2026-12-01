@@ -211,6 +211,26 @@ body[data-screen="home"]:not(.game-ready) #overlay {
 .seg button:hover { color: var(--ink); border-color: var(--line-2); }
 .seg button.on { color: var(--ink); border-color: var(--accent); background: rgba(255, 95, 0, .14); }
 
+/* 对手等级（#154）：左边六边形雷达图，右边名字和一句描述 */
+.bot-card { display: flex; align-items: center; gap: 10px; }
+.radar { flex: none; width: 168px; height: 134px; overflow: visible; }
+.radar .ring { fill: none; stroke: var(--line); stroke-width: .6; }
+.radar .ring.outer { stroke: var(--line-2); fill: rgba(233, 228, 212, .03); }
+.radar .spoke { stroke: var(--line); stroke-width: .6; }
+.radar .area { fill: rgba(255, 95, 0, .28); stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; transition: all .25s; }
+.radar .dot { fill: var(--accent-hi); }
+.radar text { font-size: 8.5px; fill: var(--muted); font-family: var(--font-t); }
+.radar text .v { fill: var(--ink); font-family: var(--font-m); font-size: 8px; }
+.bot-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bot-info b { font-family: var(--font-d); font-size: 26px; font-weight: 700; letter-spacing: .08em; line-height: 1.1; }
+.bot-info small { font-family: var(--font-m); font-size: 10px; letter-spacing: .22em; color: var(--accent); }
+.bot-info p { margin-top: 6px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+/* 不太高的屏（1366×768 之类）：多了对手一栏（#154），地图卡片压扁一点；更矮的见文件后面的 max-height: 760px */
+@media (max-height: 860px) {
+  .map-card { aspect-ratio: 16 / 6.5; }
+  .deploy-body { gap: 12px; padding-top: 14px; }
+}
+
 .btn-deploy {
   position: relative; display: flex; align-items: center; justify-content: space-between;
   width: 100%; padding: 16px 20px; margin-top: 2px;
@@ -422,8 +442,10 @@ b.enemy { color: var(--enemy) !important; }
   .hero p { margin-top: 10px; }
   .mode { padding: 10px 16px; }
   .mode .txt b { font-size: 19px; }
-  .map-card { aspect-ratio: 2 / 1; }
-  .deploy-body { gap: 12px; padding: 14px 16px; }
+  .map-card { aspect-ratio: 16 / 4.4; }   /* 多了对手一栏（#154），地图卡片再压扁，面板不顶出页头 */
+  .deploy-body { gap: 10px; padding: 12px 16px 14px; }
+  .opt { gap: 6px; }
+  .radar { width: 150px; height: 120px; }
 }
 
 /* ============================================================

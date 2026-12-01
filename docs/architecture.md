@@ -161,6 +161,11 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
   - 雷不撞丢雷者自己（`collisionBoxes(owner)`），飞行和预演都一样：NPC 出手点离身体中心只有 0.38 米，不排除的话某些朝向雷会卡在自己手上。
 - **NPC**：`bots.js` 是状态机 AI（巡逻 → 发现 → 交火），`character.js` 负责模型、动画、持枪姿势、判定盒和死亡；
   死亡时 `character.die(hit)` 创建 `ragdoll.js` 的布娃娃。
+  NPC 能力分层（#154，参数在 `config.bots.skill`）：每个 NPC 带六项能力 `bot.stats`（枪法 / 反应 / 察觉 / 跟枪 / 身法 / 战术，0 ~ 100），
+  出生时 `abilities(stats)` 按 `skill.effects` 插值成实际数值 `bot.ab`（散布、瞄头概率、点射、反应时间、视野、感知间隔、听声范围、转身、横移、丢雷概率、推算时长、搜索时长…），
+  AI 里这些数都读 `this.ab`，不再读 `config.bots`。等级 `skill.levels` 就是一组六项能力；`bots.Manager.start` 开局时记下 `config.bots.skill.level`（玩家首页选的），
+  对决每次出生用 `levelStats(level)`，波次第 n 波每项加 `waveStep × (n − 1)`。新加一个受能力影响的数值：`effects` 加一行，AI 里读 `this.ab.xxx`。
+  测试里要固定某个数值就改 `effects.xxx.range`（例如 `[60, 60]`），要在生成 NPC 之前改。测试：`tools/tests/npc-skill.mjs`（逐级变强、实测命中率和开第一枪的时间、首页雷达图）。
   NPC 装备和玩家一样：`model.guns` 里有主、副武器两把（`model.rifle` 永远指手上那把，瞄准、枪口、IK、布娃娃掉枪都用它），
   弹药、换弹时间、各部位伤害、枪声读这个 NPC 自己的 `bot.gun`（随机挑的枪，见上面"可选装备"），切枪时间读 `config.weapons`。玩家只有一个碰撞盒，NPC 打中玩家时按命中高度分头 / 身 / 腿。
   NPC 丢雷走 `grenades.launch(kind, pos, vel, fuse, owner)`；`owner` 是丢雷的 NPC（玩家丢的是 `null`），
@@ -172,11 +177,11 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
   - `planThrow` 出手前预演：平抛、高抛各试 6 种"瞄多远"（目标距离的 0.55–1.05 倍），用 `Grenades.simulate` 跑完引信看在哪炸；
     爆点到目标被墙挡着的、会炸到自己的不算，挑离目标最近的。最好的也偏出 `fragMaxMiss`（闪光 `flashMaxMiss`）就**不丢**，雷留着。
     随机先试手雷或闪光，前一种丢不准再试另一种；烟雾也走预演，但不设偏差上限。一次 12 条轨迹，只在决定丢雷时算一次。
-  - 听枪声：玩家开枪时 `weapon.onShot` → `bots.hearPlayer`，`hearRange` 内看不见玩家的 NPC 把"最后看见的位置"改成玩家的位置（误差 `hearError`），
+  - 听枪声：玩家开枪时 `weapon.onShot` → `bots.hearPlayer`，`hearRange` 内看不见玩家的 NPC 把"最后看见的位置"改成玩家的位置（误差 `hearError`；这两个和 `predictTime`、丢不丢的概率都随能力变，#154），
     进入搜索，可以再考虑丢一次雷（仍受 `grenadeCooldown` 限制）。
   - 没做：脚步声不暴露位置；NPC 不会捏雷，换弹没有动作（#23）。
 
-  NPC 找人（#54，参数在 `config.bots` 的 searchTime 到 patrolNear）：
+  NPC 找人（#54，参数在 `config.bots` 的 searchSpeed 到 patrolNear；搜多久、推算多远看战术能力，#154）：
   - **搜索**：丢失视线时 `startSearch(guessPlayer(predictTime))`，去推算的位置，不是玩家消失的位置；听到枪声、被打也走 `startSearch`。
     到了（`reachedSpot`：2 米内，或 5 米内已经看得清那里）没看见人，站住张望 `searchPause` 秒，再 `nextSearchSpot`：
     出发点 `searchRadius` 内、从自己眼睛看不到（`hasLineOfSight` 不通）、这次没去过的巡逻点里离出发点最近的。没有就原地张望到 `searchTime` 结束。

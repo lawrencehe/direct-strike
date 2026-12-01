@@ -50,7 +50,7 @@ await p.evaluate(() => {
     m.bots.forEach((b) => b.dispose());
     m.bots = [];
     m.pickGuns = () => guns;
-    const b = m.spawnBot(0.5, null);
+    const b = m.spawnBot(Game.Bots.levelStats('average'), null);
     b.pos.set(x, 0, z); b.updateBox();
     return b;
   };
