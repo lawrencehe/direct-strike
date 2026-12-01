@@ -1,5 +1,6 @@
 // ============================================================
-// HUD：准星、命中标记、弹药、生命值、受击方向、比分/波次、统计
+// HUD：准星、弹药、生命值、受击方向、统计、钱和购买菜单
+// 计分牌、击杀图标、死亡画面和对手卡片、出生保护盾牌、胜负徽章、波次条幅在 hudfx.js（#162）
 // 用普通 HTML 元素叠在 3D 画面上面，比在 3D 里画文字简单得多。
 // 首页、暂停、结算这些界面在 ui.js。
 // ============================================================
@@ -15,10 +16,9 @@ Game.Hud = class Hud {
       money: $('money'), moneyVal: $('money-val'), moneyGain: $('money-gain'), buyCue: $('buy-cue'), buyCueKey: $('buy-cue-key'), buyCueKey2: $('buy-cue-key2'), buy: $('buy'), buyCursor: $('buy-cursor'),
       health: $('health'), healthVal: $('health-val'), healthBar: $('health-bar'), healthTrail: $('health-trail'),
       spawnProtect: $('spawn-protect'), damageFlash: $('damage-flash'), damageBlood: $('damage-blood'), damageDir: $('damage-dir'),
-      wave: $('wave-info'), banner: $('banner'), hint: $('hint'),
+      wave: $('wave-info'), hint: $('hint'),
     };
     this.input = null;   // main.js 设置，用来显示当前绑定的按键名
-    this.bannerTimer = 0;
     this.damageTimer = 0;
     this.damageFrom = null;
     this.blood = 0;          // 画面边缘血迹的浓度（#60）
@@ -30,6 +30,7 @@ Game.Hud = class Hud {
     this.flashPeak = 0;
     this.slots = [];
     this.resetStats();
+    this.fxReset();
   }
 
   // 不同模式显示不同的 HUD 元素
@@ -44,7 +45,8 @@ Game.Hud = class Hud {
       ? `${common} · ${key('scoreboard')} 战绩 · Esc 暂停`
       : `${common} · ${key('scoreboard')} 战绩 · ${key('resetStats')} 重置统计 · Esc 暂停`;
     this.mode = mode;
-    this.damageTimer = this.bannerTimer = 0;
+    this.damageTimer = 0;
+    this.fxReset();   // 计分牌、死亡画面、徽章这些收掉（hudfx.js，#162）
     this.flashTimer = 0;
     this.blood = 0;
     this.el.damageBlood.style.opacity = 0;
@@ -78,14 +80,6 @@ Game.Hud = class Hud {
   setMoney(money, show = true) {
     this.el.money.style.display = show ? 'block' : 'none';
     this.el.moneyVal.textContent = money;
-  }
-
-  // 拿到赏金：钱数旁边飘一行 "+$300 爆头"，到了上限显示"钱已到上限"
-  moneyGain(amount, label) {
-    const el = this.el.moneyGain;
-    el.textContent = amount > 0 ? `+$${amount} ${label}` : `${label} · 钱已到上限`;
-    el.classList.remove('spend');
-    Hud.replay(el, 'show');
   }
 
   // 买东西花了钱：钱数白闪一下，旁边飘 "-$300"（只有数字）
@@ -248,25 +242,6 @@ Game.Hud = class Hud {
     v.classList.add('hit');
   }
 
-  setWave(wave, alive, total) {
-    this.waveNum = wave;
-    this.waveAlive = alive;   // 暂停界面要显示
-    this.waveTotal = total;
-    this.el.wave.innerHTML = `<small>第</small><b>${wave}</b><small>波</small><span class="sep"></span>剩余敌人 <b class="enemy">${alive}</b> / ${total}`;
-  }
-
-  // 对决比分
-  setScore(mine, theirs, target) {
-    this.el.wave.innerHTML =
-      `<span class="side me">你</span><b class="me">${mine}</b><i>:</i><b class="enemy">${theirs}</b>` +
-      `<span class="side enemy">敌</span><small>先到 ${target} 杀</small>`;
-  }
-
-  banner(text, seconds = 2) {
-    this.el.banner.textContent = text;
-    this.bannerTimer = seconds;
-  }
-
   // 狙击镜（#110）：on 显示镜框（这时不显示准星）；crosshair = 这把枪不开镜时有没有准星（狙击枪没有）
   setScope(on, crosshair = true) {
     if (on === this.scopeOn && crosshair === this.crosshairOn) return;
@@ -332,9 +307,7 @@ Game.Hud = class Hud {
     // 出生保护（#97）：只在对决和波次里显示，最后 0.3 秒淡出
     const prot = this.mode !== 'range' && player.alive ? player.protect || 0 : 0;
     this.el.spawnProtect.style.opacity = Math.min(1, prot / 0.3);
-
-    this.bannerTimer -= dt;
-    this.el.banner.style.opacity = Math.max(0, Math.min(1, this.bannerTimer * 2));
+    this.fxUpdate(dt, player);   // 盾牌、对手卡片（hudfx.js，#162）
 
     this.damageTimer = Math.max(0, this.damageTimer - dt);
     const hr = Game.Config.hitReaction;

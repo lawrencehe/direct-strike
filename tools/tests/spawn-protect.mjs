@@ -2,8 +2,8 @@
 //   1. 出生点都不是开阔地：从地图中央、对面的出生点看过来，至少挡住一半视线（#50，不要求完全挡死）
 //   2. 挑出生点（#145）：避开对方看得见的点和近处、随机、不连着重复；都不行时退到看不见的点里最远的；玩家和 NPC 重生都走这套
 //   3. 波次：NPC 都离玩家够远，位置不卡在掩体里
-//   4. 玩家出生保护：不掉血、HUD 显示"出生保护"，到时间消失后正常掉血；开枪提前结束
-//   5. NPC 出生保护：打不掉血（没有命中提示）、模型闪烁；到时间后恢复；NPC 开枪提前结束
+//   4. 玩家出生保护：不掉血、屏幕边缘泛蓝，到时间消失后正常掉血；开枪提前结束（血条旁的盾牌在 event-fx.mjs，#162）
+//   5. NPC 出生保护：打不掉血（没有命中提示）、罩着护盾外壳（#162，原来是闪烁）；到时间后外壳散掉；NPC 开枪提前结束
 // 用法（在仓库根目录）：node tools/tests/spawn-protect.mjs
 // 截图在 tools/out/tests/：spawn-cover（南中出生点朝中央看）、spawn-npc（出生点上的 NPC，从掩体背后看）
 import { mkdirSync } from 'node:fs';
@@ -139,20 +139,20 @@ r = await p.evaluate(() => {
   const bot = game.bots.bots[0];
   game.player.position.set(0, 0, 21);
   const res = bot.takeDamage(50, { part: 'body' });
-  const vis = new Set();
-  for (let i = 0; i < 30; i++) { tick(1 / 30); vis.add(bot.model.root.visible); }
+  const vis = new Set(), shell = new Set();
+  for (let i = 0; i < 30; i++) { tick(1 / 30); vis.add(bot.model.root.visible); shell.add(!!bot.shell); }
   tick(0.4);
-  const end = { protect: bot.protect, visible: bot.model.root.visible };
+  const end = { protect: bot.protect, visible: bot.model.root.visible, shell: !!bot.shell };
   const res2 = bot.takeDamage(50, { part: 'body' });
   // NPC 开枪提前结束
   const b2 = game.bots.spawnBot(Game.Bots.levelStats('average'), game.player.position);
   const before = b2.protect;
   game.bots.fireRay(b2.pos.clone().setY(1.5), new THREE.Vector3(0, 0, 1), b2);
-  return { res, blink: [...vis], end, hp: bot.health, killed: res2 && res2.killed, before, shot: b2.protect };
+  return { res, vis: [...vis], shell: [...shell], end, hp: bot.health, killed: res2 && res2.killed, before, shot: b2.protect };
 });
 check(r.res === null, 'NPC 出生保护中：打不掉血（返回 null，没有命中提示）', r.res);
-check(r.blink.includes(true) && r.blink.includes(false), 'NPC 出生保护中：模型闪烁', r.blink);
-check(r.end.protect === 0 && r.end.visible && r.hp === 50, '保护结束：不再闪、正常掉血', r);
+check(r.vis.join() === 'true' && r.shell.join() === 'true', 'NPC 出生保护中：不闪烁、一直罩着护盾外壳', r);
+check(r.end.protect === 0 && r.end.visible && !r.end.shell && r.hp === 50, '保护结束：外壳散掉、正常掉血', r);
 check(r.before > 0 && r.shot === 0, 'NPC 开枪：出生保护提前结束', r);
 
 // 截图：出生点上的 NPC / 南中出生点朝中央看

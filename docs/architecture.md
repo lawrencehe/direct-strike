@@ -6,7 +6,8 @@
 
 - 没有构建步骤，也没有模块系统。`index.html` 按顺序加载 `vendor/` 和 `js/` 下的脚本，每个文件往全局 `Game` 上挂一个东西
   （`Game.Config`、`Game.Player`、`Game.Weapon`……）。**后加载的可以用先加载的，反过来不行**，新文件要插到正确位置。
-- 顺序：`config → assets → settings → physics → nav → audio → input → textures → effects → truck → world → targets → ragdoll → character → player → gunmodel → grenades → weapon → bots → hud → economy → ui → devlog → main`。
+- 顺序：`config → assets → settings → physics → nav → audio → input → textures → effects → truck → world → targets → ragdoll → character → player → gunmodel → grenades → weapon → bots → hud → hudfx → economy → ui → devlog → main`。
+  `hudfx` 往 `Game.Hud.prototype` 上加计分牌和关键事件的方法（#162），所以紧跟 `hud`。
   `settings` 紧跟 `config`：它把玩家存在浏览器里的设置写回 `Game.Config`，后面的文件读到的就是玩家的值。
 - **打开网页只建首页，点"进入战斗"才下载资源、创建游戏**（#85）。`main.js` 的 `Game.Main` 分两段：
   - `boot()`：`Assets.init()` 读资源清单，`DevLog.useLocalMap()` 看这个标签页有没有载入过本地地图（开发者模式，#115），`World.loadMapData` 只读地图文件（几 KB，首页显示地图名），建 `input / audio / hud / ui`
@@ -73,12 +74,13 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
 
 `main.js` 的 `frame()` 每帧：
 
-1. `dt` 最长限制 0.05 秒（切出窗口回来不会穿墙）。
+1. `dt` 最长限制 0.05 秒（切出窗口回来不会穿墙）。决胜一击的慢动作（#162）期间玩法用的 `dt` 乘 `eventFx.slowmo.scale`，`hud` 照常用真实时间。
 2. 指针锁定时才更新玩法：`economy → player → weapon → targets → bots → grenades`。玩家死了只更新倒地镜头和重生倒计时。
    `economy` 必须在 `player` 和 `weapon` 前面：购买菜单开着时它先拿走数字键（买东西，不切枪）；B 菜单还拿走鼠标移动（移光标，不转视角）、左键（点卡片，不开枪）和滚轮，见 #81、#90。
    它判断在不在购买区用的是上一帧的位置，差一帧没关系。
 3. 不管锁没锁都更新 `world`（云、动画）和 `hud`，然后 `input.endFrame()` 清掉本帧的"刚按下"。
 4. 渲染两次：先画世界场景，清深度，再画枪模场景（首页和简报不画枪模）。
+   死后对手卡片要头像时（`hud.portraitWanted`），画完世界场景马上从画布上截杀你的人那一块（`main.js` 的 `killerRect`）：WebGL 画布在同一帧里画完就截才拿得到像素，不用开 `preserveDrawingBuffer`（#162）。
 5. 开发者模式打开时：`endFrame` 之前 `DevLog.sample(rawDt, dt)` 录这一帧（要读"刚按下"），渲染之后 `DevLog.afterRender` 补上这一帧的 CPU 时间、拷一帧画面。
    关着时只多一个判断。见 `devmode.md`。
 
@@ -132,8 +134,10 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
   波次每个 NPC 都按这个规则挑，已经占了的点先不挑，一轮占满一半的点就再轮一遍，位置随机错开 1 米内（`isFree` 检查不卡进掩体）。
   出生保护：`player.protect` / `bot.protect` 是剩余秒数（`config.spawnProtect.time`），`reset()` / 构造时设，各自 `update` 里扣。
   期间 `takeDamage` 直接返回（NPC 返回 `null`，和"打尸体"一样没有命中反应）；自己开枪清零（玩家在 `main.js` 的 `weapon.onShot`，NPC 在 `fireRay`），
-  投掷物不算（落地时保护早就过了）。NPC 闪烁是 `syncModel` 里切 `model.root.visible`：只是不画，射线照样打得到；
-  玩家看到的是 HUD 的 `#spawn-protect`（屏幕边缘泛蓝、上方"出生保护"），训练场不显示。游戏循环只在锁住鼠标时走，所以简报界面不扣保护时间。
+  投掷物不算（落地时保护早就过了）。NPC 身上罩护盾外壳（#162，`bot.updateShell`，`syncModel` 里调）：一个椭球网格（`spawnProtect.shell.size`），
+  着色器只画边缘（菲涅尔）加一点往上走的横纹，叠加混合、不写深度，不挡射线（不在 `hitMeshes` 里）；保护结束后 `breakTime` 秒胀开散掉再从场景拿掉，
+  散的过程中被打死也照样散完（死了的分支也调 `updateShell`）。几何体和材质共用一份，每个 NPC 克隆材质（同一个着色器程序），开局 `Bots.precompileShield` 先编译，第一次出生不卡。
+  玩家看到的是 HUD 的 `#spawn-protect`（屏幕边缘泛蓝）和血条旁的盾牌（`#shield`，hudfx.js），训练场不显示。游戏循环只在锁住鼠标时走，所以简报界面不扣保护时间。
 - **经济**（`economy.js`，#1）：对决和波次花钱；训练场 `economy.free`，一切免费、不显示钱、不给赏金（#90）。`bots.onPlayerKill(hit)` 报告玩家的击杀，`main.js` 按最后一击换算成赏金类型交给 `economy.award`：
   `hit.explosion` → 手雷，`hit.part === 'head'` → 爆头，其余 → 普通（手枪、步枪不区分）；NPC 被自己的雷炸死（`hit.byBot`）不给钱。
   钱有上限 `economy.maxMoney`（存款上限，#7），满了再杀不涨。钱跟着整局走，死了不清零；开新一局回到 `startMoney`，
@@ -247,7 +251,10 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
   想要屏幕上的某个颜色，把线性值除以 10 再填。文件里有注释。
 - **加灯会让所有材质重新编译，造成卡顿。** 所以爆炸用的 PointLight（`grenades.js`）和枪口火光（`weapon.js`）一开始就创建好，平时亮度为 0。
   新增灯光也照这样做，不要在游戏中途 `scene.add` 新的灯。
-- **第一次出现的材质会卡一下**（第一次击杀、第一次丢雷）。`effects.precompile` 和 `grenades.precompile` 在开局前预编译，新增特效材质要加进去。
+- **第一次出现的材质会卡一下**（第一次击杀、第一次丢雷）。`effects.precompile`、`grenades.precompile` 和 `Bots.precompileShield`（NPC 护盾外壳，#162）在开局前预编译，新增特效材质要加进去。
+- **在帧外面把世界坐标投到屏幕上要先 `camera.updateMatrixWorld()`**：`Vector3.project` 用的 `matrixWorldInverse` 只在渲染时更新，镜头刚转过还没渲染就是上一帧的（杀手头上的菱形框踩过，#162）。
+- **测试里截 CSS 动画要先停住**：开发机软件渲染几秒才出一帧，文档时间线按帧走，截图时动画要么已经放完、要么过渡刚开始（画面还是上一状态）。
+  `tools/tests/event-fx.mjs` 的 `shot` 截图前把要看的动画 `pause` 到某个时刻、把进行中的过渡 `finish`（#162）。
 - **枪模在第一帧之前就要摆好位置**，否则界面背后会看到一把巨大的枪：`weapon.js` 的 `buildModels` 里按 `basePos / baseRot` 初始化。
 - **死亡的 NPC 还要继续更新**（布娃娃、血泊、尸体下沉），包括对决结束后的 `phase === 'over'`。
 - **受击闪红**：NPC 死亡前要把 `model.flash` 清零，否则尸体会一直发红。强度是 `hitFx.flash`（#116 从 0.9 减弱）。

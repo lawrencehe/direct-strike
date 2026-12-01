@@ -60,6 +60,7 @@ Game.Player = class Player {
   takeDamage(amount, fromPos, hit = {}) {
     if (!this.alive || this.protect > 0) return;
     this.health = Math.max(0, this.health - amount);
+    this.lastHit = { from: fromPos, ...hit };   // 最后一下是谁、怎么打的（hit.bot / part / explosion）：死后镜头转向他、对手卡片（#162）
     this.hitReaction(amount, fromPos, hit);
     if (this.onDamage) this.onDamage(amount, fromPos, hit);
     if (this.health <= 0) {
@@ -260,7 +261,24 @@ Game.Player = class Player {
     const p = Math.min(1, this.deathTimer / 0.8);
     const eye = this.eye;
     this.camera.position.y = this.position.y + eye - (eye - 0.3) * p * p;
-    this.camera.rotation.z = 0.5 * p;
+    // 倒下后镜头转向杀你的人（#162）：看他胸口，歪头也回正一点。被自己的雷炸死就不转
+    const D = Game.Config.eventFx.death;
+    const bot = this.lastHit && this.lastHit.bot;
+    const k = bot ? Math.min(1, Math.max(0, (this.deathTimer - D.lookDelay) / D.lookTime)) : 0;
+    this.camera.rotation.z = 0.5 * p * (1 - 0.6 * k);
+    if (k > 0) {
+      const c = this.camera.position, t = bot.pos;
+      const dx = t.x - c.x, dy = t.y + 1.2 - c.y, dz = t.z - c.z;
+      const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      const e = 1 - Math.pow(1 - k, 3);   // 先快后慢
+      const r = this.camera.rotation;
+      let dyaw = yaw - r.y;
+      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      // 每帧往目标靠一段，越往后跟得越紧；转到了也一直跟着他（他还在走）
+      const s = Math.min(1, dt * (2 + 10 * e));
+      r.y += dyaw * s;
+      r.x += (pitch - r.x) * s;
+    }
   }
 
   moveAxis(axis, delta) {
@@ -308,6 +326,7 @@ Game.Player = class Player {
     this.alive = true;
     this.protect = Game.Config.spawnProtect.time;   // 出生保护的剩余秒数（#97），开枪清零（main.js 的 weapon.onShot）
     this.deathTimer = 0;
+    this.lastHit = null;
     this.camera.rotation.z = 0;
   }
 };

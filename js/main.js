@@ -37,6 +37,7 @@ Game.Main = (function () {
     const audio = new Game.Audio();
     const hud = new Game.Hud();
     hud.input = input;            // 武器栏和底部提示要显示当前绑定的按键
+    hud.audio = audio;            // 心跳、盾牌碎裂、胜负、波次的提示音（hudfx.js，#162）
     const ui = new Game.UI({ input, hud, audio, world: { mapName: (mapData.name || Game.Config.map) + (local ? '（本地文件）' : '') } });
     shell = { input, audio, hud, ui };
     ui.npcReady = true;
@@ -192,6 +193,7 @@ function startGame(mapData, { input, audio, hud, ui }) {
 
   let mode = null;
   let respawnTimer = 0;   // 对决里玩家阵亡后的重生倒计时
+  let slowmo = 0;         // 决胜一击的慢动作还剩几秒（真实时间，#162）
 
   function refreshShootables() {
     shootables.length = 0;
@@ -220,15 +222,30 @@ function startGame(mapData, { input, audio, hud, ui }) {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
-  // 对决结束
+  // 对决结束（#162）：决胜一击放慢动作，放完胜利 / 失败的徽章砸下来，再过一会儿进结算
   bots.onDuelEnd = (result) => {
-    hud.banner(result === 'win' ? '胜利！' : '失败', 2);
+    const F = Game.Config.eventFx;
+    slowmo = F.slowmo.time;
+    hud.bigMoment(result, bots.score.player, bots.score.bot, F.slowmo.time);
     const m = mode;
     setTimeout(() => {
       if (mode !== m || ui.screen === 'home') return;   // 这期间已经回首页或换了模式
       finish(result);
-    }, 1800);
+    }, (F.slowmo.time + F.resultDelay) * 1000);
   };
+
+  // 死后对手卡片要的东西（#162）：谁杀的、怎么杀的、他手上的枪、还剩多少血、互相打中几次
+  function deathInfo() {
+    const h = player.lastHit || {};
+    const bot = h.bot;
+    if (!bot) return { self: true, name: '自己的手雷', cause: 'frag' };
+    const gun = Game.Config.loadout[bot.weapon] && Game.Config.loadout[bot.weapon][bot.gunKeys[bot.weapon]];
+    return {
+      name: bot.model.label || '敌人', weapon: bot.weapon, gunName: gun ? gun.name : '',
+      cause: h.explosion ? 'frag' : h.part === 'head' ? 'head' : 'body',
+      hp: bot.health, maxHp: Game.Config.bots.health, dealt: bot.fromPlayer, taken: bot.hitsOnPlayer,
+    };
+  }
 
   player.onDamage = (amount, fromPos) => {
     hud.setHealth(player.health, Game.Config.player.maxHealth);
@@ -243,17 +260,20 @@ function startGame(mapData, { input, audio, hud, ui }) {
     audio.death();
     weapon.onPlayerDeath();   // 手里攥着拔了环的手雷：掉在脚下
     economy.onPlayerDeath();
+    audio.setMuffle(true);   // 画面去色、声音变闷，镜头倒下后转向杀你的人，再出对手卡片（#162）
+    const info = deathInfo();
     if (mode === 'duel' && bots.onPlayerKilled()) {
-      hud.banner('你被击杀了', 1.5);
       respawnTimer = Game.Config.duel.respawnDelay;
+      hud.showDeath(info, respawnTimer);
       return;
     }
+    hud.showDeath(info, null);
     if (mode === 'duel') return;   // 对决已分出胜负，由 onDuelEnd 处理
-    hud.banner('你阵亡了', 1.5);
+    const F = Game.Config.eventFx;
     setTimeout(() => {
-      if (player.alive || ui.screen === 'home') return;  // 这 1.5 秒里已经开了新一局或回了首页
+      if (player.alive || ui.screen === 'home') return;  // 这期间已经开了新一局或回了首页
       finish('dead');
-    }, 1500);
+    }, (F.death.cardDelay + F.resultDelay) * 1000);
   };
 
   function respawnPlayer() {
@@ -262,11 +282,15 @@ function startGame(mapData, { input, audio, hud, ui }) {
     weapon.respawn();
     economy.onRespawn();
     hud.setHealth(player.health, Game.Config.player.maxHealth);
+    hud.clearDeath();
+    audio.setMuffle(false);
   }
 
   function startMode(m) {
     mode = m;
     respawnTimer = 0;
+    slowmo = 0;
+    audio.setMuffle(false);
     player.setSpawn(m === 'range' ? world.rangeSpawn : world.spawns[0]);
     player.reset();
     weapon.unlimitedThrowables = m === 'range';   // 训练场投掷物和备弹不限量，方便练习
@@ -343,6 +367,38 @@ function startGame(mapData, { input, audio, hud, ui }) {
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
+  // ---- 被击杀后的杀手位置（#162） ----
+  const _v = new THREE.Vector3();
+  // 世界坐标 → 屏幕像素（CSS 像素），在镜头后面返回 null
+  function toScreen(x, y, z) {
+    _v.set(x, y, z).project(camera);
+    if (_v.z > 1) return null;
+    return { x: (_v.x + 1) / 2 * window.innerWidth, y: (1 - _v.y) / 2 * window.innerHeight };
+  }
+  // 镜头转过去以后，他头上的菱形框跟着他
+  function killerMark() {
+    const bot = !player.alive && player.lastHit && player.lastHit.bot;
+    if (bot) camera.updateMatrixWorld();   // 这一帧镜头刚转过，还没渲染
+    const D = Game.Config.eventFx.death;
+    const s = bot && bot.alive && player.deathTimer > D.lookDelay + D.lookTime * 0.5 ? toScreen(bot.pos.x, bot.pos.y + 2.1, bot.pos.z) : null;
+    if (s && s.x > 0 && s.x < window.innerWidth && s.y > 0 && s.y < window.innerHeight) hud.setKillerMark(s.x, s.y);
+    else hud.setKillerMark(null);
+  }
+  // 卡片头像截哪一块：他从头到膝盖，按画布的真实像素算；看不见就 null（卡片上留空）
+  function killerRect() {
+    const bot = player.lastHit && player.lastHit.bot;
+    if (!bot || !bot.alive) return null;
+    const top = toScreen(bot.pos.x, bot.pos.y + 1.95, bot.pos.z), low = toScreen(bot.pos.x, bot.pos.y + 0.55, bot.pos.z);
+    if (!top || !low) return null;
+    const k = renderer.domElement.width / window.innerWidth;
+    const h = (low.y - top.y) * k;
+    if (h < 8) return null;
+    const w = h * 104 / 124, x = top.x * k - w / 2, y = top.y * k;
+    const W = renderer.domElement.width, Hh = renderer.domElement.height;
+    if (x < 0 || y < 0 || x + w > W || y + h > Hh) return null;
+    return { x, y, w, h };
+  }
+
   // ---- 游戏循环 ----
   const clock = new THREE.Clock();
   let time = 0;
@@ -352,7 +408,10 @@ function startGame(mapData, { input, audio, hud, ui }) {
     const frameStart = performance.now();
     // 限制单帧最长 0.05 秒，防止切出窗口再回来时一下子"穿墙"
     const rawDt = clock.getDelta();
-    const dt = Math.min(rawDt, 0.05);
+    const realDt = Math.min(rawDt, 0.05);
+    // 决胜一击的慢动作（#162）：游戏时间变慢，界面动画、HUD 照常
+    let dt = realDt;
+    if (slowmo > 0 && input.locked) { slowmo -= realDt; dt = realDt * Game.Config.eventFx.slowmo.scale; }
 
     if (input.locked) {
       time += dt;
@@ -379,12 +438,14 @@ function startGame(mapData, { input, audio, hud, ui }) {
     }
     world.update(dt);
     hud.showStats(input.isAction('scoreboard'));
-    hud.update(dt, player);
+    hud.update(realDt, player);
+    killerMark();
     if (dev.on) dev.sample(rawDt, dt);   // 开发者模式：录这一帧（要在 endFrame 之前，读"刚按下"的键）
     input.endFrame();
 
     renderer.clear();
     renderer.render(scene, camera);
+    if (hud.portraitWanted) hud.portrait(renderer.domElement, killerRect());   // 对手卡片的头像：刚画完这一帧就截（#162）
     // 首页和简报不画手里的枪
     if (player.alive && ui.screen !== 'home' && ui.screen !== 'brief') {
       renderer.clearDepth();
@@ -403,6 +464,7 @@ function startGame(mapData, { input, audio, hud, ui }) {
   player.update(0, input);
   menuShot();
   effects.precompile(renderer, camera);
+  Game.Bots.precompileShield(renderer, scene, camera);   // NPC 出生保护的护盾外壳（#162）
   grenades.precompile(renderer, camera);
   frame();
 
