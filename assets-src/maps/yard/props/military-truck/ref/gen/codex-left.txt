@@ -1,0 +1,6 @@
+Generate ONE image with your built-in image generation tool and save it as cx-left.png. Use these reference images: try1-left-a.jpg (lighting & design), try1-left-b.jpg and ref-sheet.jpeg (weathered abandoned character, camouflage).
+View: strict LEFT side elevation, truck front pointing to the LEFT edge, landscape 16:9.
+Design: 6x6 Soviet-style military cargo truck (ONE front axle + TWO rear axles = 6 wheels, 3 visible per side), olive/brown camouflage, white "718" with a small star on the cab doors, steel-sided cargo bed fully covered by an olive canvas tarp. Direction: a REALISTIC ABANDONED truck — faded chipped paint, rust streaks, dust and dried mud, deflated tires, cracked glass, tarp worn/stained/frayed at the edges but with NO large see-through holes.
+LIGHTING (critical, image becomes an albedo texture): flat, even, diffuse overcast lighting like a photogrammetry albedo pass. No directional light, no specular highlights, no cast shadow, no ground shadow, no ground plane. Top surfaces exactly as bright as side surfaces. Plain uniform light grey background #C8C8C8. No text labels.
+Camera: strict orthographic, no perspective, whole truck centered with margin.
+If you have no image generation tool, say so and stop; do not draw it with code.
