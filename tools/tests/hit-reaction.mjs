@@ -136,6 +136,11 @@ r = await p.evaluate(() => {
   const mgr = game.bots, fr = mgr.fireRay.bind(mgr);
   mgr.fireRay = () => { botShots++; };
   tick(2);   // 发现玩家、开始交火
+  // 横移方向是随机的，2 秒里可能横移到 C4 的梯子边上撞住、甚至绕路（#180 在 Mac 上偶发失败）：
+  // 挨打前把 NPC 放回原处、摆成"正在往右横移"，结果每次一样
+  bot.pos.set(pl.position.x, 0, pl.position.z - 10); bot.updateBox();
+  bot.strafeDir = 1; bot.strafeTimer = 5; bot.detourTimer = 0; bot.climb = null;
+  bot.vel.set(-1, 0, 0).multiplyScalar(Game.Config.bots.walkSpeed);   // 面朝南（玩家），右手边是西
   const before = botShots;
   const head = bot.model.bones.head;
   const h0 = head ? head.getWorldPosition(new THREE.Vector3()) : null;
@@ -156,8 +161,7 @@ r = await p.evaluate(() => {
 });
 check(Math.abs(r.stun0 - 0.18) < 1e-6, 'NPC 被打中硬直', r);
 check(r.lean === null || r.lean > 0.02, 'NPC 头顺着子弹方向往后缩', r.lean);
-check(r.during.shots === 0 && r.during.moved < 0.25, 'NPC 硬直中不开枪、站住（横移中被打，刹住要滑一点）', r.during);
-check(r.after > 0 && r.flinch === 0, '硬直完接着打，缩完回原样', r);
+check(r.during.shots === 0 && r.during.moved < 0.25, 'NPC 硬直中不开枪、站住（横移中被打，刹住要滑一点）', r.during);check(r.after > 0 && r.flinch === 0, '硬直完接着打，缩完回原样', r);
 
 // NPC 缩到最大时截图
 await p.evaluate(() => {

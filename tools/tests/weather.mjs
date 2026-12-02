@@ -32,7 +32,7 @@ await p.evaluate(() => {
     });
     let asphalt = null, puddles = 0;
     game.scene.traverse((o) => {
-      if (o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters.width === 37 && o.geometry.parameters.height === 49) asphalt = o.material;
+      if (o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters.width === w.map.yard.w && o.geometry.parameters.height === w.map.yard.d) asphalt = o.material;   // 场地大小读地图（#141 改过）
       if (o.geometry && o.geometry.type === 'CircleGeometry' && o.visible && o.material.transparent) puddles++;
     });
     return {

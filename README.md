@@ -1,4 +1,4 @@
-# Direct-Strike v0.70
+# Direct-Strike v0.71
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -139,7 +139,7 @@ direct-strike/
 │   ├── art-sources.md    现有美术资源一览、目录规则、素材来源和授权
 │   └── deploy.md         部署架构、首次接入、回滚
 ├── maps/yard.json    ★ 地图数据：布局（掩体、地面、远景）和玩法实体（出生点、巡逻点、靶子），每个都有编号
-├── tools/            开发工具（验证、模型、图片、骨骼、地图、资源清单 build-manifest.mjs、云盘中转 drive.sh、执行机 mac.sh / astra.sh），不发布；tools/tests/ 是留在仓库里的针对性测试，
+├── tools/            开发工具（验证、模型、图片、骨骼、地图、资源清单 build-manifest.mjs、云盘中转 drive.sh、执行机 mac.sh / astra.sh），不发布；tools/tests/ 是留在仓库里的针对性测试（tools/run-tests.mjs 一键全跑，上线前自动跑），
 │                     tools/mapkit/ 是 Blender 地图工具（插件源码、打包脚本），
 │                     tools/devlog/analyze.mjs 分析开发者模式上传的数据
 ├── assets-src/       母版和加工脚本，目录和 assets/ 一一对应（assets/X/名字.glb ↔ assets-src/X/名字/），不发布；

@@ -1,5 +1,5 @@
 // #144 的针对性测试：集装箱外挂直梯（js/player.js 爬梯子、js/nav.js 梯子的边、js/bots.js NPC 爬梯子）
-//   1. 地图里有 4 道梯子（C4、C5、C1、C6），C6 和 C7 + C8 对调了位置
+//   1. 地图里有 4 道梯子（C4、C5、C1、C6），C6 和 C7 + C8 对调了位置（C8 叠在 C7 上、往西错开不到 1 米，#165）
 //   2. 玩家：贴着梯子平视按 W 爬上去，到顶接着往前迈上箱顶；爬的时候没有重力、速度不超过 climbSpeed
 //   3. 玩家：在箱顶背对梯子按 S 退下箱沿，挂上梯子往下爬到地面（不是摔下去）
 //   4. 玩家：半空中不按键挂着不动；看上方按 W 往上、往下看按 W 往下、S 往下；蹲着爬得慢
@@ -59,7 +59,7 @@ const lay = await p.evaluate(() => ({
   model: game.scene.children.filter((o) => o.userData.prop === 'ladder').length,
 }));
 check(lay.ladders.length === 4 && !lay.stairs, '地图里 4 道梯子，没有钢楼梯了', lay.ladders);
-check(lay.c.C6 === 8 && lay.c.C7 === -8 && lay.c.C8 === -8, 'C6 和 C7 + C8 对调了位置', lay.c);
+check(lay.c.C6 === 8 && lay.c.C7 === -8 && Math.abs(lay.c.C8 - lay.c.C7) <= 1, 'C6 和 C7 + C8 对调了位置（C8 往西错开一点，#165）', lay.c);
 check(lay.model === 4, '4 个梯子模型都摆上了', lay.model);
 
 await p.evaluate(() => parkBots());

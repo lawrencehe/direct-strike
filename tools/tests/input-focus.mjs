@@ -21,10 +21,20 @@ const L = () => game.input.locked, U = () => !game.input.locked;
 const FS = () => !!document.fullscreenElement, NOFS = () => !document.fullscreenElement;
 // 用真实鼠标点"继续"（全屏和锁鼠标都要真实的用户手势）
 const resume = async () => { const b = await p.locator('#btn-resume').boundingBox(); await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
-await p.evaluate(() => {
+// macOS 上的无头 Chromium 不批指针锁定（新旧两种无头模式都一样，#180），在 Mac mini 上跑时用模拟的锁定：
+// 请求就锁上、exitPointerLock 就解开，照样发 pointerlockchange。测的是游戏自己的流程（先锁后全屏、重试、失焦暂停），浏览器批不批要真机确认
+const fakeLock = process.platform === 'darwin';
+await p.evaluate((fakeLock) => {
   window.calls = [];
   const el = game.input.element, root = document.documentElement;
   window.realLock = el.requestPointerLock.bind(el);
+  if (fakeLock) {
+    let locked = null;
+    const fire = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')), 0);
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => locked });
+    window.realLock = () => { locked = el; fire(); return Promise.resolve(); };
+    document.exitPointerLock = () => { if (locked) { locked = null; fire(); } };
+  }
   window.failLocks = 0;   // 接下来几次锁定请求假装被浏览器拒绝
   el.requestPointerLock = () => {
     calls.push('lock');
@@ -36,7 +46,8 @@ await p.evaluate(() => {
   const kb = navigator.keyboard;
   if (kb) { const l = kb.lock.bind(kb); kb.lock = (...a) => { calls.push('kblock'); return l(...a); }; }
   game.ui.onDeploy('duel');
-});
+}, fakeLock);
+if (fakeLock) console.log('（macOS：指针锁定是模拟的）');
 await p.mouse.click(640, 360);          // 简报：点任意处锁鼠标
 await until(L);
 let s = await state();

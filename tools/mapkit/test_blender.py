@@ -76,6 +76,8 @@ check(r == {'FINISHED'}, '导出成功', bpy.context.scene.get('ds_report'))
 e = json.load(open(path, encoding='utf-8'))
 objs = {o['id']: o for o in e['layout']['objects']}
 ents = {o['id']: o for o in e['entities']}
+# 新加的出生点编号接在地图现有的后面（地图加过出生点，测试不写死编号，#152）
+sid = 'S%d' % (max(int(o['id'][1:]) for o in json.loads(text)['entities'] if o['type'] == 'spawn') + 1)
 check(objs['C1']['x'] == -7 and objs['C1']['z'] == 16.5 and objs['C1']['alongZ'] is True, 'C1 往东 2 米、转成沿南北', objs['C1'])
 check('C9' in objs and objs['C9']['z'] == 20.5 and objs['C9']['color'] == objs['C1']['color'], '复制出来的箱子编号 C9、往南 4 米', objs.get('C9'))
 check(O.get('C9') is not None, 'Blender 里的名字也改成了 C9')
@@ -85,7 +87,7 @@ check(ents['S2'].get('start') is True and 'start' not in ents['S1'], '开局点�
 check(objs['SB1']['len'] == 4 and objs['B1']['material'] == 'barrelGrey', '沙袋长度、油桶漆色', (objs['SB1'], objs['B1']))
 check(objs['SB1'].get('h') == 1.5 and 'h' not in objs['SB4'], '沙袋高度：改成 1.5 写进文件，默认的不写', (objs['SB1'], objs['SB4']))
 check(objs['SB2'].get('h') == 1.5 and ents['N30'].get('y') == 2.6 and 'y' not in ents['N1'], '高沙袋墙、箱顶巡逻点的高度原样导出', (objs['SB2'], ents['N30']))
-check(ents['S7'] == {'id': 'S7', 'type': 'spawn', 'x': 3, 'z': 5, 'yaw': -1.5708}, '新加的出生点 S7 在 (3, 5)、朝东', ents['S7'])
+check(ents.get(sid) == {'id': sid, 'type': 'spawn', 'x': 3, 'z': 5, 'yaw': -1.5708}, f'新加的出生点 {sid} 在 (3, 5)、朝东', ents.get(sid))
 check(ents['NOTE1']['text'] == '这里想放一堆轮胎', '备注', ents['NOTE1'])
 check(objs['X1']['size'] == [2, 1.5, 1] and objs['X1']['pos'] == [-3, 0, 5], '新方块 X1 的尺寸和位置', objs['X1'])
 check(e['regions'][-1]['id'] == 'region1' and e['regions'][-1]['name'] == '新区域' and e['regions'][-1]['x'] == -3, '新区域', e['regions'][-1])

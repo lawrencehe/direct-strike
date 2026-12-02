@@ -27,15 +27,16 @@ const info = await p.evaluate(() => {
   const loadedOk = pbr.every((m) => m.map.image && m.map.image.width >= 1024 && m.normalMap.image && m.roughnessMap.image);
   // 场地沥青那块平面：UV 跨度应该是 场地宽 / 贴图米数
   const map = game.world;
+  const Y = game.world.map.yard;   // 场地大小读地图文件（#141 改过，测试不写死）
   let yardSpan = null;
   game.scene.traverse((o) => {
-    if (o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters.width === 37 && o.geometry.parameters.height === 49) {
+    if (o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters.width === Y.w && o.geometry.parameters.height === Y.d) {
       const uv = o.geometry.attributes.uv;
       yardSpan = [Math.abs(uv.getX(1) - uv.getX(0)), Math.abs(uv.getY(2) - uv.getY(0)), o.material.userData.tile];
     }
   });
   return {
-    pbr: pbr.length, loadedOk, yardSpan, mapName: map.mapName,
+    pbr: pbr.length, loadedOk, yardSpan, yard: [Y.w, Y.d], mapName: map.mapName,
     env: all.filter((m) => m.envMap).length,
   };
 });
@@ -43,7 +44,7 @@ check(info.pbr >= 4, 'PBR 材质（沥青、水泥、水泥地块、场外地面
 check(info.loadedOk, '贴图都是真的图片（≥1K）');
 check(info.env > 0, '地图材质用上了环境光 HDRI', info.env);
 const [su, sv, tile] = info.yardSpan || [];
-check(info.yardSpan && Math.abs(su - 37 / tile) < 1e-3 && Math.abs(sv - 49 / tile) < 1e-3, '场地沥青按真实尺寸铺', info.yardSpan);
+check(info.yardSpan && Math.abs(su - info.yard[0] / tile) < 1e-3 && Math.abs(sv - info.yard[1] / tile) < 1e-3, '场地沥青按真实尺寸铺', [info.yard, info.yardSpan]);
 
 // 固定机位截图：[名字, x, z, yaw, pitch]
 const shots = [

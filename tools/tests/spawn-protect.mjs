@@ -141,7 +141,8 @@ r = await p.evaluate(() => {
   const res = bot.takeDamage(50, { part: 'body' });
   const vis = new Set(), shell = new Set();
   for (let i = 0; i < 30; i++) { tick(1 / 30); vis.add(bot.model.root.visible); shell.add(!!bot.shell); }
-  tick(0.4);
+  // 推到保护结束、外壳散完（breakTime）。原来固定推 0.4 秒，只有 NPC 提前开枪结束保护时才够（#180）
+  tick(bot.protect + Game.Config.spawnProtect.shell.breakTime + 0.1);
   const end = { protect: bot.protect, visible: bot.model.root.visible, shell: !!bot.shell };
   const res2 = bot.takeDamage(50, { part: 'body' });
   // NPC 开枪提前结束

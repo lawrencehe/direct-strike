@@ -484,6 +484,6 @@ function startGame(mapData, { input, audio, hud, ui }) {
   }
 
   // 方便在浏览器控制台（F12）里调试，例如输入 game.player.position 查看位置
-  window.game = { scene, camera, renderer, world, targets, input, audio, hud, ui, player, weapon, grenades, effects, bots, economy, startMode, deploy };
+  window.game = { scene, camera, weaponScene, weaponCamera, renderer, world, targets, input, audio, hud, ui, player, weapon, grenades, effects, bots, economy, startMode, deploy };
   return window.game;
 }

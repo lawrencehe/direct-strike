@@ -9,6 +9,7 @@ import zlib from 'node:zlib';
 import { openGame, ROOT, OUT } from '../lib/game-page.mjs';
 
 const DIR = path.join(OUT, 'tests');
+let id2 = null;   // 勾了"附带设备信息"的那次上传，最后交给分析脚本（两次上传可能在同一秒，编号排序分不出先后）
 const DATA = path.join(DIR, 'devlogs');
 fs.rmSync(DATA, { recursive: true, force: true });
 fs.mkdirSync(DATA, { recursive: true });
@@ -122,7 +123,10 @@ try {
   check(await p.evaluate(() => Game.DevLog._debug.video.recording), '录画面开关打开后开始录');
   await p.waitForTimeout(12000);
   const vstate = await p.evaluate(() => ({ on: Game.DevLog._debug.video.on, msg: document.getElementById('dev-result').textContent }));
-  check(!vstate.on && /自动关闭/.test(vstate.msg), '录画面卡住时自动关闭', vstate.msg);
+  // 只有软件渲染（开发机、astra）才会卡住、触发保护；真 GPU（Mac mini）录得动，保护不该误触发（#180）
+  const soft = await p.evaluate(() => { const gl = game.renderer.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return /SwiftShader|llvmpipe|softpipe/i.test(d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : ''); });
+  if (soft) check(!vstate.on && /自动关闭/.test(vstate.msg), '录画面卡住时自动关闭（软件渲染）', vstate.msg);
+  else check(vstate.on && !/自动关闭/.test(vstate.msg), '录画面没卡，保护没误触发（真 GPU）', vstate.msg);
   await p.evaluate(() => { game.input.locked = false; game.input.onLockChange(false); });
   await p.waitForTimeout(1500);
   await p.evaluate(() => document.getElementById('btn-pause-dev').click());
@@ -164,7 +168,7 @@ try {
   await p.click('#dev-upload');
   await p.waitForFunction((prev) => { const t = document.getElementById('dev-result').textContent; return /失败/.test(t) || (/已上传/.test(t) && !t.includes(prev)); }, id, { timeout: 60000 });
   const result2 = await p.evaluate(() => document.getElementById('dev-result').textContent);
-  const id2 = (result2.match(/\d{8}-\d{6}-[0-9a-f]{6}/) || [])[0];
+  id2 = (result2.match(/\d{8}-\d{6}-[0-9a-f]{6}/) || [])[0];
   const dir2 = id2 && path.join(DATA, id2);
   check(!!id2 && fs.existsSync(path.join(dir2, 'frames.json.gz')), '勾上后上传', result2);
   if (id2 && fs.existsSync(path.join(dir2, 'frames.json.gz'))) {
@@ -199,7 +203,7 @@ try {
   const { execFileSync } = await import('node:child_process');
   let out = '';
   try {
-    out = execFileSync('node', [path.join(ROOT, 'tools/devlog/analyze.mjs'), '--at', '20'], { env: { ...process.env, DEVLOG_DIR: DATA }, encoding: 'utf8', timeout: 300000 });
+    out = execFileSync('node', [path.join(ROOT, 'tools/devlog/analyze.mjs'), ...(id2 ? [id2] : []), '--at', '20'], { env: { ...process.env, DEVLOG_DIR: DATA }, encoding: 'utf8', timeout: 300000 });
   } catch (e) { out = String(e.stdout || '') + String(e.stderr || e.message); }
   check(/## 帧时间/.test(out) && /#1 /.test(out), '分析脚本出报告', (out.match(/中位 [\d.]+ms[^\n]*/) || [''])[0]);
   check(/marker-1\.png/.test(out), '分析脚本出标记曲线图');

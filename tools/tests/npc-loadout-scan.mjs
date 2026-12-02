@@ -161,7 +161,7 @@ r = await p.evaluate(() => {
       maxOff = Math.max(maxOff, Math.abs(wrap(b.yaw - Math.atan2(-b.vel.x, -b.vel.z))));
     }
   }
-  return { state: b.state, maxOffDeg: Math.round(maxOff * 180 / Math.PI), speed: +Math.hypot(b.vel.x, b.vel.z).toFixed(2), run: Game.Config.bots.runSpeed };
+  return { dbg: { detour: b.detourTimer, pause: b.searchPause, climb: !!b.climb, sp: [b.searchPos.x, b.searchPos.z], pos: [+b.pos.x.toFixed(2), +b.pos.z.toFixed(2)], stuck: b.stuckCount, path: b.path && b.path.length, stun: b.stun, blind: b.blind, thr: !!b.throwing, ret: b.retreatT, look: b.lookAway }, state: b.state, maxOffDeg: Math.round(maxOff * 180 / Math.PI), speed: +Math.hypot(b.vel.x, b.vel.z).toFixed(2), run: Game.Config.bots.runSpeed };
 });
 check(r.state === 'search' && r.maxOffDeg < 25 && r.speed > r.run * 0.8, '刚听到枪声：跑过去、不张望', r);
 
