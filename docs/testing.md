@@ -72,7 +72,8 @@ await g.close();
 ## 留在仓库里的测试
 
 需要反复跑的测试放 `tools/tests/`，按主题起名，登记到下表，PR 的验证里写上跑过哪个。
-**默认在 astra 上跑**（`tools/astra.sh node tools/tests/xxx.mjs`，#158，见 `tools.md` 的"astra"），开发机的 CPU 留给写代码；要真 GPU 的（帧率、画面残影）在 Mac mini 上跑（`tools/mac.sh …`，#125）。
+**默认在 Mac mini 上跑**（`tools/mac.sh node tools/tests/xxx.mjs`，#176，见 `tools.md` 的"Mac mini"），开发机的 CPU 留给写代码；
+下面在 Mac 上不通过的 `input-focus`、`devlog` 这类依赖软件渲染环境的，以及 Mac 连不上时，在 astra 上跑（`tools/astra.sh …`，#158）。
 **一个一个跑，不要并行**（`astra.sh` / `mac.sh` 自己会排队）：开发机和 astra 都没有 GPU，软件渲染一张截图在负载高时要上百秒，几个 Chromium 一起跑会互相拖到超时（#90 踩过）；带截图多的测试 `timeout` 给到 600 秒以上。截图写到 `tools/out/tests/`（不入仓库）。
 失败时退出码非 0。
 

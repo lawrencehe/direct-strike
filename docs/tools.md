@@ -11,7 +11,7 @@
 | `/issue <编号>` | 做指定的 issue，跟到 PR 待验收 | `/issue 51` |
 | `/deploy [编号] [推送]` | 提交 → PR 合并进 main → 部署 → tag 和 Release（`tools/ship.sh`）；加"推送"只推不部署 | `/deploy`、`/deploy 51`、`/deploy 推送` |
 | `/rollback [vX.Y]` | 把线上退回某个版本；不带版本号就列出版本让你选。线上排查也用它（`deploy.sh`） | `/rollback v0.50` |
-| `/verify [模式] [线上] [尺寸] [mac]` | 启动游戏查报错、截图 | `/verify`、`/verify duel,waves`、`/verify 线上`、`/verify mac` |
+| `/verify [模式] [线上] [尺寸] [astra\|本机]` | 启动游戏查报错、截图（默认在 Mac mini 上跑） | `/verify`、`/verify duel,waves`、`/verify 线上`、`/verify astra` |
 | `/map [上传编号 \| 文件 \| 改动]` | 检查或修改地图，出俯视图 | `/map`、`/map 3f2a`、`/map C4 往北挪两格` |
 | `/glb <文件> [做什么]` | 查看、压缩模型，挂道具 | `/glb assets/models/gun/m4.glb 压缩` |
 | `/img <图片> [做什么]` | 压缩、转 WebP、缩放、裁切 | `/img logo.png 转 webp` |
@@ -28,8 +28,9 @@
 | 资源 | 在哪 | 主要干什么 | 怎么用 | 花费 |
 |---|---|---|---|---|
 | 开发机 | GCP 新加坡，4 核 12G，无 GPU | 写代码、跑 Blender 脚本、部署、GitHub | 直接用 | 固定 |
-| astra | 负责人的新加坡机器，4 核 ARM 24G，无 GPU | **日常的 verify、测试、截图**（报错和画面可信，帧率不可信） | `tools/astra.sh …`（下面"astra"） | 负责人已有 |
-| Mac mini | 租的 Apple M4，国内，`ssh macmini` | 只在要真 GPU 时用：帧率对比、真 GPU 下的画面、Blender Metal 渲染 | `tools/mac.sh …`（下面"Mac mini"） | 月租 |
+| Mac mini | 租的 Apple M4，上海，`ssh macmini` | **日常的 verify、测试、截图**，帧率对比、真 GPU 下的画面、Blender Metal 渲染 | `tools/mac.sh …`（下面"Mac mini"） | 月租 |
+| 阿里云 OSS | 上海的桶 `direct-strike`，开了传输加速 | 开发机 ↔ Mac 的文件中转（`tools/remote.sh` 自动用） | 下面"OSS 中转" | 按量，每月几块钱 |
+| astra | 负责人的新加坡机器，4 核 ARM 24G，无 GPU | 后备执行机：Mac 连不上、或要 Linux 环境时跑 verify 和测试（帧率不可信） | `tools/astra.sh …`（下面"astra"） | 负责人已有 |
 | Colab GPU | Google 机房，NVIDIA T4 / L4 | 图生模型（TripoSG，替代一部分 Tripo）、贴图、Cycles 渲染 | `tools/colab/triposg.sh`、`colab --auth=adc …`（下面"Colab GPU"） | AI Pro 每月 200 单元，T4 每小时 1.24；生成一个模型约 0.03 单元 |
 | Tripo | 云服务 | AI 生成底模，开源模型效果不够时用 | `/tripo`，先报价 | 积分，按次 |
 | 云盘 | 负责人的 Google Drive 5 TB，一个项目文件夹 | 大文件中转、原始文件备份、分享给朋友看 | `tools/drive.sh …`（下面"云盘"） | 负责人的订阅 |
@@ -163,11 +164,11 @@ node tools/verify.mjs
 `assets-src/models/human/ukrainian-soldier/build.sh`（脚本里加一行 `add-anim`）。
 `add-anim` 的来源也可以是另一个同骨架的 glb，用 `--clip` 选其中一段动画。
 
-## astra（日常验证和测试的执行机）
+## astra（后备执行机）
 
 负责人的一台新加坡机器（Oracle 云，4 核 ARM Neoverse-N1、24 GB，Oracle Linux 9），通过 tailscale 用 `ssh astra` 登录（#158）。
-和开发机同城：延迟约 6 ms，同步约 40 MB/s。开发机跑浏览器测试会把 4 核 CPU 占满，所以 **verify 和测试默认放到这里跑**，开发机留给写代码。
-它也没有 GPU，截图和报错可信，帧率不可信；要真 GPU 去 Mac mini。
+和开发机同城：延迟约 6 ms，同步约 40 MB/s。日常的 verify 和测试默认去 Mac mini（真 GPU，更快，#176）；**Mac 连不上、或者要 Linux 环境时用 astra**，开发机的 CPU 照样留给写代码。
+它也没有 GPU，截图和报错可信，帧率不可信。
 
 ```bash
 tools/astra.sh node tools/verify.mjs          # verify，截图拷回 tools/out/astra/verify/
@@ -177,6 +178,7 @@ tools/astra.sh setup                          # 重装工具链；平时不用�
 ```
 
 - 每个 worktree 在那边一个目录（`~/direct-strike/<worktree 名>`），不同分支的文件不会互相覆盖；Playwright 的浏览器在 `~/.cache/ms-playwright`，几个目录共用。
+  本机删掉的 worktree，那边的目录用 `tools/astra.sh prune` 清掉（Mac 同样，`tools/mac.sh prune`）。
 - **几个会话同时用会排队**：`tools/remote.sh`（`astra.sh`、`mac.sh` 都调它）在开发机上对每台机器加 `flock` 锁，后来的等前一个跑完，提示"排队等它跑完"。
 - 那台机器上还跑着负责人自己的服务：命令以 `nice 10` 运行，CPU 紧的时候让着它们；不放部署密钥和令牌。
 - **实测**（`verify`，1280x720，#158）：整个 verify（含同步、拷回）约 1 分钟，启动 33 秒；同一时间开发机上跑要 4 分钟（开发机当时还有别的会话在跑测试）。
@@ -189,11 +191,11 @@ tools/astra.sh setup                          # 重装工具链；平时不用�
 - **Playwright 官方不支持 Oracle Linux**（`install-deps` 只会用 apt），装浏览器时提示"downloading fallback build for ubuntu24.04-arm64"，能用；不跑 `install-deps`，系统库已经齐了（`tools/setup-linux.sh`）。
 - node 用机器上 nvm 装的 v26，`setup-linux.sh` 只检查大版本。
 
-## Mac mini（真 GPU 的执行机）
+## Mac mini（日常的执行机，真 GPU）
 
 负责人租的 Mac mini，通过 tailscale 用 `ssh macmini` 登录（开发机的 `~/.ssh/config` 里配好了 IP 和账号 `super-agent`）（#125）。
-**只在要真 GPU 时用**（#158）：发版前比帧率、看真 GPU 下的画面（比如 #133 的沙袋墙残影）、Blender Metal 渲染；日常的验证和测试去 astra。
-用 `tools/mac.sh` 把仓库同步过去在那边跑，输出拷回 `tools/out/mac/`：
+**日常的验证和测试默认在这里跑**（#176）：真 GPU，verify 连同步和取回结果约 25 秒；也用来发版前比帧率、看真 GPU 下的画面（比如 #133 的沙袋墙残影）、Blender Metal 渲染。
+用 `tools/mac.sh` 把仓库同步过去在那边跑，输出拷回 `tools/out/mac/`；文件经阿里云 OSS 中转（下面"OSS 中转"），命令走 SSH：
 
 ```bash
 tools/mac.sh setup                        # 首次：同步并安装（tools/setup-mac.sh），可重复执行
@@ -201,8 +203,10 @@ tools/mac.sh node tools/verify.mjs        # verify，WebGL 走 Metal
 tools/mac.sh node tools/tests/sniper.mjs  # 测试脚本
 tools/mac.sh blender -b --version
 tools/mac.sh sync                         # 只同步
+tools/mac.sh prune                        # 删掉本机已经没有的 worktree 在 Mac 上的目录
 ```
 
+- 每个 worktree 在 Mac 上一个目录（`~/direct-strike/<worktree 名>`），和 astra 一样；新 worktree 第一次用时自动装 node_modules（约 10 秒，node、Blender、浏览器装过的跳过）。
 - 机器：Apple M4（10 核 CPU / 10 核 GPU，Metal 4），16 GB 内存，macOS 26。无头 Chromium 的 WebGL 渲染器是 `ANGLE Metal Renderer: Apple M4`。
 - **实测对比**（`verify`，1280x720）：开发机 SwiftShader 启动 13 秒、0.3 ~ 0.7 帧、整个 verify 2 分半；Mac 启动 1.2 秒、54 ~ 60 帧、半分钟。
   `asset-cache` 测试 27 秒。Mac 上的帧率是这台 M4 的数字，用来比较改动前后，不代表玩家的电脑。
@@ -219,14 +223,41 @@ tools/mac.sh sync                         # 只同步
 
 坑：
 
-- **网络慢。** Mac 在国内，开发机 → Mac 打不通直连（Mac 那边每连一个新地址换一个端口），走 Tailscale 官方中转，实测 10 ~ 100 KB/s（见下面"Tailscale 中转"），首次同步整个仓库（约 95 MB）要十几分钟以上，之后只传改动的文件；
+- **SSH 跨境慢**：开发机 → Mac 走 Tailscale，带宽只有几十 KB/s（下面"Tailscale 中转"），新建一次 SSH 连接要 4 ~ 5 秒。
+  所以文件走 OSS（下面），`remote.sh` 的 SSH 开了连接复用（`ControlMaster`，空闲 5 分钟断开），一次 `mac.sh` 只握手一次，之后每条命令约 0.8 秒。
+  mosh 帮不上：它是给人开交互终端用的，不能跑脚本、走管道。
   在 Mac 上直连 GitHub 约 20 KB/s，所以不在 Mac 上 `git clone`。下载 node / Blender / Chromium 走国内镜像（npmmirror、阿里云），
   校验值仍然从官方取，见 `setup-mac.sh` 开头。
 - **Mac 和 astra 上没有 ImageMagick**：`verify.mjs` 的缩略图用 sharp（tools 的依赖）做，三台机器都能用（#158）。别的工具脚本如果调 `magick`，在执行机上会失败，改用 sharp。
 - **`blender` 是启动脚本，不是软链接。** Blender 按自己的路径找 App 包里的 Python，软链接启动会报 `No module named 'encodings'`。
 - **rsync 要加 `--protocol=29`。** macOS 自带的是 openrsync，和开发机的 rsync 3.x 用默认协议握手会卡死不动。
 - 两个 rsync 同时往 Mac 传，有一个会被断掉；`remote.sh` 的 `flock` 锁让它们排队（#158）。
+- **同步按内容比较**（`rsync -c`）：各 worktree 签出文件的修改时间不一样，按大小和时间比会把没改的文件也当成改过的整个重传（#176）。
 - **中文文件名**：`git ls-files` 默认把中文路径加引号转义，rsync 认不出来报 `link_stat … failed`；`remote.sh` 用 `-z` / `--from0` 传文件列表（#158）。
+
+## OSS 中转（开发机 ↔ Mac mini 的文件，#176）
+
+开发机（新加坡）到 Mac（上海）的跨境线路很窄，走 Tailscale 只有几十 KB/s，换哪种中转都一样（下面"Tailscale 中转"）。
+所以文件改走阿里云 OSS：上海的桶 `direct-strike`（私有），开了**传输加速**，开发机经加速地址走阿里云自己的跨境线路，Mac 从上海的普通地址直接收发。
+`tools/remote.sh` 在 Mac 上自动用，不用手动操作：
+
+1. 开发机用 `rsync -c --dry-run` 走 SSH 比出要传的文件（只交换文件列表和校验值）；
+2. 不到 256 KB（`OSS_MIN`）照旧 rsync 直传；超过就打成 tar，经加速地址传到 `tmp/`，签一条几分钟有效的下载链接，SSH 让 Mac `curl` 下来解开，用完删掉；
+3. 跑完取回 `tools/out/` 反过来：开发机签一条上传链接给 Mac，Mac 打包 `curl -T` 传上来，开发机经加速地址取回。
+
+**实测**（#176，20 MB 随机文件，两端 MD5 一致）：开发机 → OSS 不加速 205 秒、加速 0.6 秒；OSS → Mac 0.45 秒；Mac → OSS 1.8 秒；OSS → 开发机 0.8 秒。
+首次同步一个 worktree（263 个文件、42 MB）15 秒；没改动时同步约 5 秒（大部分是 SSH 首次握手）。以前走 Tailscale 约 33 KB/s，首次同步要十几分钟。
+
+- **密钥只在开发机，Mac 上没有。** `tools/lib/oss.mjs` 用 RAM 子账号的 AccessKey 签 V4 预签名链接，一条链接只能对一个对象做一种操作（GET / PUT / DELETE），10 分钟过期；
+  Mac 是合租的机器，出租方有管理员账号，所以那边只拿链接、用系统自带的 `curl`，不装阿里云工具。
+- 密钥放在 `~/.ossutilconfig` 的 `[profile direct-strike]`（权限 600，不进仓库），和 ossutil 共用：手动看桶用 `ossutil ls oss://direct-strike/tmp/ --profile direct-strike`。
+  没有这一段时 `remote.sh` 提示一声，退回 rsync 直传（能用，就是慢）。新开发者接手：找负责人要一对子账号的 AccessKey，按上面的格式写进去（`region=cn-shanghai`）。
+- RAM 子账号的权限只给这个桶 `tmp/*` 的读写删（`oss:PutObject`、`GetObject`、`DeleteObject`、`AbortMultipartUpload`、`ListParts`）和桶的 `ListObjects`、`GetBucketInfo`。
+  **不要加限制来源 IP 的条件**：Mac 用预签名链接访问时也按这个子账号的权限检查，限了开发机的 IP，Mac 就会被拒。
+- 桶的生命周期规则：`tmp/` 前缀 1 天后删除，清掉中途失败漏删的包。
+- 费用：按量，日常一次几 MB，传输加速、外网流出、存储加起来每月几块钱。
+- **加速地址只给开发机用**：开发机直连上海的普通地址和走 Tailscale 一样慢（20 MB 要 205 秒）；Mac 在国内，用普通地址最快，也不收加速费。
+  一条签名链接只对签它时指定的地址有效，所以 `oss.mjs` 带 `accel` 参数签加速地址、不带签上海地址。
 
 ## Tailscale 中转（开发机 ↔ Mac mini，#159）
 
@@ -239,7 +270,7 @@ tools/mac.sh sync                         # 只同步
    `{"src": ["autogroup:member"], "dst": ["<开发机的 tailscale IP>"], "app": {"tailscale.com/cap/relay": []}}`（放在 `"grants"` 里）。
 
 验证：`tailscale status` 里 Mac 那一行从 `relay "sfo"` 变成 `peer-relay …`，`tailscale ping` 显示走 peer relay。
-它解决的是绕路；上海出境本身的带宽限制解决不了，所以 Mac 只用在要真 GPU 的时候。关掉：`sudo tailscale set --relay-server-port=""`。
+它解决的是绕路；上海出境本身的带宽限制解决不了（开了以后直连约 33 KB/s），所以文件改走上面的 OSS，Tailscale 只走 SSH 的命令和输出。关掉：`sudo tailscale set --relay-server-port=""`。
 
 ## Colab GPU（NVIDIA 的临时执行机）
 
@@ -248,7 +279,7 @@ tools/mac.sh sync                         # 只同步
 在 Google 的机房里临时租一台带 GPU 的机器，跑完把结果拿回来，然后关掉。
 
 **适合做什么**：跑开源 AI 模型（生成 3D 底模、贴图，都要先查清授权）、用 NVIDIA 显卡跑 Blender Cycles。
-这些活 Mac mini 跑不动或者太慢。真 GPU 跑浏览器看帧率还是用 Mac mini：Colab 每次都要重新装环境。
+这些活 Mac mini 跑不动或者太慢。真 GPU 跑浏览器还是用 Mac mini：Colab 每次都要重新装环境。
 
 ```bash
 colab --auth=adc sessions                          # 检查登录（只读，列出开着的会话）
@@ -349,9 +380,9 @@ tools/drive.sh mapkit                  # Blender 地图工具打包传到 mapkit
 
 ## 这台机器的限制
 
-开发机是 GCP 实例（`e2-custom-4-12288`）：4 核 12G，x86_64，无 GPU、无显示器。跑浏览器测试时 SwiftShader 会把 4 核占满，所以测试默认放 astra（#158）。
+开发机是 GCP 实例（`e2-custom-4-12288`）：4 核 12G，x86_64，无 GPU、无显示器。跑浏览器测试时 SwiftShader 会把 4 核占满，所以测试默认放 Mac mini（#176），Mac 不行再放 astra（#158）。
 
-- **没有 GPU。** WebGL 靠 SwiftShader 软件渲染，帧率只有个位数，启动可达 40 秒，这些都不代表玩家体验。日常验证放上面的 astra；要真 GPU 用 Mac mini（浏览器、Blender）或 Colab（NVIDIA，AI 模型）；手感和玩家显示器上的帧率靠开发者模式录数据（`devmode.md`）。
+- **没有 GPU。** WebGL 靠 SwiftShader 软件渲染，帧率只有个位数，启动可达 40 秒，这些都不代表玩家体验。日常验证放上面的 Mac mini（真 GPU，浏览器、Blender），后备是 astra；NVIDIA 的活用 Colab（AI 模型）；手感和玩家显示器上的帧率靠开发者模式录数据（`devmode.md`）。
 - **指针锁定没有真实测试。** 工具直接把 `game.input.locked` 设为真。
 - **Ubuntu 26.10** 不在 Playwright 官方支持列表里，目前实测能用，升级 Playwright 后要留意。
 - `npm audit` 有 4 个中等级别提示，来自 gltf-transform CLI 的依赖（minimatch）。工具只在本地运行，不会发布到线上。
