@@ -34,6 +34,7 @@ Game.Player = class Player {
     this.health = Game.Config.player.maxHealth;
     this.alive = true;
     this.protect = 0;
+    this.team = 0;                 // 阵营（#187）：玩家是 0 队，敌方 NPC 是 1 队，小队对战里的队友 NPC 和玩家同队
     this.deathTimer = 0;
     this.onDamage = null;                   // (伤害, 攻击者位置, hit) => void
     // 中弹反应（#60，参数在 config.hitReaction）

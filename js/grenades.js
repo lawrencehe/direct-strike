@@ -187,14 +187,18 @@ Game.Grenades = class Grenades {
     this.audio.explosion(dist);
     this.pulseLight(pos, 0xffb060, 9, 0.35);
 
+    // 小队对战关着友军伤害时不炸同队的人，自己的雷照样炸自己（bots.friendly，#187）
+    const thrower = owner || this.player;
+    const friendly = (a, b) => !!this.bots && this.bots.friendly(a, b);
     for (const bot of this.aliveBots()) {
+      if (friendly(thrower, bot)) continue;
       const e = this.exposure(pos, bot.pos, 1.8);
       if (!e) continue;
       const k = (1 - e.dist / c.radius) * e.share;
       const chest = bot.pos.clone(); chest.y += 1;
       const dir = chest.clone().sub(pos).normalize();
       const result = bot.takeDamage(c.damage * k * (bot === owner ? c.selfMul : 1), {
-        part: 'body', point: chest.clone(), dir, explosion: true, force: 0.75 + 1.6 * k, byBot: !!owner,
+        part: 'body', point: chest.clone(), dir, explosion: true, force: 0.75 + 1.6 * k, byBot: !!owner, attacker: thrower,
       });
       if (!result) continue;
       if (owner) {           // NPC 的雷：没有玩家的命中提示
@@ -215,7 +219,7 @@ Game.Grenades = class Grenades {
 
     // 玩家：同样要算掩体；离得近时镜头抖一下
     const player = this.player;
-    if (player.alive) {
+    if (player.alive && !friendly(thrower, player)) {
       const d = this.camera.position.distanceTo(pos);
       if (d < 16) player.addRecoil(0.05 * (1 - d / 16), (Math.random() - 0.5) * 0.03 * (1 - d / 16));
       const e = this.exposure(pos, player.position, player.height);

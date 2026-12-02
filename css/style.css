@@ -786,6 +786,10 @@ b.enemy { color: var(--enemy) !important; }
 #wave-info.duel .st svg { width: 30px; height: 12px; color: var(--muted); }
 #wave-info.duel .st .dead { color: var(--enemy); }
 #wave-info.duel .st .dead svg { width: 11px; height: 11px; color: var(--enemy); }
+/* 小队对战（#187）：两边的状态行一人一项，左边（队友）用我方的颜色 */
+#wave-info.duel .st { display: flex; gap: 8px; }
+#wave-info.duel .l .st .alive i { background: var(--me); }
+#wave-info.duel .l .st .dead, #wave-info.duel .l .st .dead svg { color: var(--me); }
 /* 赛点：中间金色描边、整块呼吸发光，下面挂一块"赛点"小牌 */
 #wave-info.duel .mp {
   position: absolute; top: 66px; left: 50%; transform: translateX(-50%) skewX(-10deg); opacity: 0;
