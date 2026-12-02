@@ -54,11 +54,31 @@ tools/setup.sh
 | Colab CLI（`colab`） | 0.8.0 | 从开发机开 Colab GPU 会话、跑脚本、拿回结果（#130），`setup.sh` 用 uv 安装；要登录，见下面"Colab GPU" |
 | Tripo CLI（`tripo`） | 0.11.2 | AI 从图片 / 文字生成 3D 底模（#72），`setup.sh` 用 npm 全局安装；要登录，见下面"Tripo" |
 
+## 生成参考图（codex，#173）
+
+给 Tripo / TripoSG 用的参考图由 Claude 写提示词生成：**优先本机的 `codex`，其次 `agy`**（Antigravity CLI，负责人的 Pro 会员）。
+`codex` 生成（它自带生图工具，图存在 `~/.codex/generated_images/`，提示词里写好保存路径它会自己拷过去）。
+先出一张侧视图当基准，确认了再把它当参考图出其他视角，这样各视角是同一辆车：
+
+```bash
+# -i 可以带多张图（逗号分隔）；它会吞掉后面的参数，所以提示词从 stdin 传
+codex exec --skip-git-repo-check -C <工作目录> --sandbox workspace-write \
+  -i base-left.png,ref.jpeg - < prompt.txt
+```
+
+- 提示词写死：正交视角、整车入画居中；**平、匀的阴天柔光，没有方向光、高光和投影，顶面和侧面一样亮**；纯浅灰背景（#C8C8C8），不要地面和文字。
+  参考图里的光照会被 Tripo 画进颜色贴图，进游戏发白（#169）。出完量一下顶面和侧面的亮度（`magick 图 -crop … -colorspace Gray -format %[fx:mean] info:`），顶面不该比侧面亮太多。
+- 一次出一张一分钟左右，几张可以并行跑。
+- 常见毛病：俯视图轮子数、编号位置容易画错；Tripo 多视角只用前、左、后、右四张，俯视图只当参考。
+- **`agy` 只能少量出图**：它的生图子代理（image-generator）的图像模型额度很少，出 4 张左右就 429，要等约 5 小时才恢复。对话模型（neon、hydrogen 等）不受影响，额度跟用哪个对话模型无关。
+  另外 `agy -p` 的主代理一结束，没跑完的子代理也会被停掉。按条款只用官方命令（headless 调用可以），不拿它的令牌在外面用。
+
 ## Tripo
 
 用来生成模型底模，流程和规约见 `art-sources.md` 的"用 Tripo 生成底模"，Claude 的操作步骤见 `/tripo` skill（#72）。
 
 - 安装：`npm install -g tripo-cli`（官方仓库 [vast-enterprise/Tripo-API-CLI](https://github.com/vast-enterprise/Tripo-API-CLI)），装在 nvm 的 node 下。
+  nvm 换了默认 node 版本后 `tripo` 会找不到（装在旧版本的 `bin/` 里），用 `ls ~/.nvm/versions/node/*/bin/tripo` 找到它，或在新版本下重装。
 - 登录（负责人做，key 不经过聊天）：在 Claude Code 里输入 `! tripo login --region ov`，浏览器授权后 key 自动存到 `~/.tripo/config.json`。
   现在登录的是负责人的**国际站**账号（`ov`，控制台 developers.tripo3d.ai）。换开发机要重新登录。
 - 检查：`tripo whoami`（账号和余额）、`tripo balance`、`tripo usage`（最近花了多少）、`tripo doctor`（排查登录和网络）。
@@ -282,7 +302,7 @@ SEEDS=42,7 tools/colab/triposg.sh …                                        # �
 
 ## 云盘（Google Drive，负责人和开发机之间的中转，#135）
 
-负责人买了 Google Drive 5 TB，专门做项目的数据共享。开发机用 [rclone](https://rclone.org)（MIT）读写其中**一个项目文件夹**，
+负责人买了 Google Drive 5 TB，专门做项目的数据共享（去掉本项目细节的通用版，给别的项目参考：`Google-Drive文件交换技术方案.md`）。开发机用 [rclone](https://rclone.org)（MIT）读写其中**一个项目文件夹**，
 干三件事：负责人给大文件（放 `inbox/`）；Claude 把要给大家看的模型放进 `share/`，负责人和朋友一起看、提意见；资产的原始大文件放这里，不进 git（#136）。
 
 | 云盘目录 | 放什么 | 谁写 |

@@ -19,6 +19,7 @@ AI 助手（Claude Code）的约定在根目录的 `CLAUDE.md`，它也指向这
 | 文档 | 什么时候看 |
 |---|---|
 | [tools.md](tools.md) | 装工具链；处理模型、图片、骨骼动画；这台开发机的限制；算力资源一览：astra 日常测试执行机（`tools/astra.sh`）、Mac mini 真 GPU 执行机（`tools/mac.sh`）、Tailscale 中转、Colab GPU（`colab`）；云盘中转和分享（`tools/drive.sh`） |
+| [Google-Drive文件交换技术方案.md](Google-Drive文件交换技术方案.md) | 云盘中转方案的通用版：为什么用 OAuth 不用服务账号、从零配置、目录约定、坑；可以直接给别的项目参考 |
 | [testing.md](testing.md) | 写无头浏览器测试脚本：逐帧推进游戏、模拟按键、断言和截图 |
 | [devmode.md](devmode.md) | 开发者模式：负责人在真机上录帧数据和画面、上传；开发怎么分析（`tools/devlog/analyze.mjs`）；数据格式；开发接口 `server/api.py` |
 | [ui.md](ui.md) | 界面流程（首页 → 简报 → 战斗 → 暂停 / 结算）、全屏规则、玩家设置、视觉规范、地图预览图 |

@@ -91,7 +91,7 @@ Game.UI = class UI {
   showPause(mode, info) {
     this.$('pause-mode').textContent = UI.MODES[mode].title;
     let html = '';
-    if (mode === 'duel') html = `比分 <b class="me">${info.score.player}</b> : <b class="enemy">${info.score.bot}</b>　先到 ${Game.Config.duel.winScore} 杀`;
+    if (mode === 'duel') html = `比分 <b class="me">${info.score.player}</b> : <b class="enemy">${info.score.bot}</b>　先到 ${Game.Config.duel.winScore} 杀　对手 ${UI.levelName()}`;
     else if (mode === 'waves') html = `第 <b>${info.wave}</b> 波　剩余敌人 <b class="enemy">${info.alive}</b> / ${info.total}`;
     else html = `射击 <b>${info.stats.shots}</b>　命中率 <b>${info.accuracy}</b>`;
     this.$('pause-info').innerHTML = html;
@@ -190,6 +190,16 @@ Game.UI = class UI {
       duelLen.appendChild(b);
     }
 
+    // 对手等级（#154）：一排按钮（弱 → 强）+ 雷达图
+    const botLevel = $('bot-level');
+    for (const [key, lv] of Object.entries(Game.Config.bots.skill.levels)) {
+      const b = document.createElement('button');
+      b.textContent = lv.name;
+      b.dataset.key = key;
+      b.addEventListener('click', () => { Game.Settings.set('botLevel', key); this.renderMode(); });
+      botLevel.appendChild(b);
+    }
+
     $('btn-deploy').addEventListener('click', () => {
       if (this.deployBlocked()) return;
       this.audio.init();
@@ -233,6 +243,8 @@ Game.UI = class UI {
     for (const b of document.querySelectorAll('#mode-list .mode')) b.classList.toggle('on', b.dataset.mode === this.mode);
     $('opt-duel').style.display = this.mode === 'duel' ? '' : 'none';
     for (const b of $('duel-len').children) b.classList.toggle('on', Number(b.dataset.n) === Game.Config.duel.winScore);
+    $('opt-bot').style.display = m.npc ? '' : 'none';
+    this.renderBot();
 
     const blocked = this.deployBlocked();
     const btn = $('btn-deploy');
@@ -241,6 +253,19 @@ Game.UI = class UI {
     const chip = $('npc-status');
     chip.textContent = this.npcNote;
     chip.style.display = this.npcNote ? '' : 'none';
+  }
+
+  // 对手等级和它的六项能力雷达图（#154）
+  renderBot() {
+    const $ = this.$;
+    const SK = Game.Config.bots.skill;
+    const key = SK.level;
+    const lv = SK.levels[key];
+    for (const b of $('bot-level').children) b.classList.toggle('on', b.dataset.key === key);
+    $('bot-name').textContent = lv.name;
+    $('bot-en').textContent = lv.en;
+    $('bot-desc').textContent = lv.desc;
+    $('bot-radar').innerHTML = UI.radarSvg(SK.axes, lv.stats);
   }
 
   // ---------- 设置 ----------
@@ -390,18 +415,46 @@ Game.UI = class UI {
   }
 };
 
+// 六边形雷达图（SVG 内容，viewBox 以 0,0 为中心）：axes 从正上方顺时针，stats 每项 0 ~ 100
+Game.UI.radarSvg = (axes, stats) => {
+  const R = 44, n = axes.length;
+  const pt = (i, r) => {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  };
+  const poly = (f) => axes.map((_, i) => pt(i, f(i)).map((v) => v.toFixed(1)).join(',')).join(' ');
+  let s = '';
+  for (const k of [0.25, 0.5, 0.75, 1]) s += `<polygon class="ring${k === 1 ? ' outer' : ''}" points="${poly(() => R * k)}"/>`;
+  axes.forEach((_, i) => { const [x, y] = pt(i, R); s += `<line class="spoke" x1="0" y1="0" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`; });
+  s += `<polygon class="area" points="${poly((i) => (R * (stats[axes[i].key] || 0)) / 100)}"/>`;
+  axes.forEach((ax, i) => {
+    const [x, y] = pt(i, (R * (stats[ax.key] || 0)) / 100);
+    s += `<circle class="dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.8"/>`;
+  });
+  axes.forEach((ax, i) => {
+    const [x, y] = pt(i, R + 9);
+    const anchor = Math.abs(x) < 1 ? 'middle' : x > 0 ? 'start' : 'end';
+    const dy = y < -R ? -2 : y > R ? 6 : 3;
+    s += `<text x="${x.toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${anchor}"><title>${ax.desc}</title>${ax.name} <tspan class="v">${stats[ax.key]}</tspan></text>`;
+  });
+  return s;
+};
+
+// 现在选的对手等级的名字（#154）
+Game.UI.levelName = () => Game.Config.bots.skill.levels[Game.Config.bots.skill.level].name;
+
 // 模式介绍。只是界面文字，规则本身在 bots.js / main.js
 Game.UI.MODES = {
   duel: {
     title: '1v1 对决', en: 'DUEL', sub: '和一名 NPC 对手互相猎杀', npc: true,
     desc: '在集装箱堆场里和一名 NPC 对手正面交锋。出生只有手枪，在出生点买主武器；阵亡后几秒重生，先拿到指定击杀数的一方获胜。',
-    tags: () => ['1 名对手', `先到 ${Game.Config.duel.winScore} 杀`, `阵亡 ${Game.Config.duel.respawnDelay} 秒重生`],
+    tags: () => [`对手 · ${Game.UI.levelName()}`, `先到 ${Game.Config.duel.winScore} 杀`, `阵亡 ${Game.Config.duel.respawnDelay} 秒重生`],
     goal: (k) => `先拿到 ${Game.Config.duel.winScore} 次击杀。出生只有手枪，在出生点按 ${k('quickBuy')} 一键买齐主武器和子弹（死了主武器会丢）。对手随机配枪，注意它也会丢雷。`,
   },
   waves: {
     title: '波次生存', en: 'WAVES', sub: '敌人一波比一波多', npc: true,
     desc: '敌人一波接一波地涌来，人数越来越多。清完一波回满血、补满弹药，只有一条命，看你能撑到第几波。',
-    tags: () => ['无限波次', '只有一条命', '清波回血补弹'],
+    tags: () => [`敌人 · ${Game.UI.levelName()}起步`, '无限波次', '只有一条命', '清波回血补弹'],
     goal: (k) => `消灭每一波敌人。先在出生点按 ${k('quickBuy')} 买主武器。清完一波会回满血、补满弹药，阵亡即结束。`,
   },
   range: {

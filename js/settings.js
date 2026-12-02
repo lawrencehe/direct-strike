@@ -1,8 +1,8 @@
 // ============================================================
-// 玩家设置：灵敏度、视野、音量、准星颜色、自动全屏、对决杀数、上次选的模式、上次买的主武器和手枪（#90）、天气 / 时段
+// 玩家设置：灵敏度、视野、音量、准星颜色、自动全屏、对决杀数、上次选的模式、上次买的主武器和手枪（#90）、天气 / 时段、对手等级（#154）
 // 存在浏览器 localStorage 里，下次打开还在。加载时把值写回 Game.Config，
 // 游戏其他地方照常读 Game.Config，不用关心设置是从哪来的。
-// 默认值和可调范围在 config.js 的 view / audio / duel / ui / loadout 里。
+// 默认值和可调范围在 config.js 的 view / audio / duel / ui / loadout / bots.skill 里。
 // ============================================================
 Game.Settings = (() => {
   const KEY = 'direct-strike.settings.v1';
@@ -24,6 +24,7 @@ Game.Settings = (() => {
     rifle: Object.keys(L.rifle)[0],          // 上次买的主武器：F 套餐里没主武器时买它（#90）
     pistol: Object.keys(L.pistol)[0],        // 上次买的手枪：出生时拿它
     weather: C.weather.default,              // 天气 / 时段（#77），预设在 config.js 的 weather.presets
+    botLevel: C.bots.skill.level,            // 对手等级（#154），等级在 config.js 的 bots.skill.levels
   };
   const valid = {
     sensitivity: (v) => typeof v === 'number' && v >= C.ui.sensitivityRange[0] && v <= C.ui.sensitivityRange[1],
@@ -36,6 +37,7 @@ Game.Settings = (() => {
     rifle: (v) => Object.prototype.hasOwnProperty.call(L.rifle, v),
     pistol: (v) => Object.prototype.hasOwnProperty.call(L.pistol, v),
     weather: (v) => Object.prototype.hasOwnProperty.call(C.weather.presets, v),
+    botLevel: (v) => Object.prototype.hasOwnProperty.call(C.bots.skill.levels, v),
   };
 
   const baseSensitivity = C.view.mouseSensitivity;
@@ -56,6 +58,7 @@ Game.Settings = (() => {
     C.audio.volume = values.volume;
     C.view.fullscreen = values.fullscreen;
     C.duel.winScore = values.winScore;
+    C.bots.skill.level = values.botLevel;
     for (const slot of ['rifle', 'pistol']) C.weapons[slot] = { ...baseGun[slot], ...L[slot][values[slot]] };
   }
   apply();
@@ -77,7 +80,7 @@ Game.Settings = (() => {
       save();
       for (const fn of listeners) fn(k, v);
     },
-    // 恢复默认（不含上次选的模式、对决杀数、上次买的枪和天气，它们不在设置页里）
+    // 恢复默认（不含上次选的模式、对决杀数、上次买的枪、天气和对手等级，它们不在设置页里）
     reset() {
       for (const k of ['sensitivity', 'fov', 'volume', 'crosshair', 'fullscreen']) this.set(k, defaults[k]);
     },

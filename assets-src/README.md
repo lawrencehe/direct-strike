@@ -39,6 +39,7 @@ assets-src/<分类>/<名字>/
 | `maps/yard/props/central-platform.glb` | `maps/yard/props/central-platform/` | `build.py`，入口 `build.sh platform` | `model.glb`（Tripo） | 花 Tripo 积分，形状会变 |
 | `maps/yard/props/ammo-crate.glb` | `maps/yard/props/ammo-crate/` | `build.py`，入口 `build.sh crate` | `model.glb`（Tripo） | 同上 |
 | `maps/yard/props/steel-drum.glb` | `maps/yard/props/steel-drum/` | `build.py`，入口 `build.sh drum` | `model.glb`（Tripo，文字生成） | 同上 |
+| `maps/yard/props/military-truck.glb` | `maps/yard/props/military-truck/` | `build.py`，入口 `build.sh truck` | `model.glb`（Tripo 四视角，任务号见 `tripo.json`；第一版 `model-v1-54bd7297.glb` / `tripo-v1.json`）；codex 生成的五视图参考图在 `ref/`，`sheet.jpeg`、`back-src.jpeg` 是负责人原来的图，`v1-*.png` 是第一版从原图裁的四视角 | 同上（#155、#173） |
 | `maps/yard/textures/`、`env.hdr` | `maps/yard/` | `fetch_textures.py` | Poly Haven 2k 原图 | 脚本自动重新下载 |
 | `weather/rain-dusk/sky.webp` | `weather/` | `fetch_weather.py` | Poly Haven HDRI（本地没留） | 脚本自动重新下载 |
 | `sound/*.mp3` | `sound/` | `build.py`（`blender -b --python`） | `Prepared SFX Library/`（329 MB，CC0 枪声库）；小素材在 `source/`（进 git） | 重新下载（链接在 LICENSES.md） |

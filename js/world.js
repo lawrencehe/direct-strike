@@ -279,6 +279,49 @@ Game.World = (function () {
       scene.add(obj);
       return obj;
     }
+
+    // 卡车货斗里的货（#155）：从车尾和篷布的破洞能看到里面，不能是空的、透光的（负责人定的）。
+    // 车尾看得最清楚的两排摆真的弹药箱和油桶模型（地图本来就加载了，不多下载），一个模型一批画完（InstancedMesh）；
+    // 再往里看不清，放一块暗色的"货堆"挡住视线，篷布底下本来就暗。货不进碰撞和子弹判定（货斗的方块已经挡住了）。
+    // 坐标是车的局部坐标（车头 -z）：地板 1.25，两侧栏板内面 ±1.23，后挡板内面 z = 3.46（#173 的新模型）。
+    // 模型自己也带了一堆货（Tripo 照参考图生成的），但是一坨坨的不好看，这里摆的货正好挡在它前面
+    function truckCargo(x0, z0) {
+      const F = 1.25, CH = 0.34;   // 地板高、弹药箱高
+      const crates = [], drums = [];
+      const stack = (x, z, n, y = F, rot = 0) => { for (let i = 0; i < n; i++) crates.push([x, y + i * CH, z, rot + (i % 2 ? Math.PI : 0) + ((i * 7) % 5 - 2) * 0.03]); };
+      stack(-0.75, 3.17, 4);              // 车尾第一排：左边码到篷布底下
+      stack(-0.12, 3.17, 3);
+      drums.push([0.75, F, 3.05, 0.4]);   // 右边一个油桶，上面横一个箱子
+      stack(0.75, 3.05, 1, F + 0.9, 0.25);
+      stack(-0.75, 2.81, 2);              // 第二排
+      drums.push([-0.1, F, 2.5, 1.3], [0.75, F, 2.42, 2.2]);
+      instanced('ammoCrate', crates, x0, z0);
+      instanced('drum', drums, x0, z0);
+      const pile = new THREE.Mesh(new THREE.BoxGeometry(2.16, 1.43, 2.15), truckPileMat);
+      pile.position.set(x0, F + 0.02 + 1.43 / 2, z0 + 1.0);   // z -0.075 ~ 2.075：前挡板到第二排货后面
+      pile.receiveShadow = true;
+      scene.add(pile);
+    }
+    const truckPileMat = new THREE.MeshStandardMaterial({ color: 0x0c0b09, roughness: 1, envMapIntensity: 0.15 });   // 环境光反射压低，不然发灰
+    // 同一个模型摆很多份：每个网格一个 InstancedMesh。list 是 [x, 底部高度, z, rotY]（相对 (x0, z0)）
+    function instanced(type, list, x0, z0) {
+      const M = loaded.models[type];
+      if (!M || !list.length) return;
+      M.updateMatrixWorld(true);
+      const place = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+      M.traverse((m) => {
+        if (!m.isMesh) return;
+        const im = new THREE.InstancedMesh(m.geometry, m.material, list.length);
+        list.forEach(([x, y, z, r], i) => {
+          place.compose(new THREE.Vector3(x0 + x, y, z0 + z), q.setFromAxisAngle(up, r), one);
+          im.setMatrixAt(i, place.multiply(m.matrixWorld));   // 压缩过的 glb 靠节点的位移和缩放还原顶点，要乘上
+        });
+        im.castShadow = im.receiveShadow = true;
+        im.frustumCulled = false;   // r149 的 InstancedMesh 按单个网格的包围球剔除，会把摆远了的剔掉
+        im.userData.prop = 'truckCargo';   // 不记成 ammoCrate / drum：测试按 prop 数地图里的弹药箱、油桶
+        scene.add(im);
+      });
+    }
     // 油桶换漆色（#100）：模型只有一套锈绿色贴图，按 Config.props.drumPaint 每种颜色克隆一份材质，
     // shader 里按贴图的 绿 / 红 比值认出漆面（锈是偏红的），漆面换成目标颜色、亮度不变，锈斑保留原样。
     const drumMats = {};
@@ -739,15 +782,36 @@ Game.World = (function () {
         addBox(0.9, 0.9, 0.8, o.x, 0.7, o.z, mats.wood, { collide: false });
         addBlocker(1.2, 1.6, 1.0, o.x, 0, o.z);
       },
-      // 卡车（见 truck.js）：车头朝北。碰撞用两堵空气墙：车身一堵、货斗上的货物一堵
+      // 卡车（#155）：车头朝北。有模型用 Tripo 生成的军用卡车（military-truck.glb，6×6、破篷布，参考图 refer/props/military-truck.jpeg），
+      // 没加载上就退回 truck.js 拼的平头货车（原来的碰撞：车身一堵空气墙、货斗上的货物一堵）。
       truck(o) {
-        const truck = Game.Truck.build(o.color);
-        truck.group.position.set(o.x, 0, o.z);
-        scene.add(truck.group);
-        truck.group.updateMatrixWorld(true);
-        shootables.push(...truck.meshes);
-        addBlocker(2.5, 3.3, 7.7, o.x, 0, o.z);
-        addBlocker(2.4, 3.0, 2.0, o.x, 2.0, o.z + 2.1);
+        if (!loaded.models.truck) {
+          const truck = Game.Truck.build(o.color);
+          truck.group.position.set(o.x, 0, o.z);
+          scene.add(truck.group);
+          truck.group.updateMatrixWorld(true);
+          shootables.push(...truck.meshes);
+          addBlocker(2.5, 3.3, 7.7, o.x, 0, o.z);
+          addBlocker(2.4, 3.0, 2.0, o.x, 2.0, o.z + 2.1);
+          return;
+        }
+        placeModel('truck', o.x, 0, o.z, 0);
+        // 挡人：整车一块（车身宽 2.5，后视镜伸出去的 0.18 米不算），寻路和出生点检查都按它
+        addBlocker(2.5, 3.1, 7.3, o.x, 0, o.z);
+        // 挡子弹和 NPC 视线：看不见的方块，模型只管显示。篷布打不穿（负责人定的），货斗连篷布当一整块实心掩体；
+        // 车底车轮之间是空的，子弹能从车底钻过去。尺寸来自 build.py 打印的 MEASURE（车的局部坐标：车头 -z，原点底面中心）
+        // [宽, 高, 长, x, 底部高度, z]
+        for (const [w, h, d, x, y, z] of [
+          [2.5, 2.1, 3.65, 0, 1.0, 1.625],      // 货斗 + 篷布：地板 1.25，篷布顶 3.1，前挡板到车尾
+          [1.2, 0.5, 6.8, 0, 0.5, 0],           // 大梁
+          [2.4, 0.55, 1.2, 0, 0.45, 0.2],       // 驾驶室后面两侧的油箱、工具箱
+          [2.3, 1.7, 1.4, 0, 1.0, -0.9],        // 驾驶室（顶 2.7）
+          [2.3, 1.3, 1.65, 0, 0.7, -2.425],     // 发动机罩（顶 2.0）
+          [2.5, 0.85, 0.35, 0, 0.5, -3.425],    // 前保险杠、绞盘
+          [0.55, 1.1, 1.1, -1.05, 0, -2.2], [0.55, 1.1, 1.1, 1.05, 0, -2.2],     // 前轮
+          [0.55, 1.1, 2.4, -1.05, 0, 1.85], [0.55, 1.1, 2.4, 1.05, 0, 1.85],     // 两排后轮（瘪胎着地 0.7 ~ 3.0）
+        ]) addShootProxy(w, h, d, o.x + x, y, o.z + z);
+        truckCargo(o.x, o.z);
       },
     };
 

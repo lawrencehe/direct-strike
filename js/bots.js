@@ -19,6 +19,9 @@
 //   有线索（推算 / 听到的位置）时多往那边看；确定玩家在哪（刚看见、刚听到枪声、刚被打）时才直奔过去、只盯着那边。
 //   视线就是 NPC 的朝向，感知用的也是它，所以张望能更早发现从侧面摸过来的玩家。
 //
+// 能力分层（#154）：每个 NPC 带六项能力（枪法 / 反应 / 察觉 / 跟枪 / 身法 / 战术，0 ~ 100），
+//   出生时 abilities() 按 config.bots.skill.effects 换算成实际数值 this.ab，AI 里散布、反应、视野、转身…都读它。
+//
 // "看见"的判断（感知）有三个条件，全部满足才算看见：
 //   1. 距离够近   2. 在视野角度内（背后看不见）   3. 中间没有墙挡着（射线检测）
 //
@@ -42,17 +45,42 @@ Game.Bots = (function () {
   // 朝向 (dx, dz) 方向所需的 yaw（和玩家用同一套约定：yaw=0 朝 -z）
   const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 
+  // NPC 能力（#154）：六项能力（0 ~ 100）→ 这个 NPC 实际用的数值（config.bots.skill.effects）。
+  // 范围是 [最小, 最大] 的（反应时间、点射发数…）两端各自插值，用的时候再在里面随机
+  function abilities(stats) {
+    const out = {};
+    for (const [k, e] of Object.entries(Game.Config.bots.skill.effects)) {
+      const t = Math.pow(THREE.MathUtils.clamp((stats[e.stat] ?? 50) / 100, 0, 1), e.curve || 1);
+      const [a, b] = e.range;
+      out[k] = Array.isArray(a) ? [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] : a + (b - a) * t;
+    }
+    return out;
+  }
+  // 某个等级的六项能力，每项再加 bonus（波次越往后越强），封顶 100
+  function levelStats(level, bonus = 0) {
+    const L = Game.Config.bots.skill.levels;
+    const base = (L[level] || L[Game.Config.bots.skill.level] || Object.values(L)[0]).stats;
+    const s = {};
+    for (const k of Object.keys(base)) s[k] = Math.min(100, base[k] + bonus);
+    return s;
+  }
+
   // ---------------- 单个 NPC ----------------
   class Bot {
-    constructor(manager, x, z, yaw, skill, guns) {
+    constructor(manager, x, z, yaw, stats, guns) {
       this.mgr = manager;
-      this.skill = skill;              // 0 ~ 1，越高越强
+      this.stats = stats;              // 六项能力 0 ~ 100（#154）
+      this.ab = abilities(stats);      // 由能力算出的实际数值：散布、反应、视野…
       this.pos = new THREE.Vector3(x, 0, z);
       this.vel = new THREE.Vector3();
       this.yaw = yaw;
       this.health = Game.Config.bots.health;
       this.alive = true;
-      this.protect = Game.Config.spawnProtect.time;   // 出生保护的剩余秒数（#97）：不掉血、模型闪烁，自己开枪就结束
+      this.protect = Game.Config.spawnProtect.time;   // 出生保护的剩余秒数（#97）：不掉血、罩着护盾外壳（#162），自己开枪就结束
+      this.shell = null;               // 护盾外壳（#162）：出生时罩上，保护结束时胀开散掉
+      this.shellBreak = -1;            // 外壳散掉的进度（秒），-1 = 还没开始
+      this.fromPlayer = { hits: 0, dmg: 0 };   // 被玩家打中几次、掉了多少血（死后对手卡片上"你打中他"，#162）
+      this.hitsOnPlayer = 0;                  // 打中玩家几次
       this.state = 'patrol';
 
       this.waypoint = null;
@@ -140,6 +168,7 @@ Game.Bots = (function () {
     // 出生保护期间（#97）也返回 null：不掉血，也没有命中提示
     takeDamage(amount, hit = {}) {
       if (!this.alive || this.protect > 0) return null;
+      if (!hit.byBot) { this.fromPlayer.hits++; this.fromPlayer.dmg += Math.min(amount, this.health); }
       this.health -= amount;
       this.model.hitFlash();
       if (this.health > 0) this.hitReaction(amount, hit);
@@ -191,6 +220,7 @@ Game.Bots = (function () {
     update(dt) {
       if (!this.alive) {
         this.deathTimer += dt;
+        this.updateShell(dt);   // 外壳正在散开时被打死：接着散完（#162）
         this.model.update(dt);
         this.updateBleeding(dt);
         return this.deathTimer > Game.Config.ragdoll.corpseTime;
@@ -203,12 +233,12 @@ Game.Bots = (function () {
       const dz = player.position.z - this.pos.z;
       const dist = Math.hypot(dx, dz);
 
-      // ---- 感知：每 0.15 秒看一次，不用每帧都做射线检测 ----
+      // ---- 感知：每隔一会儿看一次（察觉越高越勤，#154），不用每帧都做射线检测 ----
       this.alertTimer -= dt;
       this.perceiveTimer -= dt;
       this.sinceSeen += dt;
       if (this.perceiveTimer <= 0) {
-        this.perceiveTimer = 0.15;
+        this.perceiveTimer = this.ab.perceive;
         this.perceive(dx, dz, dist);
       }
 
@@ -267,11 +297,11 @@ Game.Bots = (function () {
         const [near, far] = cfg.preferredRange;
         const fwd = dist > far ? 1 : dist < near ? -1 : 0;  // 太远靠近，太近后退
 
-        // 每隔一两秒换一次横移方向，0 表示站定射击
+        // 隔一会儿换一次横移方向，0 表示站定射击
         this.strafeTimer -= dt;
         if (this.strafeTimer <= 0) {
-          this.strafeDir = [-1, 0, 1][randInt(0, 2)];
-          this.strafeTimer = rand(0.8, 2);
+          this.strafeDir = Math.random() < this.ab.strafeChance ? (Math.random() < 0.5 ? -1 : 1) : 0;   // 身法好的多横移、换得勤（#154）
+          this.strafeTimer = rand(this.ab.strafeTime[0], this.ab.strafeTime[1]);
         }
         const nx = dx / (dist || 1), nz = dz / (dist || 1);
         mx = nx * fwd - nz * this.strafeDir;
@@ -321,8 +351,8 @@ Game.Bots = (function () {
         faceYaw = mlen > 0.001 ? this.lookAround(dt, faceYaw, focusYaw, 1) : this.lookAround(dt, this.pauseYaw, focusYaw, cfg.scanStandMul);
       }
 
-      // ---- 转身：每秒最多转 turnSpeed 弧度，不会瞬间甩过来 ----
-      const turn = cfg.turnSpeed * (1 + this.skill) * dt;
+      // ---- 转身：每秒最多转 turnSpeed 弧度（跟枪越好越快），不会瞬间甩过来 ----
+      const turn = this.ab.turnSpeed * dt;
       const diff = wrapAngle(faceYaw - this.yaw);
       this.yaw += Math.max(-turn, Math.min(turn, diff));
 
@@ -355,12 +385,13 @@ Game.Bots = (function () {
       const cfg = Game.Config.bots;
       const player = this.mgr.player;
 
-      let canSee = player.alive && dist < cfg.viewDistance && this.blind <= 0;
+      const ab = this.ab;
+      let canSee = player.alive && dist < ab.viewDistance && this.blind <= 0;
       if (canSee && this.alertTimer <= 0) {
         // 视野角度：朝向和"指向玩家的方向"的夹角
         const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
         const cosAngle = (fx * dx + fz * dz) / (dist || 1);
-        canSee = cosAngle > Math.cos(THREE.MathUtils.degToRad(cfg.viewAngle / 2));
+        canSee = cosAngle > Math.cos(THREE.MathUtils.degToRad(ab.viewAngle / 2));
       }
       if (canSee) {
         const eye = new THREE.Vector3(this.pos.x, this.pos.y + EYE, this.pos.z);
@@ -370,8 +401,7 @@ Game.Bots = (function () {
       if (canSee) {
         if (!this.seesPlayer) {
           // 刚发现玩家：需要一点反应时间才开枪，这是 NPC 显得"像人"的关键
-          const [a, b] = cfg.reactionTime;
-          this.reaction = rand(a, b) * (1 - 0.4 * this.skill);
+          this.reaction = rand(ab.reactionTime[0], ab.reactionTime[1]);
         }
         this.seesPlayer = true;
         this.hasIntel = true;
@@ -384,7 +414,7 @@ Game.Bots = (function () {
         this.seesPlayer = false;
         this.burstLeft = 0;
         this.nadeDelay = rand(cfg.nadeDelay[0], cfg.nadeDelay[1]);
-        if (player.alive) this.startSearch(this.guessPlayer(cfg.predictTime));   // 去玩家多半躲到的地方，不是他消失的地方
+        if (player.alive) this.startSearch(this.guessPlayer(ab.predictTime));   // 去玩家多半躲到的地方，不是他消失的地方
         else { this.state = 'patrol'; this.waypoint = null; }
       }
     }
@@ -393,8 +423,8 @@ Game.Bots = (function () {
     hear(pos) {
       const cfg = Game.Config.bots;
       if (this.seesPlayer || this.blind > 0) return;
-      if (Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z) > cfg.hearRange) return;
-      const a = Math.random() * Math.PI * 2, r = Math.random() * cfg.hearError;   // 听声辨位不会太准
+      if (Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z) > this.ab.hearRange) return;
+      const a = Math.random() * Math.PI * 2, r = Math.random() * this.ab.hearError;   // 听声辨位不会太准
       this.lastSeen.set(pos.x + Math.cos(a) * r, pos.y, pos.z + Math.sin(a) * r);
       this.lastSeenVel.set(0, 0, 0);
       this.sinceSeen = 0;
@@ -407,7 +437,7 @@ Game.Bots = (function () {
     startSearch(pos) {
       this.state = 'search';
       this.hasIntel = true;
-      this.searchTimer = Game.Config.bots.searchTime;
+      this.searchTimer = this.ab.searchTime;
       this.searchOrigin.set(pos.x, pos.y || 0, pos.z);   // 带高度：玩家在箱顶上时去箱顶找（#141）
       this.searchPos.copy(this.searchOrigin);
       this.searchVisited.length = 0;
@@ -541,7 +571,7 @@ Game.Bots = (function () {
       const v = this.lastSeenVel;
       const speed = Math.hypot(v.x, v.z);
       if (speed < 0.5) return guess;
-      const len = speed * Math.min(ahead ?? this.sinceSeen + cfg.throwTime, cfg.predictTime);
+      const len = speed * Math.min(ahead ?? this.sinceSeen + cfg.throwTime, this.ab.predictTime);
       const from = new THREE.Vector3(guess.x, guess.y + 0.5, guess.z);
       const dir = new THREE.Vector3(v.x / speed, 0, v.z / speed);
       const ray = this.mgr.raycaster;
@@ -568,9 +598,10 @@ Game.Bots = (function () {
         this.fireTimer = Math.max(gun.fireInterval, rand(cfg.pistolPause[0], cfg.pistolPause[1]));
         return;
       }
-      if (this.burstLeft <= 0) this.burstLeft = randInt(cfg.burstCount[0], cfg.burstCount[1]);
+      const ab = this.ab;
+      if (this.burstLeft <= 0) this.burstLeft = randInt(Math.round(ab.burstCount[0]), Math.round(ab.burstCount[1]));
       this.burstLeft--;
-      this.fireTimer = this.burstLeft > 0 ? gun.fireInterval : rand(cfg.burstPause[0], cfg.burstPause[1]);
+      this.fireTimer = this.burstLeft > 0 ? gun.fireInterval : rand(ab.burstPause[0], ab.burstPause[1]);
     }
 
     // 两把枪的子弹（枪里和备弹）都没了
@@ -650,7 +681,7 @@ Game.Bots = (function () {
       // 玩家躲起来了（或开枪暴露了位置）：等一小会儿看玩家往哪躲，再判断一次丢不丢
       if (this.state !== 'search' || this.nadeChecked || this.sinceSeen < this.nadeDelay) return;
       this.nadeChecked = true;
-      if (Math.random() > cfg.grenadeChance) return;
+      if (Math.random() > this.ab.grenadeChance) return;
       const guess = this.guessPlayer();
       const d = Math.hypot(guess.x - this.pos.x, guess.z - this.pos.z);
       const inRange = (r) => d >= r[0] && d <= r[1];
@@ -741,15 +772,17 @@ Game.Bots = (function () {
       const player = this.mgr.player;
       const muzzle = this.model.getMuzzle(new THREE.Vector3());
 
-      // 瞄准玩家胸口到头之间的某一点
+      // 瞄准玩家胸口到脖子之间的某一点；枪法好的有一定概率直接瞄头（#154）
+      const ab = this.ab;
       const aim = player.position.clone();
-      aim.y += rand(cfg.aimHeight[0], cfg.aimHeight[1]) * player.height;   // 玩家蹲下时瞄准点也跟着降低
+      if (Math.random() < ab.headChance) aim.y += player.height - 0.12;   // 头是顶上 0.25 米，瞄正中
+      else aim.y += rand(cfg.aimHeight[0], cfg.aimHeight[1]) * player.height;   // 玩家蹲下时瞄准点也跟着降低
       const dir = aim.sub(muzzle).normalize();
 
-      // 散布：玩家跑得越快、自己在移动，就越打不准；技能越高越准
+      // 散布：玩家跑得越快、自己在移动，就越打不准；枪法、跟枪、身法越好越准（#154）
       const playerMove = Math.min(1, player.horizontalSpeed() / Game.Config.player.walkSpeed);
-      const selfMove = this.vel.length() > 0.5 ? 1.4 : 1;
-      const spread = cfg.spread * (1 - 0.5 * this.skill) * (1 + playerMove * cfg.moveSpreadMul) * selfMove;
+      const selfMove = this.vel.length() > 0.5 ? ab.selfMoveSpread : 1;
+      const spread = ab.spread * (1 + playerMove * ab.moveSpreadMul) * selfMove;
 
       // 在垂直于 dir 的平面上随机偏一点
       const offset = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1));
@@ -817,8 +850,7 @@ Game.Bots = (function () {
 
     syncModel(dt) {
       this.model.root.position.copy(this.pos);
-      // 出生保护：模型一闪一闪（#97）。只是不画，射线照样打得到（打到也不掉血）
-      this.model.root.visible = !(this.protect > 0 && Math.floor(this.protect * Game.Config.spawnProtect.blinkRate * 2) % 2 === 1);
+      this.updateShell(dt);
       // 朝向和速度一起交给模型：它自己决定腿朝哪、上半身扭多少、动画播到哪
       // 爬梯子（#144，简版动作）：腿按朝箱壁走的样子原地倒腾，枪口朝上
       const cl = this.climb && this.climb.phase === 'climb' ? this.climb.l : null;
@@ -839,7 +871,38 @@ Game.Bots = (function () {
       this.model.update(dt);
     }
 
+    // 出生保护的护盾外壳（#162）：保护期间罩着、跟着人走；保护结束（时间到或开枪）胀开散掉再拿掉
+    updateShell(dt) {
+      const S = Game.Config.spawnProtect.shell;
+      if (this.protect > 0 && this.alive) {
+        if (!this.shell) {
+          this.shell = new THREE.Mesh(shellGeometry(), shellMaterial().clone());
+          this.shell.scale.set(S.size[0], S.size[1], S.size[0]);
+          this.shell.renderOrder = 2;
+          this.mgr.scene.add(this.shell);
+        }
+        this.shell.material.uniforms.time.value += dt;
+      } else if (this.shell) {
+        if (this.shellBreak < 0) this.shellBreak = 0;
+        this.shellBreak += dt;
+        const k = Math.min(1, this.shellBreak / S.breakTime);
+        const grow = 1 + 0.35 * k;
+        this.shell.scale.set(S.size[0] * grow, S.size[1] * (1 + 0.15 * k), S.size[0] * grow);
+        this.shell.material.uniforms.opacity.value = S.opacity * (1 - k) * (1 + 0.8 * (1 - k));
+        if (k >= 1) this.removeShell();
+      }
+      if (this.shell) this.shell.position.set(this.pos.x, this.pos.y + S.size[1] * 0.92, this.pos.z);
+    }
+
+    removeShell() {
+      if (!this.shell) return;
+      this.mgr.scene.remove(this.shell);
+      this.shell.material.dispose();
+      this.shell = null;
+    }
+
     dispose() {
+      this.removeShell();
       this.mgr.scene.remove(this.model.root);
       this.model.dispose();
     }
@@ -881,10 +944,11 @@ Game.Bots = (function () {
       this.reset();
       this.active = true;
       this.mode = mode;
+      this.level = Game.Config.bots.skill.level;   // 对手等级（#154）：开局时定下，这一局不变
       if (mode === 'duel') {
         this.winScore = Game.Config.duel.winScore;   // 开局时定下，暂停时改选项只影响下一局
         this.phase = 'fighting';
-        this.spawnBot(Game.Config.duel.botSkill, this.player.position);
+        this.spawnBot(levelStats(this.level), this.player.position);
         this.updateHud();
       } else {
         this.nextWave();
@@ -952,10 +1016,10 @@ Game.Bots = (function () {
       });
     }
 
-    spawnBot(skill, avoid, used) {
+    spawnBot(stats, avoid, used) {
       const s = this.pickSpawn(avoid, used, this.lastBotSpawn);
       this.lastBotSpawn = s;
-      const bot = new Bot(this, s.x, s.z, s.yaw, skill, this.pickGuns());
+      const bot = new Bot(this, s.x, s.z, s.yaw, stats, this.pickGuns());
       this.bots.push(bot);
       if (this.onChange) this.onChange();
       return bot;
@@ -997,7 +1061,7 @@ Game.Bots = (function () {
       const cfg = Game.Config.bots;
       this.wave++;
       this.total = Math.min(cfg.maxAlive, cfg.firstWave + cfg.perWave * (this.wave - 1));
-      const skill = Math.min(1, (this.wave - 1) * 0.15);
+      const stats = levelStats(this.level, Game.Config.bots.skill.waveStep * (this.wave - 1));   // 选的等级，越往后越强（#154）
 
       // 波次：每个 NPC 按 pickSpawn 的规则挑点，已经占了的点不再挑；占满一半的点（人数多）就再轮一遍，位置错开一点（#97、#145）
       const used = [];
@@ -1010,10 +1074,10 @@ Game.Bots = (function () {
           const p = { x: s.x + rand(-1, 1), z: s.z + rand(-1, 1) };
           if (this.isFree(p)) { x = p.x; z = p.z; break; }
         }
-        this.bots.push(new Bot(this, x, z, s.yaw, skill, this.pickGuns()));
+        this.bots.push(new Bot(this, x, z, s.yaw, stats, this.pickGuns()));
       }
       this.phase = 'fighting';
-      this.hud.banner(`第 ${this.wave} 波`);
+      this.hud.waveBanner(this.wave);   // 橙色条幅 + 鼓点（#162）
       this.updateHud();
       if (this.onChange) this.onChange();
     }
@@ -1045,7 +1109,8 @@ Game.Bots = (function () {
         const rel = hitPlayer.y - this.player.position.y;
         const part = rel > this.player.height - 0.25 ? 'head' : rel < this.player.height * 0.45 ? 'leg' : 'body';
         const dmg = bot.gun[bot.weapon].damage[part] * Game.Config.bots.damageMul;
-        this.player.takeDamage(dmg, bot.pos);
+        if (this.player.protect <= 0) bot.hitsOnPlayer++;
+        this.player.takeDamage(dmg, bot.pos, { part, bot });   // bot：死了以后镜头转向他、卡片上写他（#162）
       } else {
         end = wall ? wall.point : origin.clone().addScaledVector(dir, maxDist);
       }
@@ -1064,14 +1129,14 @@ Game.Bots = (function () {
     // 玩家的击杀通知 onPlayerKill(hit)：hit 是最后一击（part 部位、explosion 是不是手雷），main.js 拿去算赏金
     onBotKilled(bot, hit = {}) {
       if (!hit.byBot && this.onPlayerKill) this.onPlayerKill(hit);
+      // 准星下方的击杀图标（#162）；被 NPC 的雷炸死（包括自己的）是灰色手雷，不算你的
+      this.hud.killMark(hit.byBot ? 'self' : hit.explosion ? 'frag' : hit.part === 'head' ? 'head' : 'body');
       if (this.mode === 'duel' && hit.byBot) {
-        this.hud.banner('对手被自己的雷炸死', 1.5);
         this.phase = 'respawning';
         this.timer = Game.Config.duel.respawnDelay;
       } else if (this.mode === 'duel') {
         this.score.player++;
         this.updateHud();
-        this.hud.banner('击杀！', 1.2);
         if (this.score.player >= this.winScore) {
           this.phase = 'over';
           if (this.onDuelEnd) this.onDuelEnd('win');
@@ -1127,11 +1192,14 @@ Game.Bots = (function () {
       }
 
       if (this.mode === 'duel') {
+        // 计分牌右侧的对手状态（#162）：手上的枪 / 重生倒计时
+        const foe = this.bots.find((b) => b.alive);
+        this.hud.setEnemy(foe ? foe.weapon : null, this.phase === 'respawning' ? this.timer : 0);
         if (this.phase === 'respawning') {
           this.timer -= dt;
           if (this.timer <= 0) {
             this.phase = 'fighting';
-            this.spawnBot(Game.Config.duel.botSkill, this.player.position);
+            this.spawnBot(levelStats(this.level), this.player.position);
           }
         }
         return;
@@ -1144,7 +1212,7 @@ Game.Bots = (function () {
         if (alive === 0) {
           this.phase = 'pause';
           this.timer = Game.Config.bots.wavePause;
-          this.hud.banner(`第 ${this.wave} 波清空`, 2);
+          this.hud.waveClear(this.wave);
           if (this.onWaveCleared) this.onWaveCleared();
         }
       } else if (this.phase === 'pause') {
@@ -1154,5 +1222,44 @@ Game.Bots = (function () {
     }
   }
 
-  return { Manager };
+  // 护盾外壳（#162）：一个球按 spawnProtect.shell.size 压成椭球罩住人。着色器只画边缘（菲涅尔），中间透明，
+  // 加一点往上走的横纹；叠加混合、不写深度，不挡后面的东西。几何体和材质共用一份，每个 NPC 拿材质的克隆（同一个着色器程序）
+  let _shellGeo = null, _shellMat = null;
+  function shellGeometry() { return _shellGeo || (_shellGeo = new THREE.SphereGeometry(1, 28, 18)); }
+  function shellMaterial() {
+    if (_shellMat) return _shellMat;
+    const S = Game.Config.spawnProtect.shell;
+    _shellMat = new THREE.ShaderMaterial({
+      uniforms: { color: { value: new THREE.Color(S.color) }, opacity: { value: S.opacity }, time: { value: 0 } },
+      vertexShader: `
+        varying vec3 vN; varying vec3 vV; varying float vY;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vN = normalize(normalMatrix * normal); vV = -mv.xyz; vY = position.y;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform vec3 color; uniform float opacity; uniform float time;
+        varying vec3 vN; varying vec3 vV; varying float vY;
+        void main() {
+          float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
+          float band = 0.5 + 0.5 * sin(vY * 38.0 - time * 7.0);
+          float a = opacity * (0.06 + f * (0.85 + 0.25 * band));
+          gl_FragColor = vec4(color * (0.6 + f), a);
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    return _shellMat;
+  }
+  // 开局先把外壳的着色器编译好，第一次有 NPC 出生时不卡一下（main.js 调）
+  function precompileShield(renderer, scene, camera) {
+    const m = new THREE.Mesh(shellGeometry(), shellMaterial());
+    m.position.copy(camera.position);
+    m.position.z -= 3;
+    scene.add(m);
+    renderer.compile(scene, camera);
+    scene.remove(m);
+  }
+
+  return { Manager, abilities, levelStats, precompileShield };
 })();

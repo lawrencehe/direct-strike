@@ -6,7 +6,8 @@
 
 - 没有构建步骤，也没有模块系统。`index.html` 按顺序加载 `vendor/` 和 `js/` 下的脚本，每个文件往全局 `Game` 上挂一个东西
   （`Game.Config`、`Game.Player`、`Game.Weapon`……）。**后加载的可以用先加载的，反过来不行**，新文件要插到正确位置。
-- 顺序：`config → assets → settings → physics → nav → audio → input → textures → effects → truck → world → targets → ragdoll → character → player → gunmodel → grenades → weapon → bots → hud → economy → ui → devlog → main`。
+- 顺序：`config → assets → settings → physics → nav → audio → input → textures → effects → truck → world → targets → ragdoll → character → player → gunmodel → grenades → weapon → bots → hud → hudfx → economy → ui → devlog → main`。
+  `hudfx` 往 `Game.Hud.prototype` 上加计分牌和关键事件的方法（#162），所以紧跟 `hud`。
   `settings` 紧跟 `config`：它把玩家存在浏览器里的设置写回 `Game.Config`，后面的文件读到的就是玩家的值。
 - **打开网页只建首页，点"进入战斗"才下载资源、创建游戏**（#85）。`main.js` 的 `Game.Main` 分两段：
   - `boot()`：`Assets.init()` 读资源清单，`DevLog.useLocalMap()` 看这个标签页有没有载入过本地地图（开发者模式，#115），`World.loadMapData` 只读地图文件（几 KB，首页显示地图名），建 `input / audio / hud / ui`
@@ -73,12 +74,13 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
 
 `main.js` 的 `frame()` 每帧：
 
-1. `dt` 最长限制 0.05 秒（切出窗口回来不会穿墙）。
+1. `dt` 最长限制 0.05 秒（切出窗口回来不会穿墙）。决胜一击的慢动作（#162）期间玩法用的 `dt` 乘 `eventFx.slowmo.scale`，`hud` 照常用真实时间。
 2. 指针锁定时才更新玩法：`economy → player → weapon → targets → bots → grenades`。玩家死了只更新倒地镜头和重生倒计时。
    `economy` 必须在 `player` 和 `weapon` 前面：购买菜单开着时它先拿走数字键（买东西，不切枪）；B 菜单还拿走鼠标移动（移光标，不转视角）、左键（点卡片，不开枪）和滚轮，见 #81、#90。
    它判断在不在购买区用的是上一帧的位置，差一帧没关系。
 3. 不管锁没锁都更新 `world`（云、动画）和 `hud`，然后 `input.endFrame()` 清掉本帧的"刚按下"。
 4. 渲染两次：先画世界场景，清深度，再画枪模场景（首页和简报不画枪模）。
+   死后对手卡片要头像时（`hud.portraitWanted`），画完世界场景马上从画布上截杀你的人那一块（`main.js` 的 `killerRect`）：WebGL 画布在同一帧里画完就截才拿得到像素，不用开 `preserveDrawingBuffer`（#162）。
 5. 开发者模式打开时：`endFrame` 之前 `DevLog.sample(rawDt, dt)` 录这一帧（要读"刚按下"），渲染之后 `DevLog.afterRender` 补上这一帧的 CPU 时间、拷一帧画面。
    关着时只多一个判断。见 `devmode.md`。
 
@@ -132,8 +134,10 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
   波次每个 NPC 都按这个规则挑，已经占了的点先不挑，一轮占满一半的点就再轮一遍，位置随机错开 1 米内（`isFree` 检查不卡进掩体）。
   出生保护：`player.protect` / `bot.protect` 是剩余秒数（`config.spawnProtect.time`），`reset()` / 构造时设，各自 `update` 里扣。
   期间 `takeDamage` 直接返回（NPC 返回 `null`，和"打尸体"一样没有命中反应）；自己开枪清零（玩家在 `main.js` 的 `weapon.onShot`，NPC 在 `fireRay`），
-  投掷物不算（落地时保护早就过了）。NPC 闪烁是 `syncModel` 里切 `model.root.visible`：只是不画，射线照样打得到；
-  玩家看到的是 HUD 的 `#spawn-protect`（屏幕边缘泛蓝、上方"出生保护"），训练场不显示。游戏循环只在锁住鼠标时走，所以简报界面不扣保护时间。
+  投掷物不算（落地时保护早就过了）。NPC 身上罩护盾外壳（#162，`bot.updateShell`，`syncModel` 里调）：一个椭球网格（`spawnProtect.shell.size`），
+  着色器只画边缘（菲涅尔）加一点往上走的横纹，叠加混合、不写深度，不挡射线（不在 `hitMeshes` 里）；保护结束后 `breakTime` 秒胀开散掉再从场景拿掉，
+  散的过程中被打死也照样散完（死了的分支也调 `updateShell`）。几何体和材质共用一份，每个 NPC 克隆材质（同一个着色器程序），开局 `Bots.precompileShield` 先编译，第一次出生不卡。
+  玩家看到的是 HUD 的 `#spawn-protect`（屏幕边缘泛蓝）和血条旁的盾牌（`#shield`，hudfx.js），训练场不显示。游戏循环只在锁住鼠标时走，所以简报界面不扣保护时间。
 - **经济**（`economy.js`，#1）：对决和波次花钱；训练场 `economy.free`，一切免费、不显示钱、不给赏金（#90）。`bots.onPlayerKill(hit)` 报告玩家的击杀，`main.js` 按最后一击换算成赏金类型交给 `economy.award`：
   `hit.explosion` → 手雷，`hit.part === 'head'` → 爆头，其余 → 普通（手枪、步枪不区分）；NPC 被自己的雷炸死（`hit.byBot`）不给钱。
   钱有上限 `economy.maxMoney`（存款上限，#7），满了再杀不涨。钱跟着整局走，死了不清零；开新一局回到 `startMoney`，
@@ -161,6 +165,11 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
   - 雷不撞丢雷者自己（`collisionBoxes(owner)`），飞行和预演都一样：NPC 出手点离身体中心只有 0.38 米，不排除的话某些朝向雷会卡在自己手上。
 - **NPC**：`bots.js` 是状态机 AI（巡逻 → 发现 → 交火），`character.js` 负责模型、动画、持枪姿势、判定盒和死亡；
   死亡时 `character.die(hit)` 创建 `ragdoll.js` 的布娃娃。
+  NPC 能力分层（#154，参数在 `config.bots.skill`）：每个 NPC 带六项能力 `bot.stats`（枪法 / 反应 / 察觉 / 跟枪 / 身法 / 战术，0 ~ 100），
+  出生时 `abilities(stats)` 按 `skill.effects` 插值成实际数值 `bot.ab`（散布、瞄头概率、点射、反应时间、视野、感知间隔、听声范围、转身、横移、丢雷概率、推算时长、搜索时长…），
+  AI 里这些数都读 `this.ab`，不再读 `config.bots`。等级 `skill.levels` 就是一组六项能力；`bots.Manager.start` 开局时记下 `config.bots.skill.level`（玩家首页选的），
+  对决每次出生用 `levelStats(level)`，波次第 n 波每项加 `waveStep × (n − 1)`。新加一个受能力影响的数值：`effects` 加一行，AI 里读 `this.ab.xxx`。
+  测试里要固定某个数值就改 `effects.xxx.range`（例如 `[60, 60]`），要在生成 NPC 之前改。测试：`tools/tests/npc-skill.mjs`（逐级变强、实测命中率和开第一枪的时间、首页雷达图）。
   NPC 装备和玩家一样：`model.guns` 里有主、副武器两把（`model.rifle` 永远指手上那把，瞄准、枪口、IK、布娃娃掉枪都用它），
   弹药、换弹时间、各部位伤害、枪声读这个 NPC 自己的 `bot.gun`（随机挑的枪，见上面"可选装备"），切枪时间读 `config.weapons`。玩家只有一个碰撞盒，NPC 打中玩家时按命中高度分头 / 身 / 腿。
   NPC 丢雷走 `grenades.launch(kind, pos, vel, fuse, owner)`；`owner` 是丢雷的 NPC（玩家丢的是 `null`），
@@ -172,11 +181,11 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
   - `planThrow` 出手前预演：平抛、高抛各试 6 种"瞄多远"（目标距离的 0.55–1.05 倍），用 `Grenades.simulate` 跑完引信看在哪炸；
     爆点到目标被墙挡着的、会炸到自己的不算，挑离目标最近的。最好的也偏出 `fragMaxMiss`（闪光 `flashMaxMiss`）就**不丢**，雷留着。
     随机先试手雷或闪光，前一种丢不准再试另一种；烟雾也走预演，但不设偏差上限。一次 12 条轨迹，只在决定丢雷时算一次。
-  - 听枪声：玩家开枪时 `weapon.onShot` → `bots.hearPlayer`，`hearRange` 内看不见玩家的 NPC 把"最后看见的位置"改成玩家的位置（误差 `hearError`），
+  - 听枪声：玩家开枪时 `weapon.onShot` → `bots.hearPlayer`，`hearRange` 内看不见玩家的 NPC 把"最后看见的位置"改成玩家的位置（误差 `hearError`；这两个和 `predictTime`、丢不丢的概率都随能力变，#154），
     进入搜索，可以再考虑丢一次雷（仍受 `grenadeCooldown` 限制）。
   - 没做：脚步声不暴露位置；NPC 不会捏雷，换弹没有动作（#23）。
 
-  NPC 找人（#54，参数在 `config.bots` 的 searchTime 到 patrolNear）：
+  NPC 找人（#54，参数在 `config.bots` 的 searchSpeed 到 patrolNear；搜多久、推算多远看战术能力，#154）：
   - **搜索**：丢失视线时 `startSearch(guessPlayer(predictTime))`，去推算的位置，不是玩家消失的位置；听到枪声、被打也走 `startSearch`。
     到了（`reachedSpot`：2 米内，或 5 米内已经看得清那里）没看见人，站住张望 `searchPause` 秒，再 `nextSearchSpot`：
     出发点 `searchRadius` 内、从自己眼睛看不到（`hasLineOfSight` 不通）、这次没去过的巡逻点里离出发点最近的。没有就原地张望到 `searchTime` 结束。
@@ -235,12 +244,17 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
 - **用了 PBR 贴图的方块不能共用几何体。** `world.js` 的 `tileUV` 按每个物体的尺寸改写 UV（真实尺寸铺贴图），材质的 `userData.tile` 记一张贴图覆盖几米；
   新造型要用 PBR 材质时也要调 `tileUV`，否则一个面只铺一张、纹理随物体大小拉伸（#50）。
 - **Poly Haven 的接口拒绝 Python 默认的 User-Agent（403）**，`fetch_textures.py` 用 curl 取（#50）。
+- **同一个道具模型摆很多份用 `InstancedMesh`**（`world.js` 的 `instanced`，卡车货斗里的货，#155）：每个实例的矩阵要乘上网格在模型里的 `matrixWorld`（压缩过的 glb 靠节点变换还原顶点）；
+  r149 的 `InstancedMesh` 按原网格的包围球做视锥剔除，摆远了会被错剔，要 `frustumCulled = false`；`userData.prop` 别写成 `ammoCrate` / `drum`，`map-props.mjs` 按它数地图里的道具。
 
 - **枪模场景的光很亮。** 无贴图的非金属件亮度大约被放大 10 倍，所以 `gunmodel.js` 里的颜色看起来都很暗：
   想要屏幕上的某个颜色，把线性值除以 10 再填。文件里有注释。
 - **加灯会让所有材质重新编译，造成卡顿。** 所以爆炸用的 PointLight（`grenades.js`）和枪口火光（`weapon.js`）一开始就创建好，平时亮度为 0。
   新增灯光也照这样做，不要在游戏中途 `scene.add` 新的灯。
-- **第一次出现的材质会卡一下**（第一次击杀、第一次丢雷）。`effects.precompile` 和 `grenades.precompile` 在开局前预编译，新增特效材质要加进去。
+- **第一次出现的材质会卡一下**（第一次击杀、第一次丢雷）。`effects.precompile`、`grenades.precompile` 和 `Bots.precompileShield`（NPC 护盾外壳，#162）在开局前预编译，新增特效材质要加进去。
+- **在帧外面把世界坐标投到屏幕上要先 `camera.updateMatrixWorld()`**：`Vector3.project` 用的 `matrixWorldInverse` 只在渲染时更新，镜头刚转过还没渲染就是上一帧的（杀手头上的菱形框踩过，#162）。
+- **测试里截 CSS 动画要先停住**：开发机软件渲染几秒才出一帧，文档时间线按帧走，截图时动画要么已经放完、要么过渡刚开始（画面还是上一状态）。
+  `tools/tests/event-fx.mjs` 的 `shot` 截图前把要看的动画 `pause` 到某个时刻、把进行中的过渡 `finish`（#162）。
 - **枪模在第一帧之前就要摆好位置**，否则界面背后会看到一把巨大的枪：`weapon.js` 的 `buildModels` 里按 `basePos / baseRot` 初始化。
 - **死亡的 NPC 还要继续更新**（布娃娃、血泊、尸体下沉），包括对决结束后的 `phase === 'over'`。
 - **受击闪红**：NPC 死亡前要把 `model.flash` 清零，否则尸体会一直发红。强度是 `hitFx.flash`（#116 从 0.9 减弱）。

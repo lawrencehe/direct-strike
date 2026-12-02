@@ -13,14 +13,14 @@
 | 第一人称手臂 | `models/arm/arm.glb` | H.John CC0（问题见 #35） |
 | 枪 | `models/gun/ak47.glb`、`m4.glb`、`sg.glb` | Sketchfab / H.John，CC0 |
 | 枪 | `models/gun/sniper.glb`（#110） | 负责人用 Tripo 生成（#109 的概念图），`assets-src/models/gun/sniper/build.py` 加工 |
-| 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩、集装箱直梯（#144）是 Blender 脚本建的；中央平台、弹药箱、油桶是 Tripo 底模修整的；沙袋墙是 TripoSG（Colab）生成的四种袋子垒的（#132） | 自制 / Tripo（#72）/ TripoSG（MIT） |
+| 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩、集装箱直梯（#144）是 Blender 脚本建的；中央平台、弹药箱、油桶、军用卡车（#155）是 Tripo 底模修整的；沙袋墙是 TripoSG（Colab）生成的四种袋子垒的（#132） | 自制 / Tripo（#72）/ TripoSG（MIT） |
 | 地图 yard 材质 | `maps/yard/textures/`：沥青、水泥地、脏水泥、泥土，各有颜色 2k + 法线 1k + 粗糙度 1k；环境光 `env.hdr` | Poly Haven CC0 |
 | 天气 | `weather/rain-dusk/sky.webp` | Poly Haven CC0 |
 | 音效 | `sound/`：枪声（近 / 远）、换弹、手雷 / 闪光爆炸 | OpenGameArt、Kenney，CC0 |
 | 界面 | `brand/`（logo、图标、分享图）、`ui/`（首页背景、地图预览图） | 负责人提供 / 游戏截图 |
 
 **还是代码拼的**（JS 几何体 + Canvas 贴图，要按约定换成 glb）：默认手枪 beretta（#106）、手雷 / 闪光弹 / 烟雾弹（#107）、
-货车、轮胎堆、木托盘、灯柱、远景楼房、铁丝网、远山（#50）。各个 glb 加载失败时退回的几何体是保底，不算。
+轮胎堆、木托盘、灯柱、远景楼房、铁丝网、远山（#50）。各个 glb 加载失败时退回的几何体是保底，不算。
 
 **备选、还没接进游戏的**：`russian_soldier`（H.John CC0，没有骨骼，#19）、锯短霰弹枪 `sawnoff` 和另一套手臂 `fps-arms`，原始文件都在云盘（`assets-src/README.md` 的资产总表）。
 
@@ -130,13 +130,21 @@ PBR 材质一般包含 5 张贴图：颜色（Color / Albedo）、法线（Norma
 开发机上装了命令行 `tripo`，账号是负责人的国际站账号，安装和登录见 `tools.md` 的"Tripo"，Claude 的操作步骤见 `/tripo` skill。
 
 **分工**
-1. 负责人找图放进云盘的 `refer/<分类>/`（或开发机的 `refer/`）：一个物体一张**干净的图**最好——物体完整、居中、背景简单、不被遮挡，接近正侧 45° 的角度；
+1. 参考图有两个来源：负责人找图放进云盘的 `refer/<分类>/`（或开发机的 `refer/`）；或者 **Claude 写提示词生成**——优先用本机的 codex，其次 Antigravity CLI（`agy`），
+   以负责人给的图为风格基准出前 / 后 / 左 / 右 / 上几张，传 `outbox/` 给负责人看，认可了再生成模型（命令和坑见 `tools.md` 的"生成参考图"，#173）。
+   不管哪种，一个物体一张**干净的图**最好——物体完整、居中、背景简单、不被遮挡，接近正侧 45° 的角度；
    有正面、侧面、背面几张同一物体的图更好（多视角生成更准）。文件名写清是什么，比如 `container-40ft-rusty.jpg`。
-2. Claude 先报价（`--dry-run`，不花积分），负责人同意再生成。看 `preview.png`，不行的话问过负责人再重来（重来也花积分）。
+   **光照要平、要匀**（#169）：阴天或棚拍那种柔光，没有强烈的阳光直射、高光和投影，各个面亮度差不多。AI 作图时提示词加上
+   "flat even lighting, overcast, soft diffuse light, no harsh shadows, no specular highlights"。参考图里的光照会被当成颜色画进贴图，
+   游戏里太阳再照一遍就发白（军用卡车的车头、篷布顶就是这样）。
+2. 参考图认可后生成模型：要贴图的用 Tripo（下面），只要形状的也可以用 Colab GPU 跑 TripoSG（下面"五"，不花积分）。
+   Tripo 先报价（`--dry-run`，不花积分），负责人同意再生成。看 `preview.png`，不行的话问过负责人再重来（重来也花积分）。
 3. Claude 在 Blender 里修整：
    - 统一比例（按真实尺寸，单位米）、朝向（和同类模型一致）、原点（落地物体放在底面中心）；
    - 减面到用途需要的面数（近处道具几千面，远景几百面），修掉破面、悬空的碎片；
    - 材质：生成的贴图常有烘进去的光影和糊的细节，能用就转 WebP 留着，不行就换成 Poly Haven / ambientCG 的 PBR 材质，和地图统一；
+     生成时一律开 `delight=true`（去掉参考图光照，CLI 不写时服务器按关处理），生成后还要比一比顶面和侧面的亮度、看粗糙度，
+     顶面明显更亮或漆面太光滑就照 `military-truck/build.py` 的 `fix_textures` 修（#169，步骤见 `/tripo` skill）；
    - 渲染预览图给负责人确认，再 `/glb` 压缩进 `assets/`，登记 `assets/LICENSES.md`。
 4. 碰撞盒仍然按地图 json 的尺寸，不用生成的网格做碰撞。
 
@@ -153,7 +161,7 @@ PBR 材质一般包含 5 张贴图：颜色（Color / Albedo）、法线（Norma
 软的、圆的东西（沙袋、布料、石头）效果好，细绳、薄片会丢或变形。方正的硬物体（箱子、墩子、货架）不用 AI，直接按图写 Blender 脚本建更准。
 
 **流程**
-1. 负责人用 AI（Gemini 等）出参考图放进云盘的 `refer/<分类>/`。要求：一张图一个物体、完整入画、居中留白；纯色浅灰 / 白背景，不要地面和别的东西；
+1. 参考图由负责人放进云盘的 `refer/<分类>/`，或 Claude 用 codex / agy 生成（见"四"）。要求：一张图一个物体、完整入画、居中留白；纯色浅灰 / 白背景，不要地面和别的东西；
    柔和均匀的光，不要强阴影和高光（会被当成形状）；斜 45°、稍微俯视；1024 以上，没有文字水印。
    要几种变体就在同一个对话里让它"same object, exact same … , but …"照着改，比一次画几个更一致。提示词用英文效果好。
 2. Claude 跑 `tools/colab/triposg.sh <输出目录> 图1 图2 …`（`docs/tools.md` 的"图生模型（TripoSG）"），渲染几个角度的灰模给负责人看。

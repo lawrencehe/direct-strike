@@ -20,6 +20,9 @@ argument-hint: "<参考图 | 文字描述>"
   `tripo redo`、`tripo make @last --then ...`、`tripo model texture` 都是新的花费，同样先问。
 - 退出码 4（积分不够）立刻停，告诉负责人 `tripo topup`，不换模型、不换参数重试。退出码 7（网络）先 `tripo balance` 和 `tripo task list` 查是不是已经提交了，不重复提交。
 - 不拿别的游戏截图、别人的模型渲染图生成（等于照搬别人作品）。参考图来自 `refer/` 或负责人给的链接。
+- **贴图要去光照**（#169）：带贴图生成一律加 `-p delight=true -p texture_version=v3.5`。参考图里的光照（顶面被太阳照亮、侧面在阴影里）会被当成颜色画进贴图，
+  游戏里太阳再照一遍，朝上的面就发白。CLI 不写 delight 时服务器按 `false` 处理（军用卡车就是这样，`tripo.json` 里是 `"delight": false`），文档写的默认 true 不可信。
+  报价时看 `--dry-run` 的 payload 里有没有 `delight: true`，生成完看 `task.json` 再确认一次。
 - 登录是负责人的事：没登录（退出码 3）就请负责人输入 `! tripo login --region ov`，不要让人把 key 贴进聊天。
 
 ## 步骤
@@ -32,6 +35,7 @@ tripo whoami                            # 确认登录和余额
 NAME=container-40ft
 OUT=assets-src/maps/yard/props/$NAME/raw     # 地图道具；枪、人物放 assets-src/models/<类>/$NAME/raw（规则见 assets-src/README.md）
 tripo make refer/<分类>/<图>.jpg --model H3.1 -p pbr=true -p face_limit=20000 \
+  -p delight=true -p texture_version=v3.5 \
   -o "$OUT" --name "$NAME" --dry-run --json
 #   多视角：tripo make 正面.jpg 侧面.jpg 背面.jpg ...（2–4 张，同一物体）
 #   只有文字：tripo make "a rusty 40ft shipping container, battle damaged" ...
@@ -55,6 +59,9 @@ node tools/glb-view.mjs preview "$OUT"/model.glb --out tools/out/tripo-$NAME.jpg
 1. 导入 `raw/model.glb`，按真实尺寸缩放（米），转到和同类模型一致的朝向，原点放底面中心（落地物体）。
 2. 删掉悬空碎片、补洞，Decimate 减面（近处道具几千面，远景几百面）。
 3. 材质：生成的贴图能用就留（转 WebP），烘进去的光影太重、太糊就换 Poly Haven / ambientCG 的 PBR 材质。
+   **检查贴图有没有烘进光照**（#169）：比一比朝上的面和侧面的颜色亮度（打射线取 UV 采样，或者在均匀灯光下渲染顶视和侧视），同一种漆顶面亮很多就是烘进去了；
+   再看 ORM 的粗糙度，漆面、帆布低于 0.5 会像塑料一样反光。修法照 `assets-src/maps/yard/props/military-truck/build.py` 的 `fix_textures`（压亮部、抬粗糙度、减金属度），
+   预览图里用游戏同样的正午顶光看，别只看 Tripo 的 preview.png（它的灯光会把问题藏起来）。
 4. 渲染预览图给负责人看；确认后导出 glb，`/glb` 压缩到 `assets/`，`/verify`。
 5. `assets/LICENSES.md` 照"Tripo 生成的模型"一节登记（模型版本、任务号、改动）。
 

@@ -13,7 +13,7 @@
   AI（Tripo）用来做**模块化素材**（墙段、建筑件、掩体），在多张地图里复用。新地图走"负责人给蓝图 → 开发出白盒 → 负责人在 Blender 调 → 换模块模型"。
 - **插件放负责人云盘的 `mapkit/`，不放网站，这个文件夹本身就是 Blender 的扩展仓库**（#151）：约定开发给负责人的物料都走云盘。
   负责人的 Google Drive 桌面版把它同步到本地，Blender 里加成 `file://` 的远程存储库，开了"启动时检查更新"，
-  以后插件、模型、地图变了，Blender 启动时就提示更新，点一下装好，不用卸载重装。设置步骤在 `blender-lessons.md` 第 1 课。
+  以后插件、模型、地图变了，Blender 启动时就提示更新，点一下装好、重启 Blender，不用卸载重装。设置步骤在 `blender-lessons.md` 第 1 课。
 
 ## 流程
 
@@ -83,12 +83,14 @@ Blender：打开自带的地图 / 上次导出的 JSON
 1. 游戏：`js/world.js` 的 `builders` 加造型，`maps.md` 的表里加一行。
 2. 插件：`schema.py` 的 `OBJECTS`（或 `ENTITIES`）加一项（形状、朝向规则、字段顺序）；`protos.py` 的 `BUILDERS` 加它在 Blender 里的样子；
    `mapformat.py` 的 `PREFIX` 加编号前缀；要在"添加"面板里出现就加进 `ADD_OBJECTS`。有新的可编辑字段再加到 `fields.py` 和 `scene.py` 的 `_set_fields` / `_fields`。
-3. `node tools/tests/mapkit.mjs`。上线后负责人在 Blender 里点"更新"（云盘仓库，#151）。
+3. `node tools/tests/mapkit.mjs`。上线后负责人在 Blender 里点"更新"（云盘仓库，#151），重启 Blender 再打开地图（#170）。
 
 ## 坑
 
 - **插件版本号是"游戏版本 + 打包时间"**（`0.61.202612010921`）：Blender 的仓库只认版本号变大才算更新，同一个游戏版本里重打的包也得更大；
   `ds_mapkit.json` 的内容哈希不算版本号，内容没变就不重传，负责人那边也不会提示更新（#151）。
+- **更新插件后要重启 Blender 才生效**（#170）：在开着的 Blender 里点"更新"，版本号变了，但重新"打开游戏自带的地图"还是看不到新改的地图和新模型，重启后才对。
+  开发机的测试（`tools/tests/mapkit.mjs`）每次都是新开的 Blender 装插件，测不到这种情况；教程里写成"更新 → 重启 → 打开地图"。
 - **`file://` 仓库也要开"允许联机访问"**，不开 Blender 不同步任何仓库；路径里有空格、中文都行，指向文件夹或 `index.json` 都行（Blender 5.2 实测）。
 - **先到 zip、再写 index.json**：Drive 同步有先后，index.json 指向的 zip 一定已经在云盘上；旧 zip 最后删。
 
