@@ -277,6 +277,19 @@ Game.Character = (function () {
   const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
 
   // ---------------- glTF 士兵 ----------------
+  // 小队对战的出生保护（#191）：身体半透明。只改这个 NPC 自己的材质（flashMats，各自 clone 过的），枪的材质是共用的不动。
+  // opacity = 1 恢复原样（记着原来的 transparent / opacity / depthWrite）
+  function setGhost(mats, opacity) {
+    for (const m of mats) {
+      if (!m.userData.solid) m.userData.solid = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite };
+      const s = m.userData.solid, on = opacity < 1;
+      m.transparent = on || s.transparent;
+      m.opacity = on ? s.opacity * opacity : s.opacity;
+      m.depthWrite = on ? false : s.depthWrite;
+      m.needsUpdate = true;
+    }
+  }
+
   class SoldierModel {
     constructor(guns, asset) {
       const { gltf } = asset;
@@ -423,6 +436,7 @@ Game.Character = (function () {
 
     getMuzzle(out) { return this.rifle.muzzle.getWorldPosition(out); }
     setWeapon(key, show = true) { equip(this, key, show); }
+    setGhost(opacity) { setGhost(this.flashMats, opacity); }
 
     hitFlash() { this.flash = 1; }
 
@@ -579,6 +593,7 @@ Game.Character = (function () {
       this.root = root;
       this.hitMeshes = [];
       this.flashMats = [mats.shirt, mats.pants, mats.skin];
+      this.helmetMat = mats.helmet;
 
       const box = (w, h, d, x, y, z, mat, part, parent = root) => {
         const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -633,6 +648,7 @@ Game.Character = (function () {
 
     getMuzzle(out) { return this.rifle.muzzle.getWorldPosition(out); }
     setWeapon(key, show = true) { equip(this, key, show); }
+    setGhost(opacity) { setGhost([...this.flashMats, this.helmetMat], opacity); }
     hitFlash() { this.flash = 1; }
 
     // 备用小人没有骨骼，做不了布娃娃：朝子弹方向整个倒下，爆头 / 爆炸时带一点腾空

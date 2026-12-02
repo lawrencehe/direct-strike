@@ -320,12 +320,12 @@ Game.Player = class Player {
     this.ladderCool = 0;
   }
 
-  // 满血复活（开新一局，或者对决里被击杀后重生）
-  reset() {
+  // 满血复活（开新一局，或者对决里被击杀后重生）。protect：出生保护几秒（小队对战另有一套，#191）
+  reset(protect = Game.Config.spawnProtect.time) {
     this.respawn();
     this.health = Game.Config.player.maxHealth;
     this.alive = true;
-    this.protect = Game.Config.spawnProtect.time;   // 出生保护的剩余秒数（#97），开枪清零（main.js 的 weapon.onShot）
+    this.protect = this.protectMax = protect;   // 出生保护的剩余秒数和总时长（#97），开枪清零（main.js 的 weapon.onShot）
     this.deathTimer = 0;
     this.lastHit = null;
     this.camera.rotation.z = 0;

@@ -188,6 +188,9 @@ function startGame(mapData, { input, audio, hud, ui }) {
     bots.hearPlayer(player.position);   // 枪声会暴露玩家的位置
     player.protect = 0;                 // 开枪就结束出生保护（#97）
   };
+  weapon.onThrow = () => {
+    if (mode === 'squad') player.protect = 0;   // 小队对战里扔雷也结束出生保护（#191）
+  };
   const economy = new Game.Economy({ scene, hud, audio, player, weapon, input });
   // 赏金只看最后一击怎么打死的
   bots.onPlayerKill = (hit) => economy.award(hit.explosion ? 'frag' : hit.part === 'head' ? 'head' : 'body');
@@ -202,7 +205,8 @@ function startGame(mapData, { input, audio, hud, ui }) {
     shootables.length = 0;
     shootables.push(...world.shootables);
     if (mode === 'range') targets.forEach((t) => shootables.push(...t.meshes));
-    if (BATTLE.includes(mode)) shootables.push(...bots.aliveMeshes((b) => b.team !== player.team));   // 打不到队友（#187）
+    // 打不到队友（#187）；小队对战里出生保护中的敌人子弹穿过去（#191，保护结束时 bots 会再调一次）
+    if (BATTLE.includes(mode)) shootables.push(...bots.aliveMeshes((b) => b.team !== player.team && !bots.ghost(b)));
   }
   bots.onChange = refreshShootables;
 
@@ -281,7 +285,7 @@ function startGame(mapData, { input, audio, hud, ui }) {
 
   function respawnPlayer() {
     player.setSpawn(bots.playerSpawn());
-    player.reset();
+    player.reset(bots.protectTime());
     weapon.respawn();
     economy.onRespawn();
     hud.setHealth(player.health, Game.Config.player.maxHealth);
@@ -307,6 +311,7 @@ function startGame(mapData, { input, audio, hud, ui }) {
     targets.forEach((t) => t.setActive(m === 'range'));
     if (BATTLE.includes(m)) bots.start(m);
     else bots.stop();
+    if (BATTLE.includes(m)) player.protect = player.protectMax = bots.protectTime();   // 小队对战的保护时间不一样（#191），bots.start 之后才知道模式
     refreshShootables();
   }
 

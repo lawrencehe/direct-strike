@@ -170,7 +170,7 @@ await p.evaluate(() => {
     let worst = Infinity;
     for (let i = 0; i < 24; i++) {
       const yaw = i * Math.PI / 12;
-      bot.pos.set(pp.x + 8, 0, pp.z + 8); bot.updateBox(); bot.yaw = yaw;
+      bot.pos.set(8, 0, 31.5); bot.updateBox(); bot.yaw = yaw;   // 南边围墙外的空地，四周没东西挡（原来按开局出生点算，#191 挪了出生点后贴到墙角）
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
       const pos = new THREE.Vector3(bot.pos.x + fx * 0.35 - fz * 0.15, 1.55, bot.pos.z + fz * 0.35 + fx * 0.15);
       game.grenades.launch('smoke', pos, new THREE.Vector3(fx * 10, 6, fz * 10), 0.6, bot);
