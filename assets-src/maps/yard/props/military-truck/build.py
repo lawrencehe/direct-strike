@@ -2,8 +2,9 @@
 #   blender -b --factory-startup --python assets-src/maps/yard/props/military-truck/build.py
 # 然后由 assets-src/maps/yard/props/build.sh truck 压缩到 assets/maps/yard/props/military-truck.glb。
 #
-# 参考图 ref/sheet.jpeg（负责人给的多视角图）+ ref/back-src.jpeg（补的后视图），裁成 ref/front|left|back|right.png 四张喂给 Tripo。
-# 底模是 788 块互不相连的碎片共用一张 4K 贴图（颜色 / ORM / 法线），面数 1.8 万，不减面（碎片很多，减面容易破）。
+# 参考图：codex 以 ref/sheet.jpeg（负责人给的多视角图）+ ref/back-src.jpeg（补的后视图）为风格基准重新生成的平光五视图 ref/front|left|back|right|top.jpg，
+# 前左后右四张喂给 Tripo（开 delight，#173）。第一版底模 raw/model-v1-54bd7297.glb（tripo-v1.json）是直接裁原图生成的，光照烘进了贴图（#169）。
+# 底模是许多互不相连的碎片共用一张 4K 贴图（颜色 / ORM / 法线），面数约 1.9 万，不减面（碎片很多，减面容易破）。
 # 这里只做：车头转到 Blender +Y（游戏里的北，-z），等比缩放到车长 7.2 米（参考 ZIL-131：长 7.04、高 2.98），
 # 原点放底面中心；再打射线量出货斗、车轮等尺寸打印出来（MEASURE），world.js 的碰撞和货物按这些数摆。
 #
@@ -17,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, 'raw', 'model.glb')
 OUT = os.path.join(HERE, 'military-truck.glb')
 
-LENGTH = 7.2      # 车长（米）；高、宽等比，得到高 3.03、车身宽约 2.5、连后视镜 2.85
+LENGTH = 7.2      # 车长（米）；高、宽等比，得到高 3.13、车身宽约 2.5、连后视镜 2.7
 
 # 贴图修正（负责人反映车头等处发白）：Tripo 把参考图里的光照画进了颜色贴图，朝上的面（发动机罩、驾驶室顶、篷布顶）
 # 颜色亮度 0.57～0.62，侧面只有 0.14～0.29，游戏里太阳再从上面一照就发白；篷布顶粗糙度只有 0.38，帆布反光像塑料。
@@ -28,6 +29,9 @@ COLOR_KNEE = 0.25
 COLOR_SLOPE = 0.30
 ROUGH_MIN = 0.55
 METAL_SCALE = 0.5
+# 颜色压缩只给烘进了光照的底模用。现在的底模（#173，参考图平光、生成时开了 delight）顶面和侧面一样亮（albedo 渲染：顶 0.38 / 侧 0.36，
+# 旧底模是 0.43 / 0.19），不压；粗糙度和金属度照样修。
+FIX_COLOR = False
 
 
 def main():
@@ -74,6 +78,8 @@ def fix_textures():
         a = np.empty(img.size[0] * img.size[1] * 4, dtype=np.float32)
         img.pixels.foreach_get(a)
         a = a.reshape(-1, 4)
+        if kind == 'Color' and not FIX_COLOR:
+            continue
         if kind == 'Color':
             lum = a[:, 0] * 0.2126 + a[:, 1] * 0.7152 + a[:, 2] * 0.0722
             new = np.where(lum > COLOR_KNEE, COLOR_KNEE + (lum - COLOR_KNEE) * COLOR_SLOPE, lum)
