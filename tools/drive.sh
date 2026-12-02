@@ -3,7 +3,8 @@
 #
 #   tools/drive.sh status [前缀…]          本地 raw/ 和清单 assets-src/raw.md5 对比（缺的、和清单不一样的、清单里没有的）
 #   tools/drive.sh pull [前缀…]            云盘 assets-raw/ → assets-src/<前缀>/raw/，只下缺的和变了的；不写前缀就全部（约 900 MB）
-#   tools/drive.sh push [前缀…]            本地 raw/ → 云盘 assets-raw/（只增改，不删云盘上的），然后重写清单
+#   tools/drive.sh push [--force] [前缀…]  本地 raw/ → 云盘 assets-raw/（只增改，不删云盘上的），然后重写清单；
+#                                          本地是被换掉过的旧版本就拒绝上传，不盖云盘上的新文件（--force 硬传）
 #   tools/drive.sh refer pull|push         参考图 refer/ ↔ 云盘 refer/（同样只增改不删）
 #   tools/drive.sh inbox [目录]            列出云盘 inbox/（负责人给的文件）；给了目录就下载到那里
 #   tools/drive.sh preview <glb> [目录]    出 4 个角度的预览图 + 转一圈的 turntable.mp4（默认 tools/out/share/<名字>/）
@@ -55,6 +56,33 @@ case "$cmd" in
     done
     ;;
   push)
+    force=0; args=()
+    for a in "$@"; do [ "$a" = --force ] && force=1 || args+=("$a"); done
+    set -- "${args[@]+"${args[@]}"}"
+    # 防旧文件盖新文件（#173 踩过：worktree 里留着旧底模，push 把云盘上的新底模盖了）：
+    # 本地和云盘不一样的文件，如果本地的 md5 在 raw.md5 的历史里被换掉过（git 里有 "-md5  路径" 的行），说明本地是旧版本，拒绝。
+    # 历史看所有分支（--all），先 fetch 一下拿到别的 worktree 推上去的提交；本地真改过的新文件不在历史里，照常上传。
+    if [ $force = 0 ]; then
+      timeout 20 git fetch -q origin 2>/dev/null || true
+      tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+      old=$(git log --all -p --format= -- "$LOCK" | grep -E '^-[0-9a-f]{32}  ' | cut -c2- | LC_ALL=C sort -u || true)
+      stale=""
+      while read -r p; do
+        local_md5 | { if [ -n "$p" ]; then grep -F "  ${p#/}/" || true; else cat; fi; } > "$tmp/l"
+        rclone md5sum "$R:assets-raw$p" "${RAWF[@]}" 2>/dev/null | sed "s#^\(.\{32\}  \)#\1${p:+${p#/}/}#" > "$tmp/r" || true
+        while IFS= read -r line; do
+          f=${line:34}; m=${line:0:32}
+          rm_=$(grep -F "  $f" "$tmp/r" | awk -v f="$f" 'substr($0,35)==f{print substr($0,1,32)}' | head -1)
+          [ -n "$rm_" ] && [ "$rm_" != "$m" ] || continue
+          grep -qxF "$m  $f" <<< "$old" && stale+="  $f（本地 ${m:0:8}… 是旧版本，云盘是 ${rm_:0:8}…）"$'\n'
+        done < "$tmp/l"
+      done < <(prefixes "$@")
+      if [ -n "$stale" ]; then
+        printf '✗ 本地有旧版本的原始文件，没有上传（会盖掉云盘上的新文件）：\n%s' "$stale" >&2
+        echo "  先 tools/drive.sh pull <前缀> 换成新的；确实要用旧的盖回去，加 --force" >&2
+        exit 1
+      fi
+    fi
     prefixes "$@" | while read -r p; do
       echo "↑ assets-src$p 的 raw/"
       rclone copy "assets-src$p" "$R:assets-raw$p" "${RAWF[@]}" --transfers 8 --drive-chunk-size 64M --stats-one-line --stats 20s -v 2>&1 | grep -E 'Transferred:|ERROR' | tail -2 || true
