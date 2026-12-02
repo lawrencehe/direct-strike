@@ -72,7 +72,9 @@ await g.close();
 ## 留在仓库里的测试
 
 需要反复跑的测试放 `tools/tests/`，按主题起名，登记到下表，PR 的验证里写上跑过哪个。
-**一个一个跑，不要并行**（在 Mac mini 上跑就快得多，`tools/mac.sh node tools/tests/xxx.mjs`，#125）：开发机没有 GPU，软件渲染一张截图在负载高时要上百秒，几个 Chromium 一起跑会互相拖到超时（#90 踩过）；带截图多的测试 `timeout` 给到 600 秒以上。截图写到 `tools/out/tests/`（不入仓库）。
+**默认在 Mac mini 上跑**（`tools/mac.sh node tools/tests/xxx.mjs`，#176，见 `tools.md` 的"Mac mini"），开发机的 CPU 留给写代码；
+下面在 Mac 上不通过的 `input-focus`、`devlog` 这类依赖软件渲染环境的，以及 Mac 连不上时，在 astra 上跑（`tools/astra.sh …`，#158）。
+**一个一个跑，不要并行**（`astra.sh` / `mac.sh` 自己会排队）：开发机和 astra 都没有 GPU，软件渲染一张截图在负载高时要上百秒，几个 Chromium 一起跑会互相拖到超时（#90 踩过）；带截图多的测试 `timeout` 给到 600 秒以上。截图写到 `tools/out/tests/`（不入仓库）。
 失败时退出码非 0。
 
 **在 Mac mini 上的结果**（#125，22 个脚本逐个跑，一共约 3 分钟；开发机上一个带截图的就要几分钟）：19 个通过，3 个不通过，都是测试对环境的假设，不是游戏的问题：
@@ -81,6 +83,12 @@ await g.close();
 - `real-sfx`：`mag-in`、`rack-forward` 两段录音解码后峰值 1.07 / 1.11，测试要求不超过 1；macOS 的解码和开发机略有不同，WebAudio 会自己削波，听感没问题。
 - `npc-loadout-scan` 偶尔有一项（"刚听到枪声：跑过去"）因为真实帧率下的时间差失败，重跑通过；`mapkit` 要用的 `build.sh` 和 `map-check.mjs` 已经改成两个平台都能跑。
 这几项在 Mac 上的失败可以忽略，但以后改到相关功能时要在开发机上再跑一遍。
+
+**在 astra 上的结果**（#158，25 个脚本逐个跑，一共约 30 分钟，大多数一个 40 ~ 100 秒，`sandbag-ghost` 6 分半）：20 个通过，5 个不通过：
+- `mapkit`：要 Blender，astra 上没装，只在开发机跑（另有 #152）。
+- `real-sfx`：和 Mac 上一样，`mag-in`、`rack-forward` 峰值 1.07 / 1.11。
+- `weather`、`map-materials`、`map-props`：开发机上一样失败，是测试跟不上现在的天气和沙袋墙（#160），不是执行机的问题。
+`input-focus`、`devlog` 在 astra 上都通过（软件渲染，和开发机一样）。
 
 | 脚本 | 测什么 |
 |---|---|
@@ -115,7 +123,7 @@ node tools/tests/reload-nade-economy.mjs
 
 ## 什么测不了
 
-- 帧率：开发机上的数字不可信；要比较改动前后的性能，在 Mac mini 上跑（`tools/mac.sh node tools/verify.mjs`，真 GPU，见 `tools.md`）（#125）。
+- 帧率：开发机和 astra 上的数字不可信；要比较改动前后的性能，在 Mac mini 上跑（`tools/mac.sh node tools/verify.mjs`，真 GPU，见 `tools.md`）（#125）。
 - 玩家电脑上的帧率、卡顿、真实手感：要在有显卡的电脑上用浏览器试玩。负责人试玩时打开开发者模式录下来上传，开发用
   `tools/devlog/analyze.mjs` 看（`devmode.md`）。
 - 录 WebGL 画面：无头 Chromium + 软件渲染下会卡住出帧、录出来是空的。

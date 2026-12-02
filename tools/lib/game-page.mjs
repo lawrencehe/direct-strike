@@ -9,10 +9,14 @@ import { buildManifest } from '../build-manifest.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const OUT = path.join(ROOT, 'tools/out');
-// Chromium 的 WebGL 参数：macOS 用 Metal（真 GPU），其他（开发机）用 SwiftShader 软件渲染
+// Chromium 的 WebGL 参数：macOS 用 Metal（真 GPU）；开发机（x86 Linux）用 Chromium 自带的 SwiftShader 软件渲染；
+// ARM Linux（astra）上 SwiftShader 一画东西 GPU 进程就段错误（SEGV_ACCERR），改走系统 Mesa 的 llvmpipe（ANGLE 的 GL/EGL 后端），
+// 要机器装了 mesa-libEGL、mesa-dri-drivers（#158）
 export const GL_ARGS = process.platform === 'darwin'
   ? ['--use-angle=metal', '--ignore-gpu-blocklist']
-  : ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+  : process.arch === 'arm64'
+    ? ['--use-angle=gl-egl', '--use-gl=angle', '--ignore-gpu-blocklist']
+    : ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',

@@ -108,11 +108,11 @@ v0.11：手雷按住拉环、飞行轨迹，枪和投掷物都加上手
 0. 看 `status.md` 和开着的 issue；本次需求没有 issue 就开一条（`需求` 标签，挂这个版本的 Milestone，没有就建）。
    需求不清楚先问，结论回在 issue 里。
 1. 改代码或资源。可调的数值放进 `js/config.js`，带中文注释。方案和负责人中途改的要求简短记在 issue 评论里。
-2. 跑验证：`node tools/verify.mjs`（Claude Code 里是 `/verify`），必须"问题: 0"。
+2. 跑验证：`tools/mac.sh node tools/verify.mjs`（Claude Code 里是 `/verify`，默认在 Mac mini 上跑，#176；Mac 连不上时用 `tools/astra.sh …`，都不行再本机 `node tools/verify.mjs`），必须"问题: 0"。
    改动涉及玩法逻辑时，再写一个针对性的测试脚本，见 `testing.md`。
-   **发版前判断要不要上 Mac mini 测**（负责人要求）：开发机没有 GPU，帧率和画面性能测不准。改了会影响渲染性能或真 GPU 下表现的东西——
-   模型、贴图、灯光阴影、特效、着色器、大量物体、每帧跑的逻辑——发版前在 Mac mini 上跑一次 `tools/mac.sh node tools/verify.mjs`，
-   和 `main` 的结果比帧率（同一台机器前后比，`tools.md` 的"Mac mini"），有明显下降先查清再发；和性能有关的针对性测试也在那边跑一遍。
+   **发版前判断要不要和 `main` 比帧率**（负责人要求）：开发机和 astra 没有 GPU，帧率和画面性能测不准。改了会影响渲染性能或真 GPU 下表现的东西——
+   模型、贴图、灯光阴影、特效、着色器、大量物体、每帧跑的逻辑——发版前在 Mac mini 上分别跑分支和 `main` 的 `tools/mac.sh node tools/verify.mjs`，
+   比帧率（同一台机器前后比，`tools.md` 的"Mac mini"），有明显下降先查清再发；和性能有关的针对性测试也在那边跑一遍。
    只改文档、界面文字、数值、工具脚本的不用。测了什么、结果写进提交正文和 PR。
 3. 把结果融进 `docs/` 里对应的主题文档（现在怎么工作、为什么、坑，标 `#N`；改原文，不追加"补充"）；有结构变化的话更新 `README.md`。
    遗留和待确认开成 issue；更新 `status.md`（要上线就直接写成上线后的版本）。提交正文写清改了什么、怎么验证的，它就是 PR 说明。

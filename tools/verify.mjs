@@ -7,7 +7,7 @@
 // --weather：先换成这个天气 / 时段（config.js 的 weather.presets 的键）再截图，截图文件名带上天气（#77）
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import sharp from 'sharp';
 import { openGame, OUT } from './lib/game-page.mjs';
 
 function arg(name, fallback) {
@@ -91,9 +91,8 @@ for (const [width, height] of sizes) {
     const png = path.join(dir, `${m}${tag}-${width}x${height}.png`);
     const small = png.replace(/\.png$/, '.small.jpg');
     await page.screenshot({ path: png });
-    // 缩略图：开发机用 ImageMagick，Mac 上没装、用系统自带的 sips（#125）
-    if (process.platform === 'darwin') execFileSync('sips', ['-Z', '800', '-s', 'format', 'jpeg', '-s', 'formatOptions', '75', png, '--out', small], { stdio: 'ignore' });
-    else execFileSync('magick', [png, '-resize', '800x800>', '-quality', '75', small]);
+    // 缩略图用 sharp（tools 的依赖），开发机、Mac、astra 都能用，不依赖系统里有没有 ImageMagick（#158）
+    await sharp(png).resize(800, 800, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 75 }).toFile(small);
     report.runs.push({ mode: m, size: `${width}x${height}`, ...s, screenshot: path.relative(process.cwd(), small) });
     console.log(`${m.padEnd(6)} ${width}x${height}  ${String(s.fps).padStart(5)}fps  draw=${s.calls} tris=${s.tris} botMeshes=${s.bots}  ${path.relative(process.cwd(), small)}`);
   }
