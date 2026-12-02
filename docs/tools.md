@@ -360,7 +360,7 @@ SEEDS=42,7 tools/colab/triposg.sh …                                        # �
 ```bash
 tools/drive.sh status [前缀]           # 本地 raw/ 和清单对比：缺的、改过的、新的
 tools/drive.sh pull models/gun/m4      # 取回原始文件（新 worktree 跑加工脚本前）；不写前缀就全部（约 950 MB）
-tools/drive.sh push models/gun/m4      # 新的或改过的原始文件传上去（不删云盘上的），重写 raw.md5，记得提交
+tools/drive.sh push models/gun/m4      # 新的或改过的原始文件传上去（不删云盘上的，本地是旧版本就拒绝），重写 raw.md5，记得提交
 tools/drive.sh refer pull              # 参考图同步到开发机的 refer/（push 反过来）
 tools/drive.sh inbox [目录]            # 列出 / 下载 inbox/
 tools/drive.sh outbox 文件…            # 传到 outbox/ 给负责人看
@@ -388,8 +388,9 @@ tools/drive.sh mapkit                  # Blender 地图工具打包传到 mapkit
      scope 只能选整个 Drive（Google 不支持只授权一个文件夹），限定在一个文件夹靠 `root_folder_id`。负责人随时可以在 Google 账号"安全性 → 第三方应用"撤销。
 - **坑**：Drive 允许同名文件夹，按名字找可能找错，配置里用 ID；rclone 路径里写 `ds:assets-raw/.` 会建出一个名叫"."的文件夹（显示成全角"．"），所以脚本里不拼 `/.`；
   同时用 `--include` 和 `--exclude` 时 rclone 不保证顺序，要用有序的 `--filter`。
-- **push 会用本地的旧文件盖掉云盘上的新文件**：`push` 传整个前缀下的 `raw/`，worktree 里的 `raw/` 是旧的（别的分支换过底模）也照传。
-  push 前先 `tools/drive.sh status <前缀>`，有"和清单不一样"的先 `pull`；push 完看一眼 `git diff assets-src/raw.md5`，只该有你加的行（#173 踩过：旧卡车底模盖了新的，从另一个 worktree 补回）。
+- **push 拒绝用旧文件盖掉云盘上的新文件**（#173 踩过：worktree 里留着旧卡车底模，push 把云盘上的新底模盖了）：
+  上传前比本地和云盘，不一样的文件如果本地的 md5 在 `raw.md5` 的 git 历史里（所有分支）被换掉过，就是旧版本，整个 push 取消并列出来，先 `pull`。
+  本地真改过的新文件不在历史里，照常传；确实要用旧版本盖回去加 `--force`。push 完仍然看一眼 `git diff assets-src/raw.md5`。
 
 ## 这台机器的限制
 
