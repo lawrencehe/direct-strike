@@ -28,7 +28,10 @@ node tools/verify.mjs            # Claude Code 里是 /verify
 - **NPC 碍事时**把它挪远并替换 `update`。
 - 截图前 `waitForTimeout` 一小会儿，让真实循环画一帧。
 
-模板（一次性的脚本放在仓库外的临时目录或 `tools/out/`；要留着反复跑的放 `tools/tests/`，见下文）：
+新写的测试用 `tools/lib/test-kit.mjs`（#180）：`checker()` 计 PASS / FAIL，`installTick(page)` 在页面里装好 `tick`（顺序和 `main.js` 的游戏循环一样，含训练场靶子、Tab 战绩）、
+`press` / `hold` / `release`、`aim(x, y, z)`（镜头对准一点），`done(g, kit)` 查报错、关浏览器、按结果退出。例子见 `tools/tests/weapon-basics.mjs`。
+
+模板（老测试各自写了一份 tick，和下面一样；一次性的脚本放在仓库外的临时目录或 `tools/out/`；要留着反复跑的放 `tools/tests/`，见下文）：
 
 ```js
 import { openGame } from '/home/donkey/direct-strike/tools/lib/game-page.mjs';
@@ -69,26 +72,54 @@ await g.close();
   菜单里点卡片：按卡片的 `getBoundingClientRect` 把差值加到 `game.input.mouseX/Y`，推一帧，再 `press('Mouse0')`（见 `buy-menu.mjs` 的 `pointAt`）。
   测试里直接 `bot.takeDamage(999, { part: 'head' })` 模拟击杀，`hit` 决定赏金类型（`explosion: true` 是手雷，`byBot: true` 不给钱）。
 
+## 回归测试（一键全跑，#180）
+
+```bash
+tools/mac.sh node tools/run-tests.mjs            # 在 Mac mini 上把 tools/tests/ 逐个跑一遍，约 3 分钟
+node tools/run-tests.mjs --only ladder,npc-nav   # 只跑几个；--skip 排除；--list 看会跑哪些
+```
+
+`tools/run-tests.mjs` 一个一个跑（不并行），每个打一行"通过 / 失败、几项、几秒"，失败的列出 FAIL 那几行；
+完整输出在 `tools/out/tests/logs/<名字>.log`（Mac 上跑的拷回 `tools/out/mac/tests/logs/`），汇总在 `summary.json`。有失败退出码 1。
+`tools/tests/` 里新加的 `.mjs` 自动进全跑，不用登记；只出图不判断的（`sandbag-ghost*`）、特别慢的、只能在某个平台跑的写在脚本开头的 `SUITE` 里。
+
+**上线前自动跑**：`ship.sh`（`/deploy`）合并 `main` 之后、推送之前在 Mac 上跑全套，不过就停下、不推送；只改了文档跳过。
+Mac 连不上时它会停下并提示：在 astra 或本机跑完全套，结果写进提交说明，再加 `--skip-tests` 重跑 `ship.sh`。
+
+**发现新问题就补测试**（负责人定的规则，#180）：修 bug、或者在别的需求里撞见问题时，先判断这个问题能不能用脚本自动复现——
+能复现的（逻辑、数值、状态、碰撞、界面流程）就补一条检查，放进相关主题的测试（没有合适的就新建一个），先看它在修之前失败、修好后通过；
+复现不了的（真机手感、帧率、显卡相关的画面）在 PR 里写清楚为什么不补、开 `待确认` 让负责人真机看。
+测试过时了（游戏按需求改了、测试没跟上）就在同一个 PR 里把期望值改对，数值尽量读 `config.js` / 地图文件，不写死。
+**测试偶尔失败也要查**：多半是测试依赖了随机（NPC 随机横移、随机形象、随机等级数值）或真实时间。修法是把状态摆成固定的、按配置算上限，不要靠重跑。
+
+## 性能预算（#180）
+
+`tools/tests/perf-budget.mjs` 在全跑里，超了就失败、上线被拦下。上限写在脚本开头的 `BUDGET`（带定上限时的实测）：
+
+| 项 | 上限 | 定的时候 | 怎么量 |
+|---|---|---|---|
+| 打开网页下载 | 1800 KB | 1538 KB | 到首页能点为止请求的文件，按原文件大小加（线上 gzip 后更小） |
+| 进入对决再下载 | 25000 KB | 22219 KB | 点"进入战斗"后请求的文件 |
+| 一帧三角面 | 65 万 | 54 ~ 56 万 | 对决里 4 个机位各画一帧（世界 + 手里的枪），取最大 |
+| 一帧绘制次数 | 500 | 420 ~ 435 | 同上 |
+| Mac 上帧率 | ≥ 50 | 60（无头浏览器封顶） | 对决里真实循环跑 5 秒；开发机、astra 软件渲染不查 |
+
+三角面和绘制次数随 NPC 的随机形象和枪略有浮动。加东西超了：先省（压缩贴图、减面、合并绘制），省不下来和负责人商量调上限，改了写进提交说明。
+帧率这一项只能拦下明显的退化；影响性能的改动照样要按 `workflow.md` 的第 2 步在 Mac 上和 `main` 比帧率。
+
 ## 留在仓库里的测试
 
-需要反复跑的测试放 `tools/tests/`，按主题起名，登记到下表，PR 的验证里写上跑过哪个。
-**默认在 Mac mini 上跑**（`tools/mac.sh node tools/tests/xxx.mjs`，#176，见 `tools.md` 的"Mac mini"），开发机的 CPU 留给写代码；
-下面在 Mac 上不通过的 `input-focus`、`devlog` 这类依赖软件渲染环境的，以及 Mac 连不上时，在 astra 上跑（`tools/astra.sh …`，#158）。
+需要反复跑的测试放 `tools/tests/`，按主题起名，登记到下表（放进去就自动进全跑），PR 的验证里写上跑过哪个。
+**默认在 Mac mini 上跑**（`tools/mac.sh node tools/tests/xxx.mjs`，#176，见 `tools.md` 的"Mac mini"），开发机的 CPU 留给写代码；Mac 连不上时在 astra 上跑（`tools/astra.sh …`，#158）。
 **一个一个跑，不要并行**（`astra.sh` / `mac.sh` 自己会排队）：开发机和 astra 都没有 GPU，软件渲染一张截图在负载高时要上百秒，几个 Chromium 一起跑会互相拖到超时（#90 踩过）；带截图多的测试 `timeout` 给到 600 秒以上。截图写到 `tools/out/tests/`（不入仓库）。
 失败时退出码非 0。
 
-**在 Mac mini 上的结果**（#125，22 个脚本逐个跑，一共约 3 分钟；开发机上一个带截图的就要几分钟）：19 个通过，3 个不通过，都是测试对环境的假设，不是游戏的问题：
-- `devlog`："录画面卡住时自动关闭"这一项：它靠软件渲染下录画面会卡住来触发保护，真 GPU 不卡，保护不触发。其余项都通过。
-- `input-focus`：无头 Chromium 在 macOS 上点"继续"后指针锁定没批下来，停在简报，后面的步骤跟着失败。这个测试本来就只在开发机上调过。
-- `real-sfx`：`mag-in`、`rack-forward` 两段录音解码后峰值 1.07 / 1.11，测试要求不超过 1；macOS 的解码和开发机略有不同，WebAudio 会自己削波，听感没问题。
-- `npc-loadout-scan` 偶尔有一项（"刚听到枪声：跑过去"）因为真实帧率下的时间差失败，重跑通过；`mapkit` 要用的 `build.sh` 和 `map-check.mjs` 已经改成两个平台都能跑。
-这几项在 Mac 上的失败可以忽略，但以后改到相关功能时要在开发机上再跑一遍。
-
-**在 astra 上的结果**（#158，25 个脚本逐个跑，一共约 30 分钟，大多数一个 40 ~ 100 秒，`sandbag-ghost` 6 分半）：20 个通过，5 个不通过：
-- `mapkit`：要 Blender，astra 上没装，只在开发机跑（另有 #152）。
-- `real-sfx`：和 Mac 上一样，`mag-in`、`rack-forward` 峰值 1.07 / 1.11。
-- `weather`、`map-materials`、`map-props`：开发机上一样失败，是测试跟不上现在的天气和沙袋墙（#160），不是执行机的问题。
-`input-focus`、`devlog` 在 astra 上都通过（软件渲染，和开发机一样）。
+**各执行机上的情况**（#180）：全套在 Mac mini 上约 3 分钟、全部通过，是上线前的标准。几处是按平台分开处理的，不是跳过：
+- `input-focus`：macOS 上的无头 Chromium 不批指针锁定（新旧无头模式都一样），在 Mac 上用模拟的锁定（请求就锁上、照样发 `pointerlockchange`），测的是游戏自己的流程；真的锁定在开发机 / astra 上跑。
+- `devlog`："录画面卡住时自动关闭"只在软件渲染（开发机、astra）下会卡住、触发保护；真 GPU 上改成查"录得动、保护没误触发"。
+- `real-sfx`：macOS 解码 mp3 的峰值略高（`mag-in`、`rack-forward` 1.07 / 1.11），峰值上限放到 1.15。
+- `mapkit`：要 Blender，astra 上没装，只在开发机和 Mac 上跑。
+astra 上整套要半小时左右（大多数一个 40 ~ 100 秒），只在 Mac 连不上时用；结果写进提交说明。
 
 | 脚本 | 测什么 |
 |---|---|
@@ -117,6 +148,12 @@ await g.close();
 | `tools/tests/sniper.mjs` | #110：买狙击枪、枪模四个部件；不开镜没准星；右键开镜的视野、灵敏度、移动速度、镜框、散布；开枪退镜、拉栓、拉完回镜；身体一枪死；换弹 / 切枪 / 死了退镜；子弹价格；NPC 不拿。截图 `sniper-hip` / `-scope` / `-bolt` / `-reload` |
 | `tools/tests/event-fx.mjs` | #162：对决计分牌（进度格数、对手的枪 / 重生倒计时、得分放大、赛点）；玩家盾牌亮着 → 裂开，NPC 护盾外壳罩着 → 散掉拿掉（散的时候被打死也散完）；爆头 / 手雷 / 被自己的雷炸死的击杀图标、赏金飞向钱数；被击杀的去色、镜头转向杀手、菱形框、对手卡片（名字、标签、枪、血量、互相打中、头像、圆环）；决胜一击的胜利徽章和进结算；波次条幅、每个敌人一格、清空。截图 `tools/out/tests/event-fx/` |
 | `tools/tests/arm-wrist.mjs` | #3：每把枪、换弹中、三种投掷物的手腕相对绑定姿势弯折不超过 `wristMaxBend`、没有扭转；#11：步枪左手肘不在画面中间、小臂从画面下方伸出 |
+| `tools/tests/player-move.mjs` | #180：走、跑（CapsLock）、蹲（Shift）的速度和眼睛高度，跳的高度和落地，撞集装箱停在箱壁外 |
+| `tools/tests/weapon-basics.mjs` | #180：头、身体、腿的命中部位和伤害（步枪、手枪），步枪连发射速和扣子弹、每发的散布和上跳、停火恢复，手枪半自动，AK 和 M4 只换外观。射速现在被帧率拖慢（#184），修好前按"不少于 8 发"查 |
+| `tools/tests/grenade-fx.mjs` | #180：闪光闪 NPC（被闪不开枪、箱子挡着不闪）、闪玩家（正对比背对久），烟雾挡视线、散了恢复，手雷伤害随距离衰减、脚下必死 |
+| `tools/tests/ui-flow.mjs` | #180：首页选杀数 → 简报 → 战斗 → Tab 战绩 → 暂停 → 打满杀数结算"胜利" → 回首页；波次清一波回血、下一波多一个、阵亡结算；训练场靶子倒下再立起；视野设置 |
+| `tools/tests/map-layout.mjs` | #180：`maps/` 每张地图跑一遍 `tools/map-check.mjs`（点位不卡、走得到） |
+| `tools/tests/perf-budget.mjs` | #180：性能预算（见上面"性能预算"） |
 
 ```bash
 node tools/tests/reload-nade-economy.mjs

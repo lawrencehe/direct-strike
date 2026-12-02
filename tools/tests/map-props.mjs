@@ -78,9 +78,9 @@ for (const o of map.objects.filter((q) => ['container', 'jersey'].includes(q.typ
   check(ok, `${o.type} (${o.x}, ${e.y}, ${o.z}) 位置和大小对得上`, size || '没找到');
 }
 // 沙袋墙（#132）：随手垒的，两头长短不齐、下宽上窄。落地；长度和 len 差不超过 0.4 米，
-// 高约 0.9（叠起来的约 1.8；包围盒算上翘起来的扎口），墙底厚 0.85 ~ 1.3 米（叠起来的到 1.5，原来整齐码的是 0.6）
+// 高约 0.9（叠起来的约 1.8、高墙按地图的 h，#141；包围盒算上翘起来的扎口），墙底厚 0.85 ~ 1.3 米（叠起来的和高墙到 1.5，原来整齐码的是 0.6）
 for (const o of map.objects.filter((q) => q.type === 'sandbags' && !sbUpper(q))) {
-  const y = o.y || 0, H = sbTall(o) ? 1.8 : 0.9;
+  const y = o.y || 0, H = o.h || (sbTall(o) ? 1.8 : 0.9);
   const m = props.find((q) => q.type === 'sandbags' && near((q.min[0] + q.max[0]) / 2, o.x, 0.3) && near((q.min[2] + q.max[2]) / 2, o.z, 0.3) && near(q.min[1], y, 0.1));
   const size = m && [m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2]].map((v) => +v.toFixed(2));
   const [along, across] = size ? (o.alongZ ? [size[2], size[0]] : [size[0], size[2]]) : [];
@@ -133,15 +133,15 @@ for (const o of map.objects.filter((q) => ['container', 'jersey'].includes(q.typ
     && near(b[5], e.z + d / 2, 0.01) && near(b[1], e.y, 0.01) && near(b[4], e.y + h, 0.01))) proxyOk++;
 }
 check(proxyOk === proxyAll, '集装箱、隔离墩的碰撞盒和换模型前的方块一样', [proxyOk, proxyAll]);
-// 沙袋墙挡人的方块（#132）：每道一个，长 len、高 0.9，厚度取墙底（叠起来的两道一样厚，墙上没有能站的台阶）
+// 沙袋墙挡人的方块（#132）：每道一个，长 len、高 0.9（高墙按 h，#141），厚度取墙底（叠起来的两道一样厚，墙上没有能站的台阶）
 const sbBoxes = map.objects.filter((q) => q.type === 'sandbags').map((o) => {
   const y = o.y || 0;
-  const b = boxes.find((b) => near((b[0] + b[3]) / 2, o.x, 0.01) && near((b[2] + b[5]) / 2, o.z, 0.01) && near(b[1], y, 0.01) && near(b[4], y + 0.9, 0.01));
+  const b = boxes.find((b) => near((b[0] + b[3]) / 2, o.x, 0.01) && near((b[2] + b[5]) / 2, o.z, 0.01) && near(b[1], y, 0.01) && near(b[4], y + (o.h || 0.9), 0.01));
   if (!b) return null;
   const [along, across] = o.alongZ ? [b[5] - b[2], b[3] - b[0]] : [b[3] - b[0], b[5] - b[2]];
-  return near(along, o.len, 0.01) && across > 0.85 && across < 1.3 ? +across.toFixed(2) : null;
+  return near(along, o.len, 0.01) && across > 0.85 && across < (o.h ? 1.5 : 1.3) ? +across.toFixed(2) : null;
 });
-check(sbBoxes.every((v) => v), '沙袋墙挡人的方块：长 len、高 0.9、厚度取墙底', sbBoxes);
+check(sbBoxes.every((v) => v), '沙袋墙挡人的方块：长 len、高 0.9（高墙按 h）、厚度取墙底', sbBoxes);
 const stacks = map.objects.filter((q) => q.type === 'sandbags' && sbUpper(q)).map((o) =>
   sbBoxes[map.objects.filter((q) => q.type === 'sandbags').indexOf(o)] === sbBoxes[map.objects.filter((q) => q.type === 'sandbags').findIndex((q) => sbKey(q) === sbKey(o) && !sbUpper(q))]);
 check(stacks.every(Boolean), '叠起来的两道沙袋墙挡人的方块一样厚', stacks);
@@ -156,7 +156,7 @@ const shots2 = await p.evaluate((objs) => objs.map((o) => {
     res.push(ray.intersectObjects(game.world.shootables, false).length > 0);
   }
   return res;
-}), map.objects.filter((q) => q.type === 'sandbags' && !sbUpper(q)).map((o) => ({ ...o, top: sbTall(o) ? 1.8 : 0.9 })));
+}), map.objects.filter((q) => q.type === 'sandbags' && !sbUpper(q)).map((o) => ({ ...o, top: o.h || (sbTall(o) ? 1.8 : 0.9) })));
 check(shots2.every(([lo, hi]) => lo && !hi), '沙袋墙挡子弹：墙底打得到，墙头上方打不到', shots2);
 
 const shots = [

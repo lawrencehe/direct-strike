@@ -47,7 +47,8 @@ check(files.every((f) => info[f]), '全部录音已解码', files.filter((f) => 
 for (const f of files) {
   const i = info[f];
   // 起音：mp3 编码器会在开头补一小段静音（约 25ms），所以给 60ms 的余量
-  if (i) check(i.peak > 0.5 && i.peak <= 1 && i.onMs < 60 && i.dur > 0.2 && i.dur < 3, `录音 ${f} 起音在开头、峰值正常`, i);
+  // 峰值：开发机解码后不超过 1；macOS 的 mp3 解码略有不同，mag-in、rack-forward 到 1.07 / 1.11，WebAudio 自己削波、听不出来，留 0.15 的余量（#180）
+  if (i) check(i.peak > 0.5 && i.peak <= 1.15 && i.onMs < 60 && i.dur > 0.2 && i.dur < 3, `录音 ${f} 起音在开头、峰值正常`, i);
 }
 
 // 2. 开枪

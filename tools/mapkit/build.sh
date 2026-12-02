@@ -33,4 +33,4 @@ print(h.hexdigest()[:16])
 PY
 )
 printf '{"version": "%s", "package": "%s", "stamp": "%s", "bytes": %s, "hash": "%s"}\n' "$VER" "$PKG" "$STAMP" "$(wc -c < "$OUT/ds_mapkit.zip" | tr -d " ")" "$HASH" > "$OUT/ds_mapkit.json"
-echo "Blender 地图工具 v${VER}（插件版本 $PKG）：${OUT}/ds_mapkit.zip（$(du -h "$OUT/ds_mapkit.zip" | cut -f1)）"
+echo "Blender 地图工具 v${VER}（插件版本 ${PKG}）：${OUT}/ds_mapkit.zip（$(du -h "$OUT/ds_mapkit.zip" | cut -f1)）"

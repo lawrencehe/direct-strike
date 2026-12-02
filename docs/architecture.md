@@ -24,7 +24,7 @@
   three.js 的 `DefaultLoadingManager.setURLModifier` 把原路径换成它，所以加载器照常用原路径，只是先 `await Assets.ensure(path)`；普通 `fetch` 用 `Assets.url(path)`。
   **新加一种资源**：放进清单的目录里，加载前 `ensure`（或整目录 `prefetch(under(dir))`），要算进进入战斗的进度条就加到 `Game.Main.load` 的文件列表里。
   没有清单（本地 `start.sh`、`server/api.py --static`，控制台会有一条清单 404）时什么都不缓存，加载器直接走网络，改了素材刷新就能看到。
-- 浏览器控制台里的 `window.game` 能拿到所有对象（`game.player`、`game.weapon`、`game.bots`……），调试和测试脚本都靠它。
+- 浏览器控制台里的 `window.game` 能拿到所有对象（`game.player`、`game.weapon`、`game.bots`……，手里的枪那一遍是 `game.weaponScene` / `game.weaponCamera`），调试和测试脚本都靠它。
 
 ## 装备的物料（局内买枪、NPC 随机）
 

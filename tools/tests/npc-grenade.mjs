@@ -117,13 +117,13 @@ await p.evaluate(() => {
     bot.state = 'patrol';
     bot.pos.set(pp.x + 20, 0, pp.z); bot.updateBox();
     game.bots.hearPlayer(pp);
-    const near = { state: bot.state, err: bot.lastSeen.distanceTo(pp) };
+    const near = { state: bot.state, err: bot.lastSeen.distanceTo(pp), max: bot.ab.hearError };   // 误差上限按 NPC 等级（#154 的 hearError）
     bot.state = 'patrol';
     bot.pos.set(pp.x + 60, 0, pp.z); bot.updateBox();
     game.bots.hearPlayer(pp);
     return { near, far: bot.state };
   });
-  check(r.near.state === 'search' && r.near.err <= 1.5, '20 米听见枪声去找', `误差 ${r.near.err.toFixed(2)}m`);
+  check(r.near.state === 'search' && r.near.err <= r.near.max + 1e-6, '20 米听见枪声去找，误差不超过这个等级的 hearError', `误差 ${r.near.err.toFixed(2)}m（上限 ${r.near.max.toFixed(2)}m）`);
   check(r.far === 'patrol', '60 米听不见', '');
 }
 

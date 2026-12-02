@@ -3,7 +3,7 @@
 # 流程约定见 docs/workflow.md，Claude Code 里是 /deploy。需要 gh 已登录（gh auth status）。
 # 输出尽量少：每步一行，出错才打印细节。
 #
-# 用法：tools/ship.sh [-v vX.Y] [-m 提交信息文件] [-c 6,27] [--tag] [--no-deploy] [--no-pr] [--live-verify] [--skip-verify]
+# 用法：tools/ship.sh [-v vX.Y] [-m 提交信息文件] [-c 6,27] [--tag] [--no-deploy] [--no-pr] [--live-verify] [--skip-verify] [--skip-tests]
 #   -v vX.Y          发版：把 README.md 标题和 index.html 的 <small> 改成这个版本号
 #   -m 文件          提交信息（首行 "vX.Y：摘要"，版本号必须和 README 一致）。工作区没改动时可省略
 #   -c 6,27          这次 PR 关闭的 issue 编号（逗号分隔），写成 PR 正文里的 "Closes #N"，合并后 GitHub 自动关闭
@@ -14,11 +14,12 @@
 #                    加了 --tag 时还会建 GitHub Release；同名 Milestone 的 issue 都关了就关掉 Milestone
 #   --live-verify    部署后再用无头浏览器验证线上（慢，约 1 分钟）
 #   --skip-verify    跳过本地 verify（只改了文档时会自动跳过）
+#   --skip-tests     跳过推送前的回归测试（只改了文档时会自动跳过）。只在 Mac 连不上、已经在别处跑过全套时用，跑过的结果写进提交说明
 set -euo pipefail
 # SHIP_DIR：要发布的仓库目录，默认是脚本所在的仓库
 cd "${SHIP_DIR:-$(dirname "$0")/..}"
 
-VER="" MSG="" DEPLOY=1 LIVE=0 SKIPV=0 TAG=0 PR=1 CLOSES=""
+VER="" MSG="" DEPLOY=1 LIVE=0 SKIPV=0 SKIPT=0 TAG=0 PR=1 CLOSES=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -v) VER="$2"; shift 2 ;;
@@ -26,6 +27,7 @@ while [ $# -gt 0 ]; do
     --no-deploy) DEPLOY=0; shift ;;
     --live-verify) LIVE=1; shift ;;
     --skip-verify) SKIPV=1; shift ;;
+    --skip-tests) SKIPT=1; shift ;;
     --tag) TAG=1; shift ;;
     -c) CLOSES="$2"; shift 2 ;;
     --no-pr) PR=0; shift ;;
@@ -108,6 +110,21 @@ sync_main() {
   echo "✓ 合并 main 进分支，自动解决了：$fixed"
 }
 
+# ---- 3b. 回归测试（#180）：推送前在 Mac mini 上把 tools/tests/ 全跑一遍（含性能预算），不过就不推送 ----
+# 比的是和 origin/main 的差别：只改了文档就跳过。约 4 分钟（含同步）
+run_tests() {
+  git fetch -q origin main
+  if [ $SKIPT = 1 ]; then echo "· 跳过回归测试（--skip-tests）"; return 0; fi
+  local changed out rc=0
+  changed=$(git diff --name-only origin/main...HEAD)   # 先读进变量：pipefail 下 git diff | grep -q 会被 SIGPIPE 误判（#85 同类）
+  if [ -z "$changed" ] || ! grep -qvE '^(docs/|\.claude/|.*\.md$)' <<<"$changed"; then echo "· 跳过回归测试（只改了文档）"; return 0; fi
+  out=$(tools/mac.sh node tools/run-tests.mjs 2>&1) || rc=$?
+  if [ $rc = 0 ]; then echo "✓ 回归测试：$(echo "$out" | grep '^回归测试' | sed 's/^回归测试：//')"; return 0; fi
+  echo "$out" | grep -vE '^\[macmini\]|^✓' | tail -30
+  [ $rc = 1 ] && die "回归测试没通过（已经提交，没推送）：修好再跑；完整输出在 tools/out/mac/tests/logs/"
+  die "回归测试没跑成（Mac mini 连不上？退出码 $rc）：在 astra 或本机跑完全套（docs/testing.md）再加 --skip-tests"
+}
+
 # ---- 3. 并入 main 并推送（分支也推，分支不删） ----
 PRNUM=""
 if [ "$BR" != main ]; then
@@ -119,6 +136,7 @@ if [ "$BR" != main ]; then
       echo "✓ 合并后 verify：$(echo "$OUT" | tail -1)"
     fi
   fi
+  run_tests
   git push -q -u origin "$BR" && echo "✓ 推送分支 $BR"
   if [ $PR = 1 ]; then
     # 建 PR（这个分支已有开着的 PR 就沿用），在 GitHub 上用合并提交并入 main，不删分支
@@ -163,6 +181,7 @@ if [ "$BR" != main ]; then
   fi
 fi
 # PR 合并的已经在 GitHub 上了，不用再推
+if [ "$BR" = main ]; then run_tests; fi
 if [ "$BR" = main ] || [ $PR = 0 ]; then git push -q origin main && echo "✓ 推送 main $(git rev-parse --short HEAD)"; fi
 
 # ---- 4. 从 main 部署 ----
