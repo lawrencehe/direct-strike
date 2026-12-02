@@ -73,6 +73,17 @@ codex exec --skip-git-repo-check -C <工作目录> --sandbox workspace-write \
 - 常见毛病：俯视图轮子数、编号位置容易画错；Tripo 多视角只用前、左、后、右四张，俯视图只当参考。
 - **`agy` 只能少量出图**：它的生图子代理（image-generator）的图像模型额度很少，出 4 张左右就 429，要等约 5 小时才恢复。对话模型（neon、hydrogen 等）不受影响，额度跟用哪个对话模型无关。
   另外 `agy -p` 的主代理一结束，没跑完的子代理也会被停掉。按条款只用官方命令（headless 调用可以），不拿它的令牌在外面用。
+- **每次生图都存档**（负责人要求，#173）：提示词原样存进资产目录的 `ref/gen/`（只把绝对路径改成文件名），
+  同目录 `README.md` 记一张表：哪一步、哪个工具和模型、哪个提示词、输入了哪些图、出了哪些原图、选了哪张用在哪。
+  所有原图（包括没选上的、试生成的）放 `raw/ref-gen/<工具>/`，`tools/drive.sh push` 进云盘；用上的处理后放 `ref/`。例子：`assets-src/maps/yard/props/military-truck/ref/gen/`。
+  codex 的原图在 `~/.codex/generated_images/<会话>/`，一次会话出了几张就都在那里，按 md5 对出用的是哪张。
+- **`codex` 的合规要点**（查过 OpenAI 的 Codex 文档、Terms of Use、Usage Policies，#173）：
+  - `codex exec` 是官方给脚本和流水线用的非交互入口，默认沿用 CLI 已登录的账号。我们在开发机上用负责人的 ChatGPT 账号偶尔出几张图，是正常用法。
+  - 文档"推荐"自动化用 API key，不是硬性要求；明确不建议的是在 CI/CD 服务器上用 ChatGPT 账号登录，尤其是公开仓库的 CI。不要把 codex 放进 GitHub Actions 之类。
+  - 内置生图用 `gpt-image-2`，算 Codex 的用量（比普通对话快 3～5 倍）。要批量大量出图就设 `OPENAI_API_KEY` 按 API 计费，不在 ChatGPT 账号上硬跑。
+  - 生成的图归使用者（条款 "you own the Output"），不用署名 OpenAI，可以用在游戏里。
+  - 条款禁止：绕过速率限制、把账号给别人用、用输出训练和 OpenAI 竞争的模型、把 AI 生成说成人画的、侵犯别人的知识产权。
+    所以提示词要求原创设计，不指定品牌、型号外观或别人的作品，也不拿别的游戏截图当输入（和 Tripo 的规矩一样）。
 
 ## Tripo
 
@@ -377,6 +388,8 @@ tools/drive.sh mapkit                  # Blender 地图工具打包传到 mapkit
      scope 只能选整个 Drive（Google 不支持只授权一个文件夹），限定在一个文件夹靠 `root_folder_id`。负责人随时可以在 Google 账号"安全性 → 第三方应用"撤销。
 - **坑**：Drive 允许同名文件夹，按名字找可能找错，配置里用 ID；rclone 路径里写 `ds:assets-raw/.` 会建出一个名叫"."的文件夹（显示成全角"．"），所以脚本里不拼 `/.`；
   同时用 `--include` 和 `--exclude` 时 rclone 不保证顺序，要用有序的 `--filter`。
+- **push 会用本地的旧文件盖掉云盘上的新文件**：`push` 传整个前缀下的 `raw/`，worktree 里的 `raw/` 是旧的（别的分支换过底模）也照传。
+  push 前先 `tools/drive.sh status <前缀>`，有"和清单不一样"的先 `pull`；push 完看一眼 `git diff assets-src/raw.md5`，只该有你加的行（#173 踩过：旧卡车底模盖了新的，从另一个 worktree 补回）。
 
 ## 这台机器的限制
 
