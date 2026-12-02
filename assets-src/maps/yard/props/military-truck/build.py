@@ -19,6 +19,16 @@ OUT = os.path.join(HERE, 'military-truck.glb')
 
 LENGTH = 7.2      # 车长（米）；高、宽等比，得到高 3.03、车身宽约 2.5、连后视镜 2.85
 
+# 贴图修正（负责人反映车头等处发白）：Tripo 把参考图里的光照画进了颜色贴图，朝上的面（发动机罩、驾驶室顶、篷布顶）
+# 颜色亮度 0.57～0.62，侧面只有 0.14～0.29，游戏里太阳再从上面一照就发白；篷布顶粗糙度只有 0.38，帆布反光像塑料。
+# 根子是生成时没开 delight（去光照，tripo.json 里 "delight": false）；以后生成带上 -p delight=true（/tripo skill），这里是给这份底模补救。
+# 颜色：亮度（sRGB 值）超过 KNEE 的部分按 SLOPE 压缩，暗处不动，色相不变；"718" 的白字会跟着变灰白，像旧漆。
+# 粗糙度：线性抬到 ROUGH_MIN ~ 1；金属度乘 METAL_SCALE（锈和旧漆不该反光）。
+COLOR_KNEE = 0.25
+COLOR_SLOPE = 0.30
+ROUGH_MIN = 0.55
+METAL_SCALE = 0.5
+
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -46,10 +56,38 @@ def main():
     me.update()
 
     measure(ob)
+    fix_textures()
     bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_yup=True,
                               export_apply=True, export_image_format='AUTO')
     print('PART military_truck', len(me.polygons), 'faces', 'size', tuple(round(x, 3) for x in ob.dimensions))
     print('WROTE', OUT)
+
+
+def fix_textures():
+    import numpy as np
+    for img in bpy.data.images:
+        if not img.size[0]:
+            continue
+        kind = img.name.split('_')[0]
+        if kind not in ('Color', 'ORM'):
+            continue
+        a = np.empty(img.size[0] * img.size[1] * 4, dtype=np.float32)
+        img.pixels.foreach_get(a)
+        a = a.reshape(-1, 4)
+        if kind == 'Color':
+            lum = a[:, 0] * 0.2126 + a[:, 1] * 0.7152 + a[:, 2] * 0.0722
+            new = np.where(lum > COLOR_KNEE, COLOR_KNEE + (lum - COLOR_KNEE) * COLOR_SLOPE, lum)
+            k = np.where(lum > 1e-4, new / np.maximum(lum, 1e-4), 1.0)
+            a[:, :3] *= k[:, None]
+            print('FIX color mean %.3f -> %.3f' % (lum.mean(), new.mean()))
+        else:   # ORM：R 遮蔽、G 粗糙度、B 金属度
+            r0 = a[:, 1].mean()
+            a[:, 1] = ROUGH_MIN + (1 - ROUGH_MIN) * a[:, 1]
+            a[:, 2] *= METAL_SCALE
+            print('FIX rough mean %.2f -> %.2f' % (r0, a[:, 1].mean()))
+        img.pixels.foreach_set(a.ravel())
+        img.update()
+        img.pack()   # 改过的像素重新打包，导出时用新图
 
 
 def measure(ob):
