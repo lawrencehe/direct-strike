@@ -43,6 +43,7 @@ if [ "$1" = prune ]; then
     grep -qxF "$d" <<<"$keep" && continue
     echo "[$HOST] 删除 ~/$BASE/$d（本机已经没有这个 worktree）"
     "${SSH[@]}" -n "$HOST" "rm -rf ~/$BASE/$(printf '%q' "$d")"
+    rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/direct-strike/sync/$HOST-$d"   # 本机记的同步清单（#192）
   done
   exit 0
 fi
@@ -67,6 +68,7 @@ CURL=(curl -fsS --retry 3 --retry-all-errors)
 # 现在开发机先把能算的都算好，一条 SSH 把"要更新的文件 + 检查 + 命令 + 回传产物"一起送过去：
 #   1. 开发机给 git 管的文件（含未提交的改动）算 md5 清单，和上次同步过去的清单（$CACHE）比出改了哪些，打成 tar；
 #      清单本身也放进 tar，在执行机上存成 .ds-manifest。
+#      新 worktree 没有上次的清单：挑一个内容最接近的 worktree 当基准（pick_base），执行机先用 APFS 克隆复制它的目录（连 node_modules），再按它的清单比；
 #   2. 执行机先核对自己的 .ds-manifest 和开发机记的上次清单一致（cksum）。不一致（那边被动过、prune 过、本机缓存没了）
 #      就退出码 213、不执行，开发机退回老办法：rsync -c 逐个比对上传，再重来一次。
 #   3. tar 小的从 SSH 的 stdin 直接送，大的先经加速地址传 OSS、让执行机 curl 下来。
@@ -84,14 +86,22 @@ manifest() { git ls-files -z -co --exclude-standard | xargs -0 md5sum 2>/dev/nul
 q() { local s=$1; printf "'%s'" "${s//\'/\'\\\'\'}"; }   # 单引号转义，执行机的登录 shell 是 zsh 也能用
 
 # 执行机上跑的脚本（bash）：97 进不了目录、98 解包失败、213 清单对不上，其余是命令自己的退出码
-# 参数：目录 期望的清单cksum(skip 不核对) 取包命令 模式 安装脚本 nice 回传命令 主机名 -- 命令…
-REMOTE='d=$1 expect=$2 get=$3 mode=$4 setup=$5 nice=$6 put=$7 host=$8; shift 8
+# 参数：目录 期望的清单cksum(skip 不核对) 取包命令 模式 安装脚本 nice 回传命令 主机名 基准目录 -- 命令…
+# 目录还不存在、给了基准目录：先从基准整个复制一份（macOS 用 APFS 克隆 cp -c，瞬间完成、不占额外空间），连 node_modules 一起
+REMOTE='d=$1 expect=$2 get=$3 mode=$4 setup=$5 nice=$6 put=$7 host=$8 base=$9; shift 9
+if [ -n "$base" ] && [ ! -e ~/"$d" ] && [ -f ~/"$base"/.ds-manifest ]; then
+  { cp -cR ~/"$base" ~/"$d" 2>/dev/null || cp -R ~/"$base" ~/"$d"; } && rm -rf ~/"$d"/tools/out
+fi
 cd ~/"$d" 2>/dev/null || { mkdir -p ~/"$d" && cd ~/"$d"; } || exit 97
 [ "$expect" = skip ] || [ "$(cksum 2>/dev/null <.ds-manifest)" = "$expect" ] || exit 213
 if [ -n "$get" ]; then eval "$get" || exit 98; fi
-if [ "$mode" = run ] && [ ! -d tools/node_modules ]; then bash "$setup" </dev/null || exit; fi
+# 依赖按 package-lock.json 判断：和装的时候记下的不一样（新目录、从基准复制来但依赖改过）才重装
+if [ "$mode" = run ] && ! cmp -s tools/package-lock.json tools/node_modules/.ds-lock; then
+  bash "$setup" </dev/null || exit; cp tools/package-lock.json tools/node_modules/.ds-lock
+fi
 m=$(mktemp); mkdir -p tools/out
 $nice "$@" </dev/null; rc=$?
+[ "$mode" = setup ] && [ $rc = 0 ] && cp tools/package-lock.json tools/node_modules/.ds-lock
 if [ -n "$put" ]; then
   l=$(mktemp); f=$(mktemp)
   (cd tools/out && find . -type f -newer "$m" >"$l")
@@ -121,6 +131,18 @@ slow_push() {
   fi
 }
 
+# 挑基准：本机记过的别的 worktree 的清单里，和现在的文件相同的最多的那个；输出 worktree 名，没有就失败
+# 执行机上那个目录要是已经没了（prune 过），复制不出来，核对清单时就对不上，自动退回逐个比对
+pick_base() {
+  local f best= n max=0
+  for f in "$STATE/$HOST"-*; do
+    [ -s "$f" ] && [ "$f" != "$CACHE" ] || continue
+    n=$(LC_ALL=C comm -12 "$f" "$TMP/new" | wc -l)
+    [ "$n" -gt "$max" ] && { max=$n; best=${f#"$STATE/$HOST-"}; }
+  done
+  [ -n "$best" ] && echo "$best"
+}
+
 # 打包 $TMP/up.tar：$1 是改了的文件列表；有改动、或者 $2=force 时把新清单也放进去，否则不打包
 pack() {
   rm -f "$TMP/up.tar"
@@ -147,7 +169,7 @@ run_once() {
     fi
   fi
   [ "$MODE" = run ] && [ -n "$VIA_OSS" ] && put="$(printf '%q ' "${CURL[@]}" -o /dev/null -T)\"\$f\" $(printf '%q' "$(oss PUT "$KEY/out.tar" 600)")"
-  "${SSH[@]}" "$HOST" "bash -c $(q "$REMOTE") _ $(printf '%q ' "$DIR" "$expect" "$get" "$MODE" "$SETUP" "$NICE" "$put" "$HOST" "$@")" <"$stdin"
+  "${SSH[@]}" "$HOST" "bash -c $(q "$REMOTE") _ $(printf '%q ' "$DIR" "$expect" "$get" "$MODE" "$SETUP" "$NICE" "$put" "$HOST" "$BASEDIR" "$@")" <"$stdin"
 }
 
 # 取回 tools/out/：Mac 跑完已经把新文件传到 OSS（没有新文件就没传，取的时候 404）；astra 用 rsync 比对取回
@@ -173,16 +195,23 @@ esac
 manifest >"$TMP/new"
 UP_OSS=
 # SYNC_FULL=1：不信缓存，逐个比对一遍（执行机上的命令改了 git 管的文件、怀疑两边不一致时用）
-if [ -s "$CACHE" ] && [ -z "${SYNC_FULL:-}" ]; then
-  expect=$(cksum <"$CACHE")
-  LC_ALL=C comm -13 "$CACHE" "$TMP/new" | cut -c35- >"$TMP/changed"
+# 比的对象：这个 worktree 上次的清单；新 worktree 没有，就挑一个基准（见 pick_base），让执行机先复制一份再比
+BASEDIR=
+old=$CACHE
+if [ -n "${SYNC_FULL:-}" ]; then old=
+elif [ ! -s "$CACHE" ] && b=$(pick_base); then old=$STATE/$HOST-$b; BASEDIR=$BASE/$b
+  echo "[$HOST] 新 worktree：在执行机上复制 $b 做基准，只传不一样的文件" >&2
+fi
+if [ -n "$old" ]; then
+  expect=$(cksum <"$old")
+  LC_ALL=C comm -13 "$old" "$TMP/new" | cut -c35- >"$TMP/changed"
   pack "$TMP/changed"
 else
   expect=skip; slow_push; pack /dev/null force
 fi
 rc=0; run_once "$expect" "$@" || rc=$?
 if [ "$rc" = "$STALE" ]; then
-  slow_push; pack /dev/null force
+  BASEDIR=; slow_push; pack /dev/null force
   rc=0; run_once skip "$@" || rc=$?
 fi
 # 进不了目录、解包失败、SSH 断了：执行机上的文件状态说不准，删掉缓存，下次逐个比对

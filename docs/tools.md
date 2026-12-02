@@ -220,7 +220,8 @@ SYNC_FULL=1 tools/mac.sh sync             # 不信本机的同步记录，逐个
 tools/mac-link.sh install | status        # 开发机常驻到 Mac 的 SSH 连接（换开发机时装一次，#192）
 ```
 
-- 每个 worktree 在 Mac 上一个目录（`~/direct-strike/<worktree 名>`），和 astra 一样；新 worktree 第一次用时自动装 node_modules（约 10 秒，node、Blender、浏览器装过的跳过）。
+- 每个 worktree 在 Mac 上一个目录（`~/direct-strike/<worktree 名>`），和 astra 一样；新 worktree 第一次用时从已有的目录复制一份当基准（连 node_modules），只传不一样的文件，约 2 秒（下面"一条 SSH 做完"）。
+  `package-lock.json` 变了才重装 node_modules（约 6 秒，node、Blender、浏览器装过的跳过）。
 - 机器：Apple M4（10 核 CPU / 10 核 GPU，Metal 4），16 GB 内存，macOS 26。无头 Chromium 的 WebGL 渲染器是 `ANGLE Metal Renderer: Apple M4`。
 - **实测对比**（`verify`，1280x720）：开发机 SwiftShader 启动 13 秒、0.3 ~ 0.7 帧、整个 verify 2 分半；Mac 启动 1.2 秒、54 ~ 60 帧、半分钟。
   `asset-cache` 测试 27 秒。Mac 上的帧率是这台 M4 的数字，用来比较改动前后，不代表玩家的电脑。
@@ -262,14 +263,25 @@ tools/mac-link.sh install | status        # 开发机常驻到 Mac 的 SSH 连�
 现在 `remote.sh` 在开发机把能算的先算好，一条 SSH 把"要更新的文件 + 检查 + 命令 + 回传产物"一起送过去，空跑约 1 秒：
 
 1. 开发机给 git 管的文件算 md5 清单，和上次同步过去的清单（`~/.local/state/direct-strike/sync/<机器>-<worktree>`）比出改了哪些，连同新清单打成 tar；
+   新 worktree 没有上次的清单：从记过的 worktree 里挑文件相同最多的当**基准**，执行机先用 APFS 克隆（`cp -c`，瞬间完成、不占额外空间）复制它的目录，再按基准的清单比，只传不一样的；
 2. 执行机先核对自己的 `.ds-manifest` 和开发机记的上次清单一致，不一致（那边被动过、prune 过、本机记录没了）就不执行，开发机退回 `rsync -c` 逐个比对，再重来一次；
 3. tar 小的直接从 SSH 的 stdin 送，超过 256 KB 走 OSS（下面）；
-4. 解包 → 没有 node_modules 就装 → 跑命令 → 把这次在 `tools/out/` 里**新写的**文件打包，用预签名链接传 OSS，开发机再取回（astra 不走 OSS，跑完用 rsync 取回）。
+4. 解包 → `package-lock.json` 和装依赖时记下的（`node_modules/.ds-lock`）不一样才重装 → 跑命令 → 把这次在 `tools/out/` 里**新写的**文件打包，用预签名链接传 OSS，开发机再取回（astra 不走 OSS，跑完用 rsync 取回）。
 
 坑：
 - 执行机上的命令的 stdin 是 `/dev/null`（SSH 的 stdin 用来送 tar），不能交互。
 - 执行机上的命令要是改了 git 管的文件，开发机不知道，下次不会重传它：用 `SYNC_FULL=1 tools/mac.sh sync` 逐个比对一遍。
 - 只取回这次新写的文件；以前没取回来的不会补（以前是整个 `tools/out/` 比对）。
+- `tools/mac.sh prune` 删执行机上的目录时，也删本机对应的清单记录，删掉的目录不会再被挑成基准。
+
+实测（#192，开发机常驻连接、走旧金山中转）：
+
+| | 改前 | 改后 |
+|---|---|---|
+| 空跑 `tools/mac.sh true` | 10 ~ 14 秒 | 约 1 秒 |
+| 改一个文件再跑 | 十几秒 | 1 ~ 2 秒 |
+| 新 worktree 第一次跑 | 约 44 秒 | 约 2 秒（从基准复制）；没有基准时整份经 OSS 上传 43 MB + 装依赖约 6 秒 |
+| verify（连同步、取回截图） | 约 25 秒 | 约 13 秒 |
 
 ## OSS 中转（开发机 ↔ Mac mini 的文件，#176）
 
