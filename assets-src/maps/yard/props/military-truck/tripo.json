@@ -1,5 +1,5 @@
 {
-  "task_id": "54bd7297-9e50-47c2-9a53-8fe5fba1d622",
+  "task_id": "57fe26a4-5108-4e82-a5fb-c23da79fb712",
   "type": "multiview_to_model",
   "status": "success",
   "input": {
@@ -7,30 +7,30 @@
     "files": [
       {
         "object": {
-          "key": "tcli_9e1705fec7ae4bc68453090c446cd3b5/20261201/7b19c29a-1752-4cf9-8e07-5ccdb550d3c4/file.png",
+          "key": "tcli_9e1705fec7ae4bc68453090c446cd3b5/20261202/ccc7b66a-4c5d-4f62-9e95-e7587ef90780/file.jpeg",
           "bucket": "tripo-data"
         }
       },
       {
         "object": {
-          "key": "tcli_9e1705fec7ae4bc68453090c446cd3b5/20261201/e65b1a7d-a84e-4cb8-95a1-9af293bad41b/file.png",
+          "key": "tcli_9e1705fec7ae4bc68453090c446cd3b5/20261202/02f8c3a0-2416-4462-8360-148de2ede13d/file.jpeg",
           "bucket": "tripo-data"
         }
       },
       {
         "object": {
-          "key": "tcli_9e1705fec7ae4bc68453090c446cd3b5/20261201/d7d6c1e2-2ac1-4d64-b1cd-c9c07b079d31/file.png",
+          "key": "tcli_9e1705fec7ae4bc68453090c446cd3b5/20261202/95a16035-47f1-480d-9bbc-e10ef3c526de/file.jpeg",
           "bucket": "tripo-data"
         }
       },
       {
         "object": {
-          "key": "tcli_9e1705fec7ae4bc68453090c446cd3b5/20261201/5dba374b-c3b4-4c7e-a16e-2bc41f02f957/file.png",
+          "key": "tcli_9e1705fec7ae4bc68453090c446cd3b5/20261202/8e914edc-5951-4595-b158-12fbe4f4196f/file.jpeg",
           "bucket": "tripo-data"
         }
       }
     ],
-    "delight": false,
+    "delight": true,
     "texture": true,
     "export_uv": true,
     "face_limit": 20000,
@@ -44,8 +44,8 @@
     "rendered_image_url"
   ],
   "credits_consumed": 40,
-  "created_at": "2026-12-01T12:27:20.259301Z",
-  "completed_at": "2026-12-01T12:29:08.106965Z",
+  "created_at": "2026-12-02T03:03:16.712412Z",
+  "completed_at": "2026-12-02T03:05:27.313924Z",
   "files": [
     "model.glb",
     "rendered_image.webp",

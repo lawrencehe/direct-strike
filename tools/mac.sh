@@ -16,7 +16,8 @@ DIR=direct-strike            # Mac 上的目录，相对 home
 
 # macOS 自带的是 openrsync（协议 29），开发机的 rsync 3.x 默认协议和它握手会卡死，要指定 --protocol=29。
 # 资源清单 assets/manifest.json 被 gitignore，不用传：game-page.mjs 起服务时现算
-git ls-files -co --exclude-standard | rsync -a --protocol=29 --files-from=- . "$HOST:$DIR/"
+# -z / --from0：中文文件名 git 默认会转义加引号，rsync 认不出（#173）
+git -c core.quotePath=false ls-files -z -co --exclude-standard | rsync -a --protocol=29 --from0 --files-from=- . "$HOST:$DIR/"
 [ "$1" = sync ] && exit 0
 [ "$1" = setup ] && set -- bash tools/setup-mac.sh
 
