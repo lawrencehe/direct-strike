@@ -2,9 +2,10 @@
 // 主程序：创建所有对象，管理模式切换，然后进入"游戏循环"
 // 游戏循环每秒执行约 60 次：读取输入 → 更新逻辑 → 渲染画面
 //
-// 三种模式：
+// 四种模式：
 //   range  训练场：站在高台上打靶
 //   duel   1v1 对决：和一个 NPC 互相击杀，先到 N 杀获胜
+//   squad  小队对战（#187）：你 + NPC 队友 对 一队 NPC，哪队先到 N 杀获胜
 //   waves  波次：一波波的敌人，看能撑到第几波
 // ============================================================
 // 界面流程（首页 → 简报 → 战斗 → 暂停 / 结算）在 ui.js，这里只负责开局、锁鼠标、全屏这些动作。
@@ -192,14 +193,16 @@ function startGame(mapData, { input, audio, hud, ui }) {
   bots.onPlayerKill = (hit) => economy.award(hit.explosion ? 'frag' : hit.part === 'head' ? 'head' : 'body');
 
   let mode = null;
-  let respawnTimer = 0;   // 对决里玩家阵亡后的重生倒计时
+  let respawnTimer = 0;   // 对决、小队对战里玩家阵亡后的重生倒计时
+  const BATTLE = ['duel', 'squad', 'waves'];        // 有 NPC 的模式
+  const RESPAWN = ['duel', 'squad'];                // 阵亡后重生、按杀数分胜负的模式
   let slowmo = 0;         // 决胜一击的慢动作还剩几秒（真实时间，#162）
 
   function refreshShootables() {
     shootables.length = 0;
     shootables.push(...world.shootables);
     if (mode === 'range') targets.forEach((t) => shootables.push(...t.meshes));
-    if (mode === 'duel' || mode === 'waves') shootables.push(...bots.aliveMeshes());
+    if (BATTLE.includes(mode)) shootables.push(...bots.aliveMeshes((b) => b.team !== player.team));   // 打不到队友（#187）
   }
   bots.onChange = refreshShootables;
 
@@ -262,13 +265,13 @@ function startGame(mapData, { input, audio, hud, ui }) {
     economy.onPlayerDeath();
     audio.setMuffle(true);   // 画面去色、声音变闷，镜头倒下后转向杀你的人，再出对手卡片（#162）
     const info = deathInfo();
-    if (mode === 'duel' && bots.onPlayerKilled()) {
-      respawnTimer = Game.Config.duel.respawnDelay;
+    if (RESPAWN.includes(mode) && bots.onPlayerKilled()) {
+      respawnTimer = Game.Config[mode].respawnDelay;
       hud.showDeath(info, respawnTimer);
       return;
     }
     hud.showDeath(info, null);
-    if (mode === 'duel') return;   // 对决已分出胜负，由 onDuelEnd 处理
+    if (RESPAWN.includes(mode)) return;   // 已分出胜负，由 onDuelEnd 处理
     const F = Game.Config.eventFx;
     setTimeout(() => {
       if (player.alive || ui.screen === 'home') return;  // 这期间已经开了新一局或回了首页
@@ -302,7 +305,7 @@ function startGame(mapData, { input, audio, hud, ui }) {
     hud.setMode(m);
     hud.setHealth(player.health, Game.Config.player.maxHealth);
     targets.forEach((t) => t.setActive(m === 'range'));
-    if (m === 'duel' || m === 'waves') bots.start(m);
+    if (BATTLE.includes(m)) bots.start(m);
     else bots.stop();
     refreshShootables();
   }

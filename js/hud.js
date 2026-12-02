@@ -35,7 +35,7 @@ Game.Hud = class Hud {
 
   // 不同模式显示不同的 HUD 元素
   setMode(mode) {
-    const battle = mode === 'duel' || mode === 'waves';
+    const battle = mode === 'duel' || mode === 'squad' || mode === 'waves';
     this.el.stats.classList.toggle('battle', battle);
     this.el.health.style.display = battle ? 'block' : 'none';
     this.el.wave.style.display = battle ? 'flex' : 'none';
