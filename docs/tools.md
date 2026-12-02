@@ -240,7 +240,7 @@ SEEDS=42,7 tools/colab/triposg.sh …                                        # �
 
 ## 云盘（Google Drive，负责人和开发机之间的中转，#135）
 
-负责人买了 Google Drive 5 TB，专门做项目的数据共享。开发机用 [rclone](https://rclone.org)（MIT）读写其中**一个项目文件夹**，
+负责人买了 Google Drive 5 TB，专门做项目的数据共享（去掉本项目细节的通用版，给别的项目参考：`Google-Drive文件交换技术方案.md`）。开发机用 [rclone](https://rclone.org)（MIT）读写其中**一个项目文件夹**，
 干三件事：负责人给大文件（放 `inbox/`）；Claude 把要给大家看的模型放进 `share/`，负责人和朋友一起看、提意见；资产的原始大文件放这里，不进 git（#136）。
 
 | 云盘目录 | 放什么 | 谁写 |

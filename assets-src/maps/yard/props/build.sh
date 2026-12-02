@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # yard 地图道具：Blender 建模烘焙 → 压缩进 assets/maps/yard/props/（#50）
-# 用法：assets-src/maps/yard/props/build.sh [container jersey ladder sandbag platform crate drum]（不写就全做）
+# 用法：assets-src/maps/yard/props/build.sh [container jersey ladder sandbag platform crate drum truck]（不写就全做）
 #   container、jersey、ladder（集装箱外挂直梯，#144）是纯 Blender 建模，脚本在本目录
 #   sandbag 是沙袋墙：TripoSG（Colab）出四种袋子，assets-src/maps/yard/props/sandbag/build.py 随手垒成墙、烘贴图（#132）
 #   platform 是中央战术平台：Tripo 底模，修整脚本在 assets-src/maps/yard/props/central-platform/build.py
 #   crate 是弹药箱：Tripo 底模，修整脚本在 assets-src/maps/yard/props/ammo-crate/build.py
 #   drum 是油桶：Tripo 底模，修整脚本在 assets-src/maps/yard/props/steel-drum/build.py（#98）
+#   truck 是军用卡车：Tripo 四视角底模，修整脚本在 assets-src/maps/yard/props/military-truck/build.py（#155）
 #   调试时 TEX=512 assets-src/maps/yard/props/build.sh container 跑得快
 set -euo pipefail
 cd "$(dirname "$0")/../../../.."
 OUT=tools/out/props
 DST=assets/maps/yard/props
 mkdir -p "$DST"
-for p in ${@:-container jersey ladder sandbag platform crate drum}; do
+for p in ${@:-container jersey ladder sandbag platform crate drum truck}; do
   if [ "$p" = sandbag ]; then
     blender -b --factory-startup --python assets-src/maps/yard/props/sandbag/build.py 2>&1 | grep -E "BAG|剔除|PART|WROTE|Error|Traceback" || true
     [ -f "$OUT/sandbag-triposg.glb" ] || { echo "✗ sandbag 没有导出"; exit 1; }
@@ -24,6 +25,12 @@ for p in ${@:-container jersey ladder sandbag platform crate drum}; do
     blender -b --factory-startup --python assets-src/maps/yard/props/steel-drum/build.py 2>&1 | grep -E "PART|WROTE|Error|Traceback" || true
     rm -f "$DST/steel-drum.glb"
     node tools/glb.mjs optimize assets-src/maps/yard/props/steel-drum/steel-drum.glb "$DST/steel-drum.glb" --texture-size 1024
+    continue
+  fi
+  if [ "$p" = truck ]; then
+    blender -b --factory-startup --python assets-src/maps/yard/props/military-truck/build.py 2>&1 | grep -E "MEASURE|FIX|PART|WROTE|Error|Traceback" || true
+    rm -f "$DST/military-truck.glb"
+    node tools/glb.mjs optimize assets-src/maps/yard/props/military-truck/military-truck.glb "$DST/military-truck.glb" --texture-size 2048
     continue
   fi
   if [ "$p" = platform ]; then
