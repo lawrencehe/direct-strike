@@ -261,7 +261,7 @@
       const prot = this.mode !== 'range' && player.alive ? player.protect || 0 : 0;
       if (prot > 0) {
         if (!sh.classList.contains('on')) sh.className = 'on';
-        sh.style.setProperty('--p', (prot / Game.Config.spawnProtect.time).toFixed(3));
+        sh.style.setProperty('--p', (prot / (player.protectMax || Game.Config.spawnProtect.time)).toFixed(3));
       } else if (this.fx.shield > 0 && player.alive) {
         sh.className = '';
         void sh.offsetWidth;

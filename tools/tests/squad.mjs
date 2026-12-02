@@ -32,6 +32,7 @@ await p.evaluate(() => {
     const bots = game.bots.bots;
     for (const b of bots) b.protect = 0;
     game.player.protect = 0;
+    game.bots.onChange();   // 小队对战里保护中的敌人不在可射击列表里（#191），清了保护要刷新
     return { ally: bots.filter((b) => b.team === game.player.team), foes: bots.filter((b) => b.team !== game.player.team) };
   };
 });

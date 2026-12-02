@@ -40,8 +40,9 @@ Game.Economy = class Economy {
 
     // 出生点地上的环。一开始就放进场景（材质提前编译，不在开局时卡一下），不用的时候透明度 0
     const cfg = Game.Config.economy;
+    this.radius = cfg.buyRadius;   // 购买圈半径：小队对战小一些（spawnProtect.squad.radius，出生圈和购买圈是同一个圈，#191）
     this.ring = new THREE.Mesh(
-      new THREE.RingGeometry(cfg.buyRadius - 0.12, cfg.buyRadius, 48),
+      new THREE.RingGeometry(this.radius - 0.12, this.radius, 48),
       new THREE.MeshBasicMaterial({ color: 0xff5f00, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })
     );
     this.ring.rotation.x = -Math.PI / 2;
@@ -59,6 +60,12 @@ Game.Economy = class Economy {
     this.enabled = true;
     this.free = mode === 'range';
     this.money = Game.Config.economy.startMoney;
+    const r = mode === 'squad' ? Game.Config.spawnProtect.squad.radius : Game.Config.economy.buyRadius;
+    if (r !== this.radius) {
+      this.radius = r;
+      this.ring.geometry.dispose();
+      this.ring.geometry = new THREE.RingGeometry(r - 0.12, r, 48);
+    }
     this.close();
     this.inZone = false;
     this.hud.setBuyCue(null);
@@ -99,7 +106,7 @@ Game.Economy = class Economy {
     if (!this.enabled) return;
     const cfg = Game.Config.economy;
     const spawn = this.player.spawn, pos = this.player.position;
-    this.inZone = Math.hypot(pos.x - spawn.x, pos.z - spawn.z) < cfg.buyRadius && Math.abs(pos.y - spawn.y) < 1.5;
+    this.inZone = Math.hypot(pos.x - spawn.x, pos.z - spawn.z) < this.radius && Math.abs(pos.y - spawn.y) < 1.5;
 
     // 环跟着出生点走（对决里每次重生的点不一样），在里面时亮一些
     this.pulseT += dt;

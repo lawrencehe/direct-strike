@@ -366,6 +366,7 @@ Game.Weapon = class Weapon {
       this.releaseGrenade();
       this.grenades.throw(kind);   // 引信从这一刻算，满时长
       this.audio.spoon();
+      if (this.onThrow) this.onThrow();   // 小队对战里扔雷结束出生保护（main.js，#191）
     }
     if (this.swingT >= cfg.swingTime) this.finishThrow();
   }

@@ -129,12 +129,20 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
 - **出生点和出生保护**（#97、#145）：出生点看对方**现在的位置**挑（`bots.Manager.pickSpawn(avoid, used, last)`），不固定挑最远的（那样对方蹲着不动就知道人从哪出来，#145）：
   安全的点 = 对方看不见（`spawnSeen`：从对方眼睛往出生点的头、胸打射线，只算掩体不算烟，不管对方朝向）且离对方至少 `config.spawnPick.minDist` 米，
   在安全的点里按距离加权随机挑（`distPower`），不连着两次同一个点（每队记一个 `lastSpawn[team]`，玩家 `lastPlayerSpawn`）；没有安全的点就挑看不见的点里最远的，再没有就挑最远的。
-  `avoid` 也可以是一组位置（小队对战里敌人不止一个，#187）：所有敌人都看不见、离每个人都够远才算安全；`side`（+1 南 / -1 北）先在那一头（`|z| > squad.sideZ`）的安全点里挑，没有才用别处的。
+  `avoid` 也可以是一组位置：所有人都看不见、离每个人都够远才算安全。小队对战不走这套，见下面的 `pickSquadSpawn`。
   被碰撞盒占住的点（`isFree`，人周围 0.6 米）永远不会被挑，**新加的出生点离掩体至少留 0.6 米**，否则它就白加了（map-check 只查能不能走到，查不出来）。
   对决开局玩家在 `spawns[0]`、NPC 按上面的规则挑；玩家重生 `playerSpawn()` 避开活着的 NPC（NPC 也死了就随便挑），NPC 重生避开玩家；
   波次每个 NPC 都按这个规则挑，已经占了的点先不挑，一轮占满一半的点就再轮一遍，位置随机错开 1 米内（`isFree` 检查不卡进掩体）。
-  小队对战（#187）开局队友站在玩家身边（`spotNear`），敌人在对面那一头；之后玩家和 NPC 重生都避开所有敌人、先挑自己那头的点。
-  出生保护：`player.protect` / `bot.protect` 是剩余秒数（`config.spawnProtect.time`），`reset()` / 构造时设，各自 `update` 里扣。
+  **小队对战另有一套**（#191，负责人定的规则见 `decisions.md`）：`pickSquadSpawn(team, avoid, used, last)` 只在自家那头（`sideOf(team)`，`|z| > squad.sideZ`）挑，
+  去掉被敌人看得见、离最近的敌人不到 `squad.spawnNear` 米、站着队友（或这一批已经占了）的点，剩下的**完全随机**（不按距离加权），不连着两次同一个点；
+  自家都不安全再用同样的规则在中路（`|z| ≤ sideZ`）挑；还不行就在自家 + 中路里挑敌人看不见的里最远的。**敌方那头的点永远不挑**。
+  开局队友站在玩家身边（`spotNear`），敌人用 `pickSquadSpawn` 在对面那头挑。每队人数 `squadSize()` = `min(squad.size, 自家出生点数 − 1)`，首页的"2v2"标签也按它（`Game.UI.squadSize`）。
+  出生保护：`player.protect` / `bot.protect` 是剩余秒数，`bots.protectTime()` 按模式给（对决、波次 `spawnProtect.time`，小队对战 `spawnProtect.squad.time`），
+  玩家 `reset(秒数)` 时设（`protectMax` 记总时长，盾牌的倒计时环用），NPC 构造时设，各自 `update` 里扣。
+  小队对战里还有三条（#191）：走出出生圈（`spawnProtect.squad.radius`，NPC 的圈是 `bot.home`，玩家是 `player.spawn`）就清零，在 `Manager.update` 的小队分支里查；
+  扔雷也清零（玩家 `weapon.onThrow`，NPC `startThrow`）；保护中的人是"幽灵"（`Manager.ghost(a)`）——
+  身体半透明（`model.setGhost(opacity)`，只改这个 NPC 自己克隆的材质 `flashMats`，枪的材质是共用的不动），子弹穿过去（玩家的 `shootables` 里没有它，`fireRay` 跳过它，挡不了队友的子弹），
+  NPC 不把它当目标（`foesOf(a, true)` 去掉幽灵，`currentFoe` 也不再盯着）。幽灵的个数变了 `Manager` 调 `onChange` 刷新 `shootables`。
   期间 `takeDamage` 直接返回（NPC 返回 `null`，和"打尸体"一样没有命中反应）；自己开枪清零（玩家在 `main.js` 的 `weapon.onShot`，NPC 在 `fireRay`），
   投掷物不算（落地时保护早就过了）。NPC 身上罩护盾外壳（#162，`bot.updateShell`，`syncModel` 里调）：一个椭球网格（`spawnProtect.shell.size`），
   着色器只画边缘（菲涅尔）加一点往上走的横纹，叠加混合、不写深度，不挡射线（不在 `hitMeshes` 里）；保护结束后 `breakTime` 秒胀开散掉再从场景拿掉，
@@ -149,7 +157,8 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   打空不再自动换弹，扣扳机响 `audio.empty()`。训练场 `weapon.unlimitedAmmo` 备弹无限（HUD 显示 ∞）。
   买子弹进备弹（`weapon.addAmmo`），上限 `weapons.maxMags` 个弹匣按发数算（`ammoRoom`）。
   NPC 也有 `ammo` / `reserve`，开局和玩家一样，没有经济买不了；两把都空了 `outOfAmmo()`，交战时背离玩家跑开（#7）。
-  购买区是这条命的出生点 `player.spawn` 周围 `economy.buyRadius` 米（对决里每次重生的点不一样，环跟着走），地上的环一开始就放进场景、不用时透明度 0（避免中途编译材质）。
+  购买区是这条命的出生点 `player.spawn` 周围 `economy.radius` 米（对决里每次重生的点不一样，环跟着走），地上的环一开始就放进场景、不用时透明度 0（避免中途编译材质）。
+  半径对决、波次是 `economy.buyRadius`，小队对战是出生圈的 `spawnProtect.squad.radius`（出生圈和购买圈是同一个圈，#191），`start(mode)` 时按模式换环的几何体。队友的圈不能买。
   商品：枪（`loadout` 的 key，`Economy.GUN_SLOT` 查是哪一格）、子弹（`rifle` / `pistol`）、投掷物；没有主武器时主武器子弹买不了（`hasGunFor`）。
   购买菜单（#81、#90）：`economy.menu` 是 `'classic'`（B）/ `'quick'`（F）/ `null`，界面由 `hud.setBuyMenu(view)` 画，每张卡带 `data-buy`（商品或 `pack0`…）。
   两个菜单都先读后吃数字键（槽位键默认就是数字键）。**F 只吃数字键**，鼠标、开火、滚轮都留给武器和视角（纯键盘，#90）；玩家中弹 `economy.onHurt` 关掉 F。

@@ -82,7 +82,9 @@ Game.Bots = (function () {
       this.yaw = yaw;
       this.health = Game.Config.bots.health;
       this.alive = true;
-      this.protect = Game.Config.spawnProtect.time;   // 出生保护的剩余秒数（#97）：不掉血、罩着护盾外壳（#162），自己开枪就结束
+      this.protect = manager.protectTime();   // 出生保护的剩余秒数（#97）：不掉血、罩着护盾外壳（#162），自己开枪就结束
+      this.home = null;                // 这条命的出生点（小队对战走出它的出生圈就结束保护，#191）
+      this.ghosted = false;            // 现在是不是半透明（小队对战的出生保护，#191）
       this.shell = null;               // 护盾外壳（#162）：出生时罩上，保护结束时胀开散掉
       this.shellBreak = -1;            // 外壳散掉的进度（秒），-1 = 还没开始
       this.fromPlayer = { hits: 0, dmg: 0 };   // 被玩家打中几次、掉了多少血（死后对手卡片上"你打中他"，#162）
@@ -174,10 +176,11 @@ Game.Bots = (function () {
     getBox() { return this.box; }
 
     // 现在的对手：盯着的那个还活着就是他，否则挑最近的活着的敌人（没有就 null）。对决、波次里永远是玩家
+    // 小队对战里出生保护中的敌人（半透明，#191）不当目标：打不了，也不追
     currentFoe() {
-      if (this.foe && this.foe.alive) return this.foe;
+      if (this.foe && this.foe.alive && !this.mgr.ghost(this.foe)) return this.foe;
       let best = null, bd = Infinity;
-      for (const f of this.mgr.foesOf(this)) {
+      for (const f of this.mgr.foesOf(this, true)) {
         const d = Math.hypot(f.position.x - this.pos.x, f.position.z - this.pos.z);
         if (d < bd) { bd = d; best = f; }
       }
@@ -258,6 +261,9 @@ Game.Bots = (function () {
 
       const cfg = Game.Config.bots;
       if (this.protect > 0) this.protect = Math.max(0, this.protect - dt);
+      // 小队对战的出生保护（#191）：保护中身体半透明，结束时恢复
+      const ghost = this.mgr.ghost(this);
+      if (ghost !== this.ghosted) { this.ghosted = ghost; this.model.setGhost(ghost ? Game.Config.spawnProtect.squad.ghostOpacity : 1); }
       // 目标（#187）：看不见任何敌人时，朝最后看见 / 听见的位置
       const foe = this.currentFoe();
       const fp = foe ? foe.position : this.lastSeen;
@@ -430,7 +436,7 @@ Game.Bots = (function () {
       const ab = this.ab;
       let seen = null, best = Infinity;
       if (this.blind <= 0) {
-        for (const f of this.mgr.foesOf(this)) {
+        for (const f of this.mgr.foesOf(this, true)) {
           const d = Math.hypot(f.position.x - this.pos.x, f.position.z - this.pos.z);
           if (!this.canSee(f, d)) continue;
           const score = f === this.foe ? d * Game.Config.squad.targetStick : d;
@@ -757,6 +763,7 @@ Game.Bots = (function () {
     startThrow(kind, target) {
       const plan = this.planThrow(kind, target);
       if (!plan) return false;
+      if (this.mgr.mode === 'squad') this.protect = 0;   // 小队对战里扔雷也结束出生保护（#191）
       this.nades[kind]--;
       this.throwing = { kind, target, plan, t: 0, released: false };
       this.burstLeft = 0;
@@ -1005,6 +1012,7 @@ Game.Bots = (function () {
       this.score = { player: 0, bot: 0 };
       this.respawns = [];                 // 小队对战：等着重生的 NPC [{ team, t 还剩几秒 }]（#187）
       this.lastSpawn = {};                // 每队上次用的出生点，不连着两次同一个（#145）
+      this.ghosts = 0;                    // 小队对战：出生保护中（半透明）的 NPC 有几个，变了就刷新玩家能打到的物体（#191）
       this.effects.clear();
       if (this.onChange) this.onChange();
     }
@@ -1027,23 +1035,27 @@ Game.Bots = (function () {
     }
 
     // ---- 小队对战（#187） ----
-    // 开局：队友出生在玩家身边，敌人在对面那一头的出生点
+    // 开局：队友出生在玩家身边，敌人在对面那一头的出生点。每队人数按地图卡上限（squadSize，#191）
     startSquad() {
-      const S = Game.Config.squad, n = Math.max(1, S.size);
+      const n = this.squadSize();
       this.winScore = Game.Config.duel.winScore;   // 获胜杀数和对决共用（首页选）
       this.phase = 'fighting';
       const stats = levelStats(this.level);
       const p = this.player.position, me = this.player.team;
       for (let i = 1; i < n; i++) {
         const at = this.spotNear(p, i);
-        this.bots.push(new Bot(this, at.x, at.z, this.player.yaw, stats, this.pickGuns(), me));
+        const b = new Bot(this, at.x, at.z, this.player.yaw, stats, this.pickGuns(), me);
+        b.home = { x: at.x, y: 0, z: at.z };   // 队友开局站在你身边，出生圈以它自己站的地方算
+        this.bots.push(b);
       }
       const used = [];
       for (let i = 0; i < n; i++) {
-        const s = this.pickSpawn(p, used, null, this.sideOf(1 - me));
+        const s = this.pickSquadSpawn(1 - me, [p], used);
         used.push(s);
         const at = this.jitter(s);
-        this.bots.push(new Bot(this, at.x, at.z, s.yaw, stats, this.pickGuns(), 1 - me));
+        const b = new Bot(this, at.x, at.z, s.yaw, stats, this.pickGuns(), 1 - me);
+        b.home = s;
+        this.bots.push(b);
       }
       this.updateHud();
       if (this.onChange) this.onChange();
@@ -1068,18 +1080,37 @@ Game.Bots = (function () {
       return { x: s.x, z: s.z };
     }
 
+    // 每队几个人（#191）：config 的 squad.size，但不超过"自家那头的出生点数 − 1"，地图大小决定能容纳多少人
+    squadSize() {
+      const side = this.sideOf(this.player.team);
+      const own = this.world.spawns.filter((s) => s.z * side > Game.Config.squad.sideZ).length;
+      return Math.max(1, Math.min(Game.Config.squad.size, own - 1));
+    }
+
+    // 刚出生时保护几秒（#97）：小队对战另有一套（#191）
+    protectTime() {
+      const P = Game.Config.spawnProtect;
+      return this.mode === 'squad' ? P.squad.time : P.time;
+    }
+
+    // 小队对战里出生保护中的人（玩家或 NPC，#191）：半透明，子弹从身上穿过去，NPC 不把他当目标。对决和波次照旧
+    ghost(a) {
+      return this.mode === 'squad' && !!a && a.alive && a.protect > 0;
+    }
+
     // 某一队那一头：玩家开局的出生点（spawns[0]）在哪头，玩家那队就是哪头，返回 z 的符号（+1 南 / -1 北）
     sideOf(team) {
       const s = Math.sign(this.world.spawns[0].z) || 1;
       return team === this.player.team ? s : -s;
     }
 
-    // 活着的敌人（a 的对方队的玩家和 NPC）
-    foesOf(a) {
+    // 活着的敌人（a 的对方队的玩家和 NPC）。target：只要能当目标的（去掉小队对战里出生保护中的，#191）
+    foesOf(a, target = false) {
       const out = [];
       const p = this.player;
-      if (p.alive && p.team !== a.team) out.push(p);
-      for (const b of this.bots) if (b.alive && b.team !== a.team) out.push(b);
+      const ok = (f) => f.alive && f.team !== a.team && !(target && this.ghost(f));
+      if (ok(p)) out.push(p);
+      for (const b of this.bots) if (ok(b)) out.push(b);
       return out;
     }
 
@@ -1141,26 +1172,22 @@ Game.Bots = (function () {
     //   安全的点 = avoid 看不见（spawnSeen）、离它至少 spawnPick.minDist 米，在里面按距离加权随机挑，不连着两次用同一个点（last）；
     //   一个安全的点都没有就退一步：看不见的点里挑最远的，还没有就挑最远的。没有 avoid 就随便挑一个。
     // used：这一批已经占了的点（波次一次出好几个），离它们 2 米内的先不挑；安全的点都被占了就从安全的点里重复挑（位置由调用方错开）
-    // avoid 也可以是一组位置（小队对战里敌人不止一个，#187）：要所有人都看不见、离每个人都够远才算安全，距离按最近的那个算。
-    // side（+1 / -1，0 = 不管）：先在那一头（|z| > squad.sideZ）的安全点里挑，那头没有安全的点才用别处的
-    pickSpawn(avoid, used = [], last = null, side = 0) {
+    // avoid 也可以是一组位置：要所有人都看不见、离每个人都够远才算安全，距离按最近的那个算。小队对战不用这个，见 pickSquadSpawn
+    pickSpawn(avoid, used = [], last = null) {
       const cfg = Game.Config.spawnPick;
       const free = this.world.spawns.filter((s) => this.isFree(s));
       const unused = (s) => used.every((u) => Math.hypot(u.x - s.x, u.z - s.z) > 2);
-      const onSide = (s) => s.z * side > Game.Config.squad.sideZ;
       if (!free.length) return this.world.spawns[3];
       const av = !avoid ? [] : Array.isArray(avoid) ? avoid : [avoid];
       if (!av.length) {
-        let l = free.filter(unused);
-        if (side && l.some(onSide)) l = l.filter(onSide);
+        const l = free.filter(unused);
         return (l.length ? l : free)[randInt(0, (l.length ? l : free).length - 1)];
       }
       const eyes = av.map((a) => new THREE.Vector3(a.x, (a.y || 0) + EYE, a.z));
       const c = free.map((s) => ({
         s, d: Math.min(...av.map((a) => Math.hypot(s.x - a.x, s.z - a.z))), seen: eyes.some((e) => this.spawnSeen(e, s)),
       }));
-      let safe = c.filter((o) => !o.seen && o.d >= cfg.minDist);
-      if (side && safe.some((o) => onSide(o.s))) safe = safe.filter((o) => onSide(o.s));
+      const safe = c.filter((o) => !o.seen && o.d >= cfg.minDist);
       let pool = safe.filter((o) => unused(o.s));
       if (!pool.length) pool = safe;
       if (pool.length > 1 && last) pool = pool.filter((o) => o.s !== last);
@@ -1174,6 +1201,35 @@ Game.Bots = (function () {
       return pool[pool.length - 1].s;
     }
 
+    // 小队对战的出生点（#191，负责人定的规则）：team 这一队只在自家那一头（|z| > squad.sideZ）的点出生，绝不刷到敌方那头。
+    //   1. 自家的点里去掉被敌人看得见、离最近的敌人不到 squad.spawnNear 米、有队友站着的点，剩下的完全随机挑（不按距离加权），不连着两次同一个点；
+    //   2. 自家的点都不安全：同样的规则在中路的点（|z| ≤ sideZ）里挑；
+    //   3. 中路也不安全：在自家 + 中路的点里，敌人看不见的挑离敌人最远的，都看得见就挑最远的。
+    // avoid：敌人的位置（一组或一个，没有就 null）；used：这一批已经占了的点（开局一次出好几个）
+    pickSquadSpawn(team, avoid, used = [], last = null) {
+      const side = this.sideOf(team), sideZ = Game.Config.squad.sideZ;
+      const av = !avoid ? [] : Array.isArray(avoid) ? avoid : [avoid];
+      const eyes = av.map((a) => new THREE.Vector3(a.x, (a.y || 0) + EYE, a.z));
+      const mates = [this.player, ...this.bots].filter((m) => m.alive && m.team === team).map((m) => m.position);
+      const taken = [...used, ...mates];
+      const c = this.world.spawns.filter((s) => this.isFree(s) && s.z * side > -sideZ).map((s) => ({
+        s, own: s.z * side > sideZ,
+        d: av.length ? Math.min(...av.map((a) => Math.hypot(s.x - a.x, s.z - a.z))) : Infinity,
+        seen: eyes.some((e) => this.spawnSeen(e, s)),
+        taken: taken.some((u) => Math.hypot(u.x - s.x, u.z - s.z) < 2),
+      }));
+      const near = Game.Config.squad.spawnNear;
+      for (const own of [true, false]) {
+        let pool = c.filter((o) => o.own === own && !o.seen && o.d >= near && !o.taken);
+        if (pool.length > 1 && last) pool = pool.filter((o) => o.s !== last);
+        if (pool.length) return pool[randInt(0, pool.length - 1)].s;
+      }
+      const hidden = c.filter((o) => !o.seen);
+      const l = hidden.length ? hidden : c;
+      if (!l.length) return this.world.spawns[0];
+      return l.reduce((a, b) => (b.d > a.d ? b : a)).s;
+    }
+
     // 从 eye 看不看得见站在出生点 s 上的人：打到头和胸两条射线，有一条没被挡住就算看得见（#145）。
     // 只算掩体不算烟雾（烟一会儿就散），也不管对方朝哪边看（转身只要一瞬间）
     spawnSeen(eye, s) {
@@ -1185,12 +1241,12 @@ Game.Bots = (function () {
       });
     }
 
-    // team：哪一队（默认敌方）。小队对战里按队挑自己那一头的点（#187）
+    // team：哪一队（默认敌方）。小队对战里按队挑自己那一头的点（#191，pickSquadSpawn）
     spawnBot(stats, avoid, used, team = 1) {
-      const side = this.mode === 'squad' ? this.sideOf(team) : 0;
-      const s = this.pickSpawn(avoid, used, this.lastSpawn[team], side);
+      const s = this.mode === 'squad' ? this.pickSquadSpawn(team, avoid, used, this.lastSpawn[team]) : this.pickSpawn(avoid, used, this.lastSpawn[team]);
       this.lastSpawn[team] = s;
       const bot = new Bot(this, s.x, s.z, s.yaw, stats, this.pickGuns(), team);
+      bot.home = s;
       this.bots.push(bot);
       if (this.onChange) this.onChange();
       return bot;
@@ -1273,10 +1329,11 @@ Game.Bots = (function () {
       const wall = this.raycaster.intersectObjects(this.obstacles, false)[0];
       const wallDist = wall ? wall.distance : maxDist;
 
-      const hitPlayer = this.player.team !== bot.team ? this.raycaster.ray.intersectBox(this.player.getBox(), new THREE.Vector3()) : null;
+      // 小队对战里出生保护中的人（#191）子弹穿过去：不挡子弹，也不能给队友当肉盾
+      const hitPlayer = this.player.team !== bot.team && !this.ghost(this.player) ? this.raycaster.ray.intersectBox(this.player.getBox(), new THREE.Vector3()) : null;
       let near = wallDist, other = null;
       if (this.player.alive && hitPlayer && origin.distanceTo(hitPlayer) < wallDist) near = origin.distanceTo(hitPlayer);
-      const foes = this.aliveMeshes((b) => b.team !== bot.team);
+      const foes = this.aliveMeshes((b) => b.team !== bot.team && !this.ghost(b));
       if (foes.length) {
         const h = this.raycaster.intersectObjects(foes, false)[0];
         if (h && h.distance < near && h.object.userData.part) other = h;
@@ -1364,11 +1421,13 @@ Game.Bots = (function () {
       return true;
     }
 
-    // 玩家重生点：和 NPC 用同一套规则，避开对手看得见的点和近处，随机挑（#145）；小队对战里避开所有敌人、先挑自己那头的点（#187）
+    // 玩家重生点：和 NPC 用同一套规则，避开对手看得见的点和近处，随机挑（#145）；小队对战里只在自家那头挑（#191）
     playerSpawn() {
       const foes = this.foesOf(this.player).map((f) => f.position);
-      const side = this.mode === 'squad' ? this.sideOf(this.player.team) : 0;
-      return (this.lastPlayerSpawn = this.pickSpawn(foes.length ? foes : null, [], this.lastPlayerSpawn, side));
+      const avoid = foes.length ? foes : null;
+      return (this.lastPlayerSpawn = this.mode === 'squad'
+        ? this.pickSquadSpawn(this.player.team, avoid, [], this.lastPlayerSpawn)
+        : this.pickSpawn(avoid, [], this.lastPlayerSpawn));
     }
 
     updateHud() {
@@ -1396,6 +1455,16 @@ Game.Bots = (function () {
       }
 
       if (this.mode === 'squad') {
+        // 出生保护（#191）：走出自己的出生圈就结束；有人结束保护时刷新玩家能打到的物体（保护中的人子弹穿过去）
+        const R = Game.Config.spawnProtect.squad.radius;
+        const out = (a, h) => !!h && (Math.hypot(a.position.x - h.x, a.position.z - h.z) > R || Math.abs(a.position.y - (h.y || 0)) > 1.5);
+        if (this.player.protect > 0 && out(this.player, this.player.spawn)) this.player.protect = 0;
+        let ghosts = 0;
+        for (const b of this.bots) {
+          if (b.protect > 0 && b.alive && out(b, b.home)) b.protect = 0;
+          if (this.ghost(b)) ghosts++;
+        }
+        if (ghosts !== this.ghosts) { this.ghosts = ghosts; if (this.onChange) this.onChange(); }
         // 等着重生的 NPC：倒计时到了在自己那一头避开敌人出生（#187）
         for (const r of this.respawns) {
           r.t -= dt;

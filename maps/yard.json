@@ -114,10 +114,10 @@
     }
   },
   "entities": [
-    { "id": "S1", "type": "spawn", "x": 0, "z": 23.5, "yaw": 0, "start": true },
-    { "id": "S2", "type": "spawn", "x": -14, "z": 23.5, "yaw": 0.35 },
-    { "id": "S3", "type": "spawn", "x": 14, "z": 23.5, "yaw": -0.35 },
-    { "id": "S4", "type": "spawn", "x": 0, "z": -23.5, "yaw": 3.1416, "fallback": true },
+    { "id": "S1", "type": "spawn", "x": 10.5, "z": 20, "yaw": 0.4834, "start": true },
+    { "id": "S2", "type": "spawn", "x": -10.25, "z": 20, "yaw": -0.4736 },
+    { "id": "S3", "type": "spawn", "x": 12.5, "z": 23.5, "yaw": 0.4889 },
+    { "id": "S4", "type": "spawn", "x": 10, "z": -24, "yaw": 2.7468, "fallback": true },
     { "id": "S5", "type": "spawn", "x": -9, "z": -21, "yaw": -2.7367 },
     { "id": "S6", "type": "spawn", "x": 9, "z": -21, "yaw": 2.7367 },
     { "id": "S7", "type": "spawn", "x": 13, "z": -3, "yaw": 1.5708 },
