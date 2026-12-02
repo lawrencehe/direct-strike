@@ -7,8 +7,8 @@
 
 | | 版本 | 说明 |
 |---|---|---|
-| 线上 https://game.lightup.host | v0.73 | 从 `main` 部署（2026-12-02） |
-| `main` | v0.73 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
+| 线上 https://game.lightup.host | v0.74 | 从 `main` 部署（2026-12-02） |
+| `main` | v0.74 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
 
 ## 进行中
 
@@ -17,7 +17,7 @@ Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收
 ## 开发环境
 
 - 开发机（GCP 新加坡，4 核 12G，无 GPU）是主力，写代码、部署；浏览器验证和测试默认放租的 Mac mini（M4，真 GPU，上海），`tools/mac.sh` 同步过去跑 verify、测试、Blender（#125）。
-  开发机到上海的跨境线路很窄，文件经阿里云 OSS（开了传输加速）中转，命令走 Tailscale 的 SSH，一次 verify 连同步约 25 秒（#176）；
+  开发机到上海的跨境线路很窄，文件经阿里云 OSS（开了传输加速）中转，命令走 Tailscale 的 SSH（开发机常驻一条连接，一次 mac.sh 只用一条 SSH），空跑约 1 秒，新 worktree 从 Mac 上已有的目录复制、只传差别，一次 verify 连同步约 13 秒（#176、#192）；
   Mac 连不上时退到 astra（负责人的新加坡机器，4 核 ARM 24G，无 GPU，`tools/astra.sh`，#158）；要 NVIDIA GPU 的重活（AI 模型、Cycles 渲染）用负责人 Google AI Pro 订阅带的 Colab，`colab` 命令行从开发机开会话（#130）。
   出租方的账号和软件还在那台机器上，磁盘 245 GB、空着约 92 GB（我们的目录占 2 GB）；那边只放公开仓库的代码，不放部署密钥和 GitHub 令牌。
 - 负责人的 Google Drive（5 TB）有一个项目文件夹，做开发机和负责人之间的中转：负责人在 `inbox/` 给大文件，Claude 把要大家看的模型出预览图和转台视频放 `share/`，Blender 地图工具放 `mapkit/`（#151）；

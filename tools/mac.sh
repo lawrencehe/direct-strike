@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 在 Mac mini（Apple M4，真 GPU，上海）上跑工具（#125）：日常的 verify、测试、截图默认放这里（#176），也用来比帧率、Blender Metal 渲染。
-# 文件经阿里云 OSS 中转（开了传输加速），命令走 SSH，见 tools/remote.sh 和 docs/tools.md 的"OSS 中转"。Mac 连不上时用 tools/astra.sh。
+# 文件经阿里云 OSS 中转（开了传输加速），命令走开发机常驻的 SSH 连接（tools/mac-link.sh，#192），见 tools/remote.sh 和 docs/tools.md。Mac 连不上时用 tools/astra.sh。
 #   tools/mac.sh node tools/verify.mjs        在 Mac 上跑 verify（WebGL 走 Metal）
 #   tools/mac.sh node tools/tests/xxx.mjs     跑测试脚本
 #   tools/mac.sh blender -b --version         Blender 也装在那边

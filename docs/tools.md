@@ -206,7 +206,7 @@ tools/astra.sh setup                          # 重装工具链；平时不用�
 ## Mac mini（日常的执行机，真 GPU）
 
 负责人租的 Mac mini，通过 tailscale 用 `ssh macmini` 登录（开发机的 `~/.ssh/config` 里配好了 IP 和账号 `super-agent`）（#125）。
-**日常的验证和测试默认在这里跑**（#176）：真 GPU，verify 连同步和取回结果约 25 秒；也用来发版前比帧率、看真 GPU 下的画面（比如 #133 的沙袋墙残影）、Blender Metal 渲染。
+**日常的验证和测试默认在这里跑**（#176）：真 GPU，verify 连同步和取回结果约 14 秒，`tools/mac.sh true` 空跑约 1 秒（#192）；也用来发版前比帧率、看真 GPU 下的画面（比如 #133 的沙袋墙残影）、Blender Metal 渲染。
 用 `tools/mac.sh` 把仓库同步过去在那边跑，输出拷回 `tools/out/mac/`；文件经阿里云 OSS 中转（下面"OSS 中转"），命令走 SSH：
 
 ```bash
@@ -216,9 +216,12 @@ tools/mac.sh node tools/tests/sniper.mjs  # 测试脚本
 tools/mac.sh blender -b --version
 tools/mac.sh sync                         # 只同步
 tools/mac.sh prune                        # 删掉本机已经没有的 worktree 在 Mac 上的目录
+SYNC_FULL=1 tools/mac.sh sync             # 不信本机的同步记录，逐个比对一遍（见下面"一条 SSH 做完"）
+tools/mac-link.sh install | status        # 开发机常驻到 Mac 的 SSH 连接（换开发机时装一次，#192）
 ```
 
-- 每个 worktree 在 Mac 上一个目录（`~/direct-strike/<worktree 名>`），和 astra 一样；新 worktree 第一次用时自动装 node_modules（约 10 秒，node、Blender、浏览器装过的跳过）。
+- 每个 worktree 在 Mac 上一个目录（`~/direct-strike/<worktree 名>`），和 astra 一样；新 worktree 第一次用时从已有的目录复制一份当基准（连 node_modules），只传不一样的文件，约 2 秒（下面"一条 SSH 做完"）。
+  `package-lock.json` 变了才重装 node_modules（约 6 秒，node、Blender、浏览器装过的跳过）。
 - 机器：Apple M4（10 核 CPU / 10 核 GPU，Metal 4），16 GB 内存，macOS 26。无头 Chromium 的 WebGL 渲染器是 `ANGLE Metal Renderer: Apple M4`。
 - **实测对比**（`verify`，1280x720）：开发机 SwiftShader 启动 13 秒、0.3 ~ 0.7 帧、整个 verify 2 分半；Mac 启动 1.2 秒、54 ~ 60 帧、半分钟。
   `asset-cache` 测试 27 秒。Mac 上的帧率是这台 M4 的数字，用来比较改动前后，不代表玩家的电脑。
@@ -235,17 +238,50 @@ tools/mac.sh prune                        # 删掉本机已经没有的 worktree
 
 坑：
 
-- **SSH 跨境慢**：开发机 → Mac 走 Tailscale，带宽只有几十 KB/s（下面"Tailscale 中转"），新建一次 SSH 连接要 4 ~ 5 秒。
-  所以文件走 OSS（下面），`remote.sh` 的 SSH 开了连接复用（`ControlMaster`，空闲 5 分钟断开），一次 `mac.sh` 只握手一次，之后每条命令约 0.8 秒。
-  mosh 帮不上：它是给人开交互终端用的，不能跑脚本、走管道。
+- **SSH 跨境慢**：开发机 → Mac 走 Tailscale 的旧金山中转，一来一回约 450 ms，带宽只有几十 KB/s（下面"Tailscale 中转"），新建一次 SSH 连接要 4 ~ 10 秒。
+  所以文件走 OSS（下面），命令走一条常驻的 SSH 连接，一次 `mac.sh` 尽量只用一条 SSH（下面"一条 SSH 做完"）。
+  mosh 帮不上：它是给人开交互终端用的，不能跑脚本、走管道，而且也要先 SSH 握手。直连没打通（Mac 那边的 NAT 难打洞），也不打算在 GCP 防火墙上开口子去试（#192）。
   在 Mac 上直连 GitHub 约 20 KB/s，所以不在 Mac 上 `git clone`。下载 node / Blender / Chromium 走国内镜像（npmmirror、阿里云），
   校验值仍然从官方取，见 `setup-mac.sh` 开头。
 - **Mac 和 astra 上没有 ImageMagick**：`verify.mjs` 的缩略图用 sharp（tools 的依赖）做，三台机器都能用（#158）。别的工具脚本如果调 `magick`，在执行机上会失败，改用 sharp。
 - **`blender` 是启动脚本，不是软链接。** Blender 按自己的路径找 App 包里的 Python，软链接启动会报 `No module named 'encodings'`。
 - **rsync 要加 `--protocol=29`。** macOS 自带的是 openrsync，和开发机的 rsync 3.x 用默认协议握手会卡死不动。
 - 两个 rsync 同时往 Mac 传，有一个会被断掉；`remote.sh` 的 `flock` 锁让它们排队（#158）。
-- **同步按内容比较**（`rsync -c`）：各 worktree 签出文件的修改时间不一样，按大小和时间比会把没改的文件也当成改过的整个重传（#176）。
+- **同步按内容比较**（md5 清单；老办法 `rsync -c`）：各 worktree 签出文件的修改时间不一样，按大小和时间比会把没改的文件也当成改过的整个重传（#176）。
 - **中文文件名**：`git ls-files` 默认把中文路径加引号转义，rsync 认不出来报 `link_stat … failed`；`remote.sh` 用 `-z` / `--from0` 传文件列表（#158）。
+
+### 常驻连接（#192）
+
+开发机上的 systemd 用户服务 `ds-ssh-macmini`（`tools/mac-link.sh install` 装）一直挂着一条到 Mac 的 SSH 主连接，`remote.sh` 的 ssh / rsync 都走它（同一个 `ControlPath`），用的时候不用再握手。
+保活：ssh 一退出 2 秒后重连，不限次数（`StartLimitIntervalSec=0`）；心跳 10 秒一次，3 次没回（约 30 秒）判定断线重连。开发机开了 linger，不登录、重启后也会起来。
+实测强杀主连接后约 7 秒恢复（2 秒等待加一次握手）。服务没在跑时 `remote.sh` 自己临时建连接（空闲 5 分钟断开），只是第一条命令要多等一次握手。
+查看：`tools/mac-link.sh status`；日志：`journalctl --user -u ds-ssh-macmini`。
+
+### 一条 SSH 做完（#192）
+
+跨境一来一回约 0.5 秒，以前一次 `mac.sh` 有十几个来回（`rsync -c` 比对 6 ~ 7 秒、建目录、检查 node_modules、执行、取回前再比对 3 秒），有了常驻连接空跑还要 10 ~ 14 秒。
+现在 `remote.sh` 在开发机把能算的先算好，一条 SSH 把"要更新的文件 + 检查 + 命令 + 回传产物"一起送过去，空跑约 1 秒：
+
+1. 开发机给 git 管的文件算 md5 清单，和上次同步过去的清单（`~/.local/state/direct-strike/sync/<机器>-<worktree>`）比出改了哪些，连同新清单打成 tar；
+   新 worktree 没有上次的清单：从记过的 worktree 里挑文件相同最多的当**基准**，执行机先用 APFS 克隆（`cp -c`，瞬间完成、不占额外空间）复制它的目录，再按基准的清单比，只传不一样的；
+2. 执行机先核对自己的 `.ds-manifest` 和开发机记的上次清单一致，不一致（那边被动过、prune 过、本机记录没了）就不执行，开发机退回 `rsync -c` 逐个比对，再重来一次；
+3. tar 小的直接从 SSH 的 stdin 送，超过 256 KB 走 OSS（下面）；
+4. 解包 → `package-lock.json` 和装依赖时记下的（`node_modules/.ds-lock`）不一样才重装 → 跑命令 → 把这次在 `tools/out/` 里**新写的**文件打包，用预签名链接传 OSS，开发机再取回（astra 不走 OSS，跑完用 rsync 取回）。
+
+坑：
+- 执行机上的命令的 stdin 是 `/dev/null`（SSH 的 stdin 用来送 tar），不能交互。
+- 执行机上的命令要是改了 git 管的文件，开发机不知道，下次不会重传它：用 `SYNC_FULL=1 tools/mac.sh sync` 逐个比对一遍。
+- 只取回这次新写的文件；以前没取回来的不会补（以前是整个 `tools/out/` 比对）。
+- `tools/mac.sh prune` 删执行机上的目录时，也删本机对应的清单记录，删掉的目录不会再被挑成基准。
+
+实测（#192，开发机常驻连接、走旧金山中转）：
+
+| | 改前 | 改后 |
+|---|---|---|
+| 空跑 `tools/mac.sh true` | 10 ~ 14 秒 | 约 1 秒 |
+| 改一个文件再跑 | 十几秒 | 1 ~ 2 秒 |
+| 新 worktree 第一次跑 | 约 44 秒 | 约 2 秒（从基准复制）；没有基准时整份经 OSS 上传 43 MB + 装依赖约 6 秒 |
+| verify（连同步、取回截图） | 约 25 秒 | 约 13 秒 |
 
 ## OSS 中转（开发机 ↔ Mac mini 的文件，#176）
 
@@ -253,12 +289,12 @@ tools/mac.sh prune                        # 删掉本机已经没有的 worktree
 所以文件改走阿里云 OSS：上海的桶 `direct-strike`（私有），开了**传输加速**，开发机经加速地址走阿里云自己的跨境线路，Mac 从上海的普通地址直接收发。
 `tools/remote.sh` 在 Mac 上自动用，不用手动操作：
 
-1. 开发机用 `rsync -c --dry-run` 走 SSH 比出要传的文件（只交换文件列表和校验值）；
-2. 不到 256 KB（`OSS_MIN`）照旧 rsync 直传；超过就打成 tar，经加速地址传到 `tmp/`，签一条几分钟有效的下载链接，SSH 让 Mac `curl` 下来解开，用完删掉；
-3. 跑完取回 `tools/out/` 反过来：开发机签一条上传链接给 Mac，Mac 打包 `curl -T` 传上来，开发机经加速地址取回。
+1. 开发机比出要传的文件（上面"一条 SSH 做完"）；
+2. 不到 256 KB（`OSS_MIN`）直接塞进 SSH；超过就打成 tar，经加速地址传到 `tmp/`，签一条几分钟有效的下载链接，让 Mac `curl` 下来解开，用完删掉；
+3. 取回 `tools/out/` 反过来：开发机签一条上传链接一起交给 Mac，Mac 跑完打包 `curl -T` 传上来，开发机经加速地址取回（没有新文件就不传）。
 
 **实测**（#176，20 MB 随机文件，两端 MD5 一致）：开发机 → OSS 不加速 205 秒、加速 0.6 秒；OSS → Mac 0.45 秒；Mac → OSS 1.8 秒；OSS → 开发机 0.8 秒。
-首次同步一个 worktree（263 个文件、42 MB）15 秒；没改动时同步约 5 秒（大部分是 SSH 首次握手）。以前走 Tailscale 约 33 KB/s，首次同步要十几分钟。
+首次同步一个 worktree（263 个文件、42 MB）15 秒；没改动时同步不到 1 秒（#192）。以前走 Tailscale 约 33 KB/s，首次同步要十几分钟。
 
 - **密钥只在开发机，Mac 上没有。** `tools/lib/oss.mjs` 用 RAM 子账号的 AccessKey 签 V4 预签名链接，一条链接只能对一个对象做一种操作（GET / PUT / DELETE），10 分钟过期；
   Mac 是合租的机器，出租方有管理员账号，所以那边只拿链接、用系统自带的 `curl`，不装阿里云工具。
