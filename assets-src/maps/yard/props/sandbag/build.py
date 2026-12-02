@@ -45,13 +45,16 @@ VARIANTS = [
     ('plump-s42', 220, 2.0),
     ('torn-s42', 300, 0.45),     # 破口的少量点缀，多给点面留住破洞
 ]
-# 模块：名字 → (长, 高, 墙底厚, 墙顶厚)。tall 给两层叠起来的墙（出生点的掩体）用
+# 模块：名字 → (长, 高, 墙底厚, 墙顶厚[, 单边收坡])。tall 给两层叠起来的墙用。
+# 单边收坡（lean=1）：朝 Blender -y（导出后是游戏的 +z）那面接近竖直，收窄都在另一面（像真实工事：外面有坡、里面陡），
+# 截面不再对称，profile 给每层挡子弹的方块多记一个中心偏移
 MODULES = {
     'len_2': (2.0, 0.9, 0.95, 0.35),
     'len_3': (3.0, 0.9, 0.95, 0.35),
     'len_4': (4.0, 0.9, 0.95, 0.35),
     'len_4_tall': (4.0, 1.8, 1.2, 0.35),
     'len_3_h15': (3.0, 1.5, 1.1, 0.35),   # 高 1.5：站着（眼睛 1.6）能看过去开枪，蹲下（1.1）整个挡住（#141，西道 SB2、东道 SB3）。放最后，前面几道墙的随机数不变
+    'len_5_h20': (5.0, 2.0, 1.5, 0.45, 1),   # 小队对战中间出生点的掩体（#191）：长 5、高 2，挡住出生圈里看中场和对面的视线，坡朝中场、陡面贴着出生圈。放最后，前面几道墙的随机数不变
 }
 SINK = 0.16           # 袋子往下陷（压在一起）的比例，占袋子高度
 SEED = 132
@@ -280,8 +283,8 @@ def cull_hidden(bm):
 
 
 class Wall:
-    def __init__(self, name, L, H, D0, Dt):
-        self.name, self.L, self.H, self.D0, self.Dt = name, L, H, D0, Dt
+    def __init__(self, name, L, H, D0, Dt, lean=0):
+        self.name, self.L, self.H, self.D0, self.Dt, self.lean = name, L, H, D0, Dt, lean
         self.bags = []          # dict(co=世界坐标顶点, v=底模, course, hidden, top)
         self.bvh = None
 
@@ -338,7 +341,8 @@ class Wall:
             wdt = 0.55 if header else 0.33
             lanes.append((header, wdt))
             acc += wdt * U(0.9, 1.0)
-        y = -acc / 2 + U(-0.035, 0.035)
+        # 对称墙每层居中；单边收坡的墙每层从陡面（-y）那边排起
+        y = (-self.D0 / 2 if self.lean else -acc / 2) + U(-0.035, 0.035)
         lane_pos = []
         for header, wdt in lanes:
             lane_pos.append((header, y + wdt / 2))
@@ -418,20 +422,29 @@ class Wall:
         top = float(np.percentile(co[:, 2], 99.5))
         def d_in(z0, z1):
             s = co[(co[:, 2] >= z0) & (co[:, 2] < z1)]
+            if self.lean:      # 不对称：两边各取 3 / 97 分位
+                return round(float(np.percentile(s[:, 1], 97) - np.percentile(s[:, 1], 3)), 3)
             return round(float(np.percentile(np.abs(s[:, 1]), 97)) * 2, 3)
+        def off_in(z0, z1):    # 这层截面中心（Blender y；导出后游戏里是 -z）
+            s = co[(co[:, 2] >= z0) & (co[:, 2] < z1)]
+            return round(float(np.percentile(s[:, 1], 97) + np.percentile(s[:, 1], 3)) / 2, 3)
         def len_in(z0, z1):
             s = co[(co[:, 2] >= z0) & (co[:, 2] < z1)]
             return round(float(np.percentile(s[:, 0], 99) - np.percentile(s[:, 0], 1)), 3)
         n = round(self.H / 0.3)
         cuts = [self.H * i / n for i in range(n)] + [top]
         shoot = [[round(cuts[i], 3), round(cuts[i + 1], 3), d_in(cuts[i], cuts[i + 1]), len_in(cuts[i], cuts[i + 1])]
-                 for i in range(n)]
-        return dict(move=d_in(0, 0.3), h=self.H, top=round(top, 3), shoot=shoot)
+                 + ([-off_in(cuts[i], cuts[i + 1])] if self.lean else []) for i in range(n)]
+        prof = dict(move=d_in(0, 0.3), h=self.H, top=round(top, 3), shoot=shoot)
+        if self.lean:          # 偏移都换成游戏坐标（+z），world.js 按墙的朝向转
+            prof['moveOff'] = -off_in(0, 0.3)
+            prof['lean'] = 1
+        return prof
 
 
 walls = {}
-for name, (L, H, D0, Dt) in MODULES.items():
-    w = Wall(name, L, H, D0, Dt)
+for name, spec in MODULES.items():
+    w = Wall(name, *spec)
     w.stack()
     ob = w.to_object()
     prof = w.profile()
@@ -498,9 +511,13 @@ def export(objs, path):
     print('WROTE', path, os.path.getsize(path) // 1024, 'KB')
 
 
-objs = [ob for ob, _ in walls.values()]
+# 两层叠起来的墙（len_4_tall）地图里已经没有了（出生点的掩体换成 len_5_h20，#191）：照样垒（后面几道墙的随机数不变），但不导出，省下载体积。
+# 地图里再叠两道 0.9 的墙，游戏里退回两段普通的墙
+UNUSED = {'len_4_tall'}
+objs = [ob for name, (ob, _) in walls.items() if name not in UNUSED]
 export(objs, os.path.join(lib.OUT, 'sandbag-triposg.glb'))
-place = {'len_2': (-5.5, 3), 'len_3': (-1.5, 3), 'len_4': (3.5, 3), 'len_4_tall': (0, -1.5), 'len_3_h15': (5.5, -1.5)}
+export([walls['len_5_h20'][0]], os.path.join(lib.OUT, 'sandbag-h20-preview.glb'))   # 单独给负责人看新墙
+place = {'len_2': (-5.5, 3), 'len_3': (-1.5, 3), 'len_4': (3.5, 3), 'len_3_h15': (5.5, -1.5), 'len_5_h20': (0, -5)}
 for ob in objs:
     ob.location = (*place[ob.name], 0)
 export(objs, os.path.join(lib.OUT, 'sandbag-triposg-preview.glb'))

@@ -140,7 +140,7 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   出生保护：`player.protect` / `bot.protect` 是剩余秒数，`bots.protectTime()` 按模式给（对决、波次 `spawnProtect.time`，小队对战 `spawnProtect.squad.time`），
   玩家 `reset(秒数)` 时设（`protectMax` 记总时长，盾牌的倒计时环用），NPC 构造时设，各自 `update` 里扣。
   小队对战里还有三条（#191）：走出出生圈（`spawnProtect.squad.radius`，NPC 的圈是 `bot.home`，玩家是 `player.spawn`）就清零，在 `Manager.update` 的小队分支里查；
-  扔雷也清零（玩家 `weapon.onThrow`，NPC `startThrow`）；保护中的人是"幽灵"（`Manager.ghost(a)`）——
+  扔雷也清零（玩家 `weapon.onThrow`，NPC `startThrow`）；玩家跳起来（离地、往上的速度超过 1）也清零，同样在小队分支里查（跳起来眼睛能越过出生点的沙袋墙，NPC 不会跳）；保护中的人是"幽灵"（`Manager.ghost(a)`）——
   身体半透明（`model.setGhost(opacity)`，只改这个 NPC 自己克隆的材质 `flashMats`，枪的材质是共用的不动），子弹穿过去（玩家的 `shootables` 里没有它，`fireRay` 跳过它，挡不了队友的子弹），
   NPC 不把它当目标（`foesOf(a, true)` 去掉幽灵，`currentFoe` 也不再盯着）。幽灵的个数变了 `Manager` 调 `onChange` 刷新 `shootables`。
   期间 `takeDamage` 直接返回（NPC 返回 `null`，和"打尸体"一样没有命中反应）；自己开枪清零（玩家在 `main.js` 的 `weapon.onShot`，NPC 在 `fireRay`），

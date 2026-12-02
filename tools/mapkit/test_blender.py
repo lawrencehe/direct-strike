@@ -85,7 +85,8 @@ m1 = objs['M1']
 check(m1['x'] == 1.75 and m1['colliders'] == json.loads(text)['layout']['objects'][4]['colliders'], '平台挪了，碰撞的相对坐标不变', m1['colliders'][0])
 check(ents['S2'].get('start') is True and 'start' not in ents['S1'], '开局点换成 S2', (ents['S1'], ents['S2']))
 check(objs['SB1']['len'] == 4 and objs['B1']['material'] == 'barrelGrey', '沙袋长度、油桶漆色', (objs['SB1'], objs['B1']))
-check(objs['SB1'].get('h') == 1.5 and 'h' not in objs['SB4'], '沙袋高度：改成 1.5 写进文件，默认的不写', (objs['SB1'], objs['SB4']))
+check(objs['SB1'].get('h') == 1.5 and objs['SB4'].get('h') == 2 and 'flip' not in objs['SB4'] and objs['SB6'].get('flip') is True,
+      '沙袋高度：改成 1.5 写进文件；出生点掩体的高 2、朝北的 flip 原样导出（#191）', (objs['SB1'], objs['SB4'], objs['SB6']))
 check(objs['SB2'].get('h') == 1.5 and ents['N30'].get('y') == 2.6 and 'y' not in ents['N1'], '高沙袋墙、箱顶巡逻点的高度原样导出', (objs['SB2'], ents['N30']))
 check(ents.get(sid) == {'id': sid, 'type': 'spawn', 'x': 3, 'z': 5, 'yaw': -1.5708}, f'新加的出生点 {sid} 在 (3, 5)、朝东', ents.get(sid))
 check(ents['NOTE1']['text'] == '这里想放一堆轮胎', '备注', ents['NOTE1'])
