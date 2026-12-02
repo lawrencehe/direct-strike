@@ -6,7 +6,7 @@
 //   brief   作战简报：点"进入战斗"后进入全屏并显示，再点一下锁定鼠标开始
 //   null    战斗中：所有界面隐藏，只剩 HUD
 //   pause   暂停：按 Esc 解锁鼠标时出现，可以继续、改设置、重开、回首页
-//   result  结算：对决分出胜负、波次阵亡
+//   result  结算：对决、小队对战分出胜负，波次阵亡
 //
 // 本文件只管界面，开局、锁鼠标这些动作通过 on* 回调交给 main.js 做。
 // 浏览器规定全屏和指针锁定必须在点击里同步发起，所以回调里不能 await。
@@ -91,7 +91,7 @@ Game.UI = class UI {
   showPause(mode, info) {
     this.$('pause-mode').textContent = UI.MODES[mode].title;
     let html = '';
-    if (mode === 'duel') html = `比分 <b class="me">${info.score.player}</b> : <b class="enemy">${info.score.bot}</b>　先到 ${Game.Config.duel.winScore} 杀　对手 ${UI.levelName()}`;
+    if (mode === 'duel' || mode === 'squad') html = `比分 <b class="me">${info.score.player}</b> : <b class="enemy">${info.score.bot}</b>　先到 ${Game.Config.duel.winScore} 杀　对手 ${UI.levelName()}`;
     else if (mode === 'waves') html = `第 <b>${info.wave}</b> 波　剩余敌人 <b class="enemy">${info.alive}</b> / ${info.total}`;
     else html = `射击 <b>${info.stats.shots}</b>　命中率 <b>${info.accuracy}</b>`;
     this.$('pause-info').innerHTML = html;
@@ -105,7 +105,7 @@ Game.UI = class UI {
     const title = this.$('result-title');
     title.textContent = { win: '胜利', lose: '失败', dead: '阵亡' }[kind];
     title.className = kind;
-    this.$('result-score').innerHTML = mode === 'duel'
+    this.$('result-score').innerHTML = mode === 'duel' || mode === 'squad'
       ? `<b class="me">${info.score.player}</b><i>:</i><b class="enemy">${info.score.bot}</b>`
       : `坚持到第 <b>${info.wave}</b> 波`;
     const cells = [
@@ -241,7 +241,7 @@ Game.UI = class UI {
     $('mode-desc').textContent = m.desc;
     $('mode-tags').innerHTML = m.tags().map((t) => `<span>${t}</span>`).join('');
     for (const b of document.querySelectorAll('#mode-list .mode')) b.classList.toggle('on', b.dataset.mode === this.mode);
-    $('opt-duel').style.display = this.mode === 'duel' ? '' : 'none';
+    $('opt-duel').style.display = this.mode === 'duel' || this.mode === 'squad' ? '' : 'none';   // 获胜杀数：对决和小队对战共用
     for (const b of $('duel-len').children) b.classList.toggle('on', Number(b.dataset.n) === Game.Config.duel.winScore);
     $('opt-bot').style.display = m.npc ? '' : 'none';
     this.renderBot();
@@ -450,6 +450,13 @@ Game.UI.MODES = {
     desc: '在集装箱堆场里和一名 NPC 对手正面交锋。出生只有手枪，在出生点买主武器；阵亡后几秒重生，先拿到指定击杀数的一方获胜。',
     tags: () => [`对手 · ${Game.UI.levelName()}`, `先到 ${Game.Config.duel.winScore} 杀`, `阵亡 ${Game.Config.duel.respawnDelay} 秒重生`],
     goal: (k) => `先拿到 ${Game.Config.duel.winScore} 次击杀。出生只有手枪，在出生点按 ${k('quickBuy')} 一键买齐主武器和子弹（死了主武器会丢）。对手随机配枪，注意它也会丢雷。`,
+  },
+  // 小队对战（#187）：规则在 config.squad 和 bots.js 的 Manager
+  squad: {
+    title: '小队对战', en: 'SQUAD', sub: '带一名 NPC 队友打 2v2', npc: true,
+    desc: '你和一名 NPC 队友对阵两名 NPC。队友头顶有蓝色标记，会跟着你、看到敌人自己开火；打不到队友，手雷也不炸队友。队友的击杀算我方，先拿到指定击杀数的一队获胜。',
+    tags: () => [`${Game.Config.squad.size}v${Game.Config.squad.size}`, `对手 · ${Game.UI.levelName()}`, `先到 ${Game.Config.duel.winScore} 杀`, `阵亡 ${Game.Config.squad.respawnDelay} 秒重生`],
+    goal: (k) => `我方先拿到 ${Game.Config.duel.winScore} 次击杀（队友的也算）。头顶蓝色三角的是队友，打不到他；出生在出生点按 ${k('quickBuy')} 一键买主武器。`,
   },
   waves: {
     title: '波次生存', en: 'WAVES', sub: '敌人一波比一波多', npc: true,

@@ -33,7 +33,7 @@ Game.Settings = (() => {
     crosshair: (v) => C.ui.crosshairColors.includes(v),
     fullscreen: (v) => typeof v === 'boolean',
     winScore: (v) => C.duel.winScoreOptions.includes(v),
-    mode: (v) => ['duel', 'waves', 'range'].includes(v),
+    mode: (v) => ['duel', 'squad', 'waves', 'range'].includes(v),
     rifle: (v) => Object.prototype.hasOwnProperty.call(L.rifle, v),
     pistol: (v) => Object.prototype.hasOwnProperty.call(L.pistol, v),
     weather: (v) => Object.prototype.hasOwnProperty.call(C.weather.presets, v),

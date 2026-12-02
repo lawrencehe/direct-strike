@@ -54,22 +54,24 @@
       this.el.wave.className = '';
     },
 
-    // ---------- 计分牌：对决 ----------
-    // 结构只在第一次（或目标杀数变了）时建，之后只改数字、格子和状态，得分时播一次放大动画
-    setScore(mine, theirs, target) {
+    // ---------- 计分牌：对决 / 小队对战 ----------
+    // 结构只在第一次（或目标杀数、模式变了）时建，之后只改数字、格子和状态，得分时播一次放大动画
+    // squad：小队对战（#187），两边写"我方 / 敌方"，左边也有一行状态（队友活着 / 重生倒计时，见 setSquad）
+    setScore(mine, theirs, target, squad = false) {
       const el = this.el.wave;
       const prev = this.fx.score;
-      if (!prev || prev.target !== target) {
+      if (!prev || prev.target !== target || prev.squad !== squad) {
         const pips = (side) => '<span class="pips">' + '<i></i>'.repeat(target) + '</span>';
         el.className = 'duel';
         el.style.setProperty('--pip', Math.max(8, Math.min(22, 110 / target - 4)) + 'px');
         el.innerHTML =
-          '<div class="side l"><span class="who">你' + svg(ICONS.me) + '</span>' + pips() + '</div>' +
+          '<div class="side l"><span class="who">' + (squad ? '我方' : '你') + svg(ICONS.me) + '</span>' + pips() + (squad ? '<span class="st"></span>' : '') + '</div>' +
           '<div class="mid"><b class="me">0</b><i>:</i><b class="en">0</b><small>先到 ' + target + '</small></div>' +
-          '<div class="side r"><span class="who">' + svg(ICONS.enemy) + '敌</span>' + pips() + '<span class="st"></span></div>' +
+          '<div class="side r"><span class="who">' + svg(ICONS.enemy) + (squad ? '敌方' : '敌') + '</span>' + pips() + '<span class="st"></span></div>' +
           '<div class="mp">' + '<span>赛点</span></div>';
-        this.fx.score = { mine: 0, theirs: 0, target };
+        this.fx.score = { mine: 0, theirs: 0, target, squad };
         this.fx.enemyKey = '';
+        this.fx.squadKey = '';
       }
       const s = this.fx.score;
       const nums = el.querySelectorAll('.mid b');
@@ -100,6 +102,21 @@
       const st = this.el.wave.querySelector('.st');
       if (respawn > 0) st.innerHTML = '<span class="dead">' + svg(ICONS.enemy) + '重生 ' + respawn.toFixed(1) + '</span>';
       else st.innerHTML = weapon ? '<span class="alive"><i></i>' + GUN[weapon] + '</span>' : '';
+    },
+
+    // 小队对战的两队状态（#187）：allies / foes 每人一项，0 = 活着（一个亮点），> 0 = 阵亡、还有几秒重生。
+    // 左边是队友（不含你自己），右边是敌人。没变就不动 DOM
+    setSquad(allies, foes) {
+      if (!this.fx.score) return;
+      const key = allies.concat(['|'], foes).map((t) => (typeof t === 'number' ? Math.ceil(t * 10) : t)).join(',');
+      if (key === this.fx.squadKey) return;
+      this.fx.squadKey = key;
+      const row = (list, icon) => list.map((t) => t > 0
+        ? '<span class="dead">' + svg(icon) + t.toFixed(1) + '</span>'
+        : '<span class="alive"><i></i></span>').join('');
+      const st = this.el.wave.querySelectorAll('.st');
+      if (st[0]) st[0].innerHTML = row(allies, ICONS.me);
+      if (st[1]) st[1].innerHTML = row(foes, ICONS.enemy);
     },
 
     // ---------- 计分牌：波次 ----------

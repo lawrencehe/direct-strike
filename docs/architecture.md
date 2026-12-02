@@ -62,12 +62,12 @@ ui（界面流程，动作通过 onDeploy / onStart / onResume / onRestart / onQ
 player（摄像机、移动、生命）
 grenades（飞出去的投掷物）  ← 需要 world / player / bots / effects
 weapon（手里的武器：枪和投掷动作）  ← 开枪打 shootables，丢雷交给 grenades
-bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑 + character.js 的身体
+bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = bots.js 的大脑 + character.js 的身体
 ```
 
 - 状态变化用回调通知 `main.js`：`player.onDamage / onDeath`、`bots.onChange / onWaveCleared / onDuelEnd`、`input.onLockChange`。
 - `shootables` 是开枪射线能打到的网格数组，`main.js` 按模式和 NPC 生死原地更新（`refreshShootables`）。
-- 三种模式（range / duel / waves）由 `main.js` 的 `startMode` 切换。游戏创建后回首页，背后是 `range`（没有 NPC），镜头停在 `config.ui.menuCamera`。
+- 四种模式（range / duel / squad / waves）由 `main.js` 的 `startMode` 切换。游戏创建后回首页，背后是 `range`（没有 NPC），镜头停在 `config.ui.menuCamera`。
 - 界面流程（首页 → 简报 → 战斗 → 暂停 / 结算）见 `ui.md`。
 
 ## 游戏循环
@@ -128,10 +128,12 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
   没有"捏雷"（先松握片再丢让它空爆，#22）。闪光、烟雾同样两道保险。
 - **出生点和出生保护**（#97、#145）：出生点看对方**现在的位置**挑（`bots.Manager.pickSpawn(avoid, used, last)`），不固定挑最远的（那样对方蹲着不动就知道人从哪出来，#145）：
   安全的点 = 对方看不见（`spawnSeen`：从对方眼睛往出生点的头、胸打射线，只算掩体不算烟，不管对方朝向）且离对方至少 `config.spawnPick.minDist` 米，
-  在安全的点里按距离加权随机挑（`distPower`），不连着两次同一个点（`lastBotSpawn` / `lastPlayerSpawn`）；没有安全的点就挑看不见的点里最远的，再没有就挑最远的。
+  在安全的点里按距离加权随机挑（`distPower`），不连着两次同一个点（每队记一个 `lastSpawn[team]`，玩家 `lastPlayerSpawn`）；没有安全的点就挑看不见的点里最远的，再没有就挑最远的。
+  `avoid` 也可以是一组位置（小队对战里敌人不止一个，#187）：所有敌人都看不见、离每个人都够远才算安全；`side`（+1 南 / -1 北）先在那一头（`|z| > squad.sideZ`）的安全点里挑，没有才用别处的。
   被碰撞盒占住的点（`isFree`，人周围 0.6 米）永远不会被挑，**新加的出生点离掩体至少留 0.6 米**，否则它就白加了（map-check 只查能不能走到，查不出来）。
   对决开局玩家在 `spawns[0]`、NPC 按上面的规则挑；玩家重生 `playerSpawn()` 避开活着的 NPC（NPC 也死了就随便挑），NPC 重生避开玩家；
   波次每个 NPC 都按这个规则挑，已经占了的点先不挑，一轮占满一半的点就再轮一遍，位置随机错开 1 米内（`isFree` 检查不卡进掩体）。
+  小队对战（#187）开局队友站在玩家身边（`spotNear`），敌人在对面那一头；之后玩家和 NPC 重生都避开所有敌人、先挑自己那头的点。
   出生保护：`player.protect` / `bot.protect` 是剩余秒数（`config.spawnProtect.time`），`reset()` / 构造时设，各自 `update` 里扣。
   期间 `takeDamage` 直接返回（NPC 返回 `null`，和"打尸体"一样没有命中反应）；自己开枪清零（玩家在 `main.js` 的 `weapon.onShot`，NPC 在 `fireRay`），
   投掷物不算（落地时保护早就过了）。NPC 身上罩护盾外壳（#162，`bot.updateShell`，`syncModel` 里调）：一个椭球网格（`spawnProtect.shell.size`），
@@ -165,6 +167,19 @@ bots.Manager（NPC 和对决/波次规则）  ← 每个 NPC = bots.js 的大脑
   - 雷不撞丢雷者自己（`collisionBoxes(owner)`），飞行和预演都一样：NPC 出手点离身体中心只有 0.38 米，不排除的话某些朝向雷会卡在自己手上。
 - **NPC**：`bots.js` 是状态机 AI（巡逻 → 发现 → 交火），`character.js` 负责模型、动画、持枪姿势、判定盒和死亡；
   死亡时 `character.die(hit)` 创建 `ragdoll.js` 的布娃娃。
+- **阵营和小队对战**（#187，参数在 `config.squad`）：玩家 `player.team = 0`，每个 NPC 有 `bot.team`。对决、波次里 NPC 都是 1 队；小队对战里还有和玩家同队的队友 NPC。
+  - **NPC 打谁**：`Manager.foesOf(a)` 是 a 对方队里活着的玩家和 NPC。`perceive` 在看得见的敌人里挑最近的当 `bot.foe`，正在打的那个距离打 `targetStick` 折（别的近很多才换，不来回甩），换目标也要重新反应一下；
+    开枪、追击、推算位置、丢雷、枪口抬高都对着 `foe`（`currentFoe()`：盯着的死了就换最近的）。NPC 有和玩家同名的 `position / velocity / height / horizontalSpeed() / getBox()`，眼睛位置用 `Manager.eyeOf`，
+    所以 AI 不用分目标是玩家还是 NPC。`seesPlayer` 这个名字沿用下来，意思是"看得见目标"。对决和波次里敌人只有玩家，行为和以前一样。
+  - **子弹**：`fireRay` 先找墙，再看先打到谁——玩家（一个碰撞盒，按高度分部位）或对方 NPC 的判定盒（`aliveMeshes(keep)`，按判定盒的部位算伤害，`hit.attacker` 是开枪的 NPC）。同队的穿过去。
+    玩家的 `shootables` 里不放队友的判定盒（`refreshShootables`），所以玩家打不到队友。NPC 开枪时对方的 NPC 听得见（`hear(pos, src)`），玩家开枪只有敌方 NPC 听得见。
+  - **手雷**：`grenades.explodeFrag` 跳过 `bots.friendly(丢雷的人, 被炸的人)` 为真的（小队对战、`friendlyFire` 关着、同队、不是自己），自己的雷照样炸自己；对决和波次照旧（波次里 NPC 的雷还会炸到别的 NPC）。闪光不分敌我。
+  - **被打的反应**：`takeDamage` 看 `hit.attacker`（没写时 `byBot` 以外都算玩家），是敌人就警觉、转头去找他，自己人的雷不算。
+  - **计分和重生**：`score.player / score.bot` 在小队对战里是我方 / 敌方的杀数。打死对方的人给那一队加一分（`teamScored`），被自己的雷炸死不加；玩家被敌人打死敌方加一分。
+    先到 `duel.winScore` 的一队赢，走和对决一样的 `onDuelEnd`（慢动作、徽章、结算）。死了的 NPC 进 `respawns` 排队，`squad.respawnDelay` 秒后在自己那一头重生；玩家的重生在 `main.js`（和对决同一套）。
+  - **队友**：巡逻时离玩家超过 `followFar` 就跑过去，到 `followNear` 以内停下，在玩家附近的巡逻点之间走动（`nextNavPoint` 的 toward 给玩家位置）；看到敌人照常交火。玩家死了就自己巡逻。
+    头顶一个蓝色倒三角（`allyMarker`，Sprite，不做深度测试、隔墙可见、大小不随距离变）。队友和敌人用同一批形象，现在只靠这个标记认人。
+  - **击杀图标**：只有你打死的（和 NPC 被自己的雷炸死）才出；小队对战里别的 NPC 打死的不出，看计分牌。
   NPC 能力分层（#154，参数在 `config.bots.skill`）：每个 NPC 带六项能力 `bot.stats`（枪法 / 反应 / 察觉 / 跟枪 / 身法 / 战术，0 ~ 100），
   出生时 `abilities(stats)` 按 `skill.effects` 插值成实际数值 `bot.ab`（散布、瞄头概率、点射、反应时间、视野、感知间隔、听声范围、转身、横移、丢雷概率、推算时长、搜索时长…），
   AI 里这些数都读 `this.ab`，不再读 `config.bots`。等级 `skill.levels` 就是一组六项能力；`bots.Manager.start` 开局时记下 `config.bots.skill.level`（玩家首页选的），
