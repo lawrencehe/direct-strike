@@ -28,7 +28,7 @@ for p in ${@:-container jersey ladder sandbag platform crate drum truck}; do
     continue
   fi
   if [ "$p" = truck ]; then
-    blender -b --factory-startup --python assets-src/maps/yard/props/military-truck/build.py 2>&1 | grep -E "MEASURE|PART|WROTE|Error|Traceback" || true
+    blender -b --factory-startup --python assets-src/maps/yard/props/military-truck/build.py 2>&1 | grep -E "MEASURE|FIX|PART|WROTE|Error|Traceback" || true
     rm -f "$DST/military-truck.glb"
     node tools/glb.mjs optimize assets-src/maps/yard/props/military-truck/military-truck.glb "$DST/military-truck.glb" --texture-size 2048
     continue
