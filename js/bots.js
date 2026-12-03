@@ -1100,15 +1100,16 @@ Game.Bots = (function () {
     // 小队对战的无敌光柱（#203）：保护中的人（玩家和 NPC）出生点上立一根，不跟人走；保护一结束（到时间、走出去、跳起来、开枪、扔雷）就胀开散掉
     updateFields(dt) {
       const T = Game.Config.spawnProtect.squad.time;
+      const over = this.phase === 'over';   // 分出胜负：不再立新的，还立着的都散掉
       for (const a of [this.player, ...this.bots]) {
-        if (!this.ghost(a)) continue;
+        if (over || !this.ghost(a)) continue;
         const at = a === this.player ? a.spawn : a.home, old = this.fields.get(a);
         if (!at || (old && old.at === at && !old.ending)) continue;
         if (old) old.dispose();   // 上一条命的光柱还没散完又出生了
         this.fields.set(a, new SpawnField(this.scene, at));
       }
       for (const [a, fd] of this.fields) {
-        if (fd.update(dt, this.ghost(a) ? a.protect / T : 0)) { fd.dispose(); this.fields.delete(a); }
+        if (fd.update(dt, !over && this.ghost(a) ? a.protect / T : 0)) { fd.dispose(); this.fields.delete(a); }
       }
     }
 
@@ -1463,6 +1464,7 @@ Game.Bots = (function () {
       if (this.phase === 'over') {
         // 分出胜负后活着的 NPC 停下来，但最后一个死的还要倒完
         for (const b of this.bots) if (!b.alive) b.update(dt);
+        this.updateFields(dt);   // 还立着的无敌光柱散掉，不然会定格在场上（#203）
         return;
       }
 

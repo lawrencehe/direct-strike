@@ -321,12 +321,27 @@ r = await p.evaluate(() => {
 }
 check(r.start.n === r.start.people && r.start.player < 0.01 && r.start.bot < 0.01 && r.start.inScene, '开局每个人（玩家和 NPC）的出生点上各立一根无敌光柱', r.start);
 check(r.start.radius === r.C.radius && r.C.radius === 1 && r.start.height === r.C.height, '光柱半径 1 米（直径 2 米）', r.start);
+check(r.C.height + 0.04 <= 1.8, '光柱不比人高（NPC 1.8 米），不会从掩体上面露出来暴露出生点', r.C.height);
 check(r.start.shells === 0, '小队对战的 NPC 不再罩护盾外壳', r.start.shells);
 check(r.moved.still < 0.01 && r.moved.protect > 0 && r.moved.left1 < r.moved.left0 - 0.2, '人在光柱里走动：光柱不跟着走，顶上的亮边随时间下降', r.moved);
 check(r.ending && r.gone, '走出光柱：光柱胀开散掉、从场景里拿掉', r);
 check(r.allGone === 0, '3 秒到了所有光柱都消失', r.allGone);
 check(r.again !== false && r.again < 0.01, '重生后在新的出生点上重新立一根', r.again);
 check(r.duel.fields === 0 && r.duel.shell, '对决不变：没有光柱，NPC 还是护盾外壳', r.duel);
+
+// 分出胜负时场上还有光柱：照样散掉，不能定格在那儿（分出胜负后 Manager.update 提前返回，原来光柱不再更新，人走出去很久还在，#203）
+r = await p.evaluate(() => {
+  const { ally, foes } = squad();
+  const mgr = game.bots, P = game.player;
+  [...ally, ...foes].forEach((b) => { b.update = () => false; });
+  tick(0.1);
+  const before = mgr.fields.size, roots = [...mgr.fields.values()].map((f) => f.root);
+  mgr.phase = 'over';
+  P.position.set(P.spawn.x + 3, 0, P.spawn.z);
+  tick(Game.Config.spawnProtect.squad.field.breakTime + 0.05);
+  return { before, after: mgr.fields.size, inScene: roots.filter((o) => o.parent).length };
+});
+check(r.before === 4 && r.after === 0 && r.inScene === 0, '分出胜负后光柱照样散掉，不定格在场上', r);
 
 // 截图：保护中半透明的敌人
 await p.evaluate(() => {
