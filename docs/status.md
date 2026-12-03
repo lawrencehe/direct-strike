@@ -1,13 +1,13 @@
 # 项目状态
 
-> 最近更新：2026-12-02　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
+> 最近更新：2026-12-03　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
 > 本页只写"现在怎样"，旧内容直接改掉或删掉；历史看 GitHub 的 issue、PR、Releases 和 git log。
 
 ## 版本
 
 | | 版本 | 说明 |
 |---|---|---|
-| 线上 https://game.lightup.host | v0.76 | 从 `main` 部署（2026-12-02） |
+| 线上 https://game.lightup.host | v0.76 | 从 `main` 部署（2026-12-03） |
 | `main` | v0.76 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
 
 ## 进行中
