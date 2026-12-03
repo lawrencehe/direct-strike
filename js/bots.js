@@ -945,7 +945,8 @@ Game.Bots = (function () {
     // 出生保护的护盾外壳（#162）：保护期间罩着、跟着人走；保护结束（时间到或开枪）胀开散掉再拿掉
     updateShell(dt) {
       const S = Game.Config.spawnProtect.shell;
-      if (this.protect > 0 && this.alive) {
+      // 小队对战不罩外壳：无敌范围是出生点上的光柱（Manager.updateFields，#203）
+      if (this.protect > 0 && this.alive && this.mgr.mode !== 'squad') {
         if (!this.shell) {
           this.shell = new THREE.Mesh(shellGeometry(), shellMaterial().clone());
           this.shell.scale.set(S.size[0], S.size[1], S.size[0]);
@@ -1013,6 +1014,8 @@ Game.Bots = (function () {
       this.respawns = [];                 // 小队对战：等着重生的 NPC [{ team, t 还剩几秒 }]（#187）
       this.lastSpawn = {};                // 每队上次用的出生点，不连着两次同一个（#145）
       this.ghosts = 0;                    // 小队对战：出生保护中（半透明）的 NPC 有几个，变了就刷新玩家能打到的物体（#191）
+      if (this.fields) for (const fd of this.fields.values()) fd.dispose();
+      this.fields = new Map();            // 小队对战：出生点上的无敌光柱，人（玩家 / NPC）→ SpawnField（#203）
       this.effects.clear();
       if (this.onChange) this.onChange();
     }
@@ -1054,7 +1057,7 @@ Game.Bots = (function () {
         used.push(s);
         const at = this.jitter(s);
         const b = new Bot(this, at.x, at.z, s.yaw, stats, this.pickGuns(), 1 - me);
-        b.home = s;
+        b.home = { x: at.x, y: s.y || 0, z: at.z };   // 开局位置错开过，无敌范围以它实际站的地方算；按出生点算的话错开超过 1 米的一出生就在范围外、保护当场没了（#202、#203）
         this.bots.push(b);
       }
       this.updateHud();
@@ -1091,6 +1094,21 @@ Game.Bots = (function () {
     protectTime() {
       const P = Game.Config.spawnProtect;
       return this.mode === 'squad' ? P.squad.time : P.time;
+    }
+
+    // 小队对战的无敌光柱（#203）：保护中的人（玩家和 NPC）出生点上立一根，不跟人走；保护一结束（到时间、走出去、跳起来、开枪、扔雷）就胀开散掉
+    updateFields(dt) {
+      const T = Game.Config.spawnProtect.squad.time;
+      for (const a of [this.player, ...this.bots]) {
+        if (!this.ghost(a)) continue;
+        const at = a === this.player ? a.spawn : a.home, old = this.fields.get(a);
+        if (!at || (old && old.at === at && !old.ending)) continue;
+        if (old) old.dispose();   // 上一条命的光柱还没散完又出生了
+        this.fields.set(a, new SpawnField(this.scene, at));
+      }
+      for (const [a, fd] of this.fields) {
+        if (fd.update(dt, this.ghost(a) ? a.protect / T : 0)) { fd.dispose(); this.fields.delete(a); }
+      }
     }
 
     // 小队对战里出生保护中的人（玩家或 NPC，#191）：半透明，子弹从身上穿过去，NPC 不把他当目标。对决和波次照旧
@@ -1467,6 +1485,7 @@ Game.Bots = (function () {
           if (this.ghost(b)) ghosts++;
         }
         if (ghosts !== this.ghosts) { this.ghosts = ghosts; if (this.onChange) this.onChange(); }
+        this.updateFields(dt);
         // 等着重生的 NPC：倒计时到了在自己那一头避开敌人出生（#187）
         for (const r of this.respawns) {
           r.t -= dt;
@@ -1543,6 +1562,117 @@ Game.Bots = (function () {
     });
     return _shellMat;
   }
+  // 无敌光柱（#203）：小队对战里出生点上立着的半透明圆柱（半径 spawnProtect.squad.radius），人在里面无敌，走出去就结束。
+  // 筒壁：底部亮、往上淡，光环一圈圈往上升，竖纹慢慢转，轮廓边缘亮；顶上一道亮边按剩余时间往下降，亮边以上只剩淡淡一层（一眼看出还剩多久）。
+  // 地面：一个圆盘，边上一圈亮线、里面一道扫描光转着、一圈圈波纹往外扩。都是叠加混合、不写深度、两面都画（玩家自己站在里面看的是内壁）。
+  // 几何体共用；材质每根光柱各拿一份克隆（同一个着色器程序）
+  let _fieldGeo = null, _fieldMat = null;
+  function fieldAssets() {
+    if (_fieldGeo) return { geo: _fieldGeo, mat: _fieldMat };
+    const F = Game.Config.spawnProtect.squad.field;
+    const wall = new THREE.CylinderGeometry(1, 1, 1, 64, 1, true);
+    wall.translate(0, 0.5, 0);
+    const floor = new THREE.CircleGeometry(1, 64);
+    floor.rotateX(-Math.PI / 2);
+    _fieldGeo = { wall, floor };
+    const uniforms = () => ({ color: { value: new THREE.Color(F.color) }, opacity: { value: F.opacity }, time: { value: 0 }, left: { value: 1 }, fade: { value: 1 } });
+    const common = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide };
+    _fieldMat = {
+      wall: new THREE.ShaderMaterial({
+        ...common, uniforms: uniforms(),
+        vertexShader: `
+          varying vec3 vN; varying vec3 vV; varying float vY; varying float vU;
+          void main() {
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vN = normalize(normalMatrix * normal); vV = -mv.xyz; vY = position.y; vU = uv.x;
+            gl_Position = projectionMatrix * mv;
+          }`,
+        fragmentShader: `
+          uniform vec3 color; uniform float opacity; uniform float time; uniform float left; uniform float fade;
+          varying vec3 vN; varying vec3 vV; varying float vY; varying float vU;
+          void main() {
+            float edge = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.5);
+            float base = mix(0.42, 0.05, smoothstep(0.0, 1.0, vY));
+            float foot = smoothstep(0.07, 0.0, vY);
+            float rings = smoothstep(0.8, 1.0, 0.5 + 0.5 * sin((vY * 4.0 - time * 1.3) * 6.2832)) * 0.3 * (1.0 - 0.6 * vY);
+            float streak = smoothstep(0.88, 1.0, 0.5 + 0.5 * sin(vU * 6.2832 * 18.0 + time * 0.9)) * 0.16;
+            float a = base + foot * 0.6 + rings + streak + edge * 0.3;
+            a *= vY > left ? 0.14 : 1.0;
+            float lid = smoothstep(0.03, 0.0, abs(vY - left));
+            a += lid * 0.9;
+            gl_FragColor = vec4(color * (0.75 + lid + foot * 0.5), a * opacity * fade);
+          }`,
+      }),
+      floor: new THREE.ShaderMaterial({
+        ...common, uniforms: uniforms(),
+        vertexShader: `
+          varying vec2 vP;
+          void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `
+          uniform vec3 color; uniform float opacity; uniform float time; uniform float left; uniform float fade;
+          varying vec2 vP;
+          void main() {
+            float r = length(vP);
+            float rim = smoothstep(0.86, 0.97, r) * smoothstep(1.0, 0.985, r);
+            float sweep = pow(fract(atan(vP.y, vP.x) / 6.2832 - time * 0.45), 5.0) * 0.35 * r;
+            float w = fract(time * 0.6);
+            float wave = smoothstep(0.05, 0.0, abs(r - w)) * (1.0 - w) * 0.35;
+            float a = 0.1 + rim * 0.8 + sweep + wave;
+            gl_FragColor = vec4(color, a * opacity * fade * (0.45 + 0.55 * left));
+          }`,
+      }),
+    };
+    return { geo: _fieldGeo, mat: _fieldMat };
+  }
+  class SpawnField {
+    constructor(scene, at) {
+      const { geo, mat } = fieldAssets();
+      const C = Game.Config.spawnProtect.squad;
+      this.scene = scene;
+      this.at = at;            // 立在哪个出生点上
+      this.ending = false;     // 保护结束了，正在胀开散掉
+      this.endT = 0;
+      this.wall = new THREE.Mesh(geo.wall, mat.wall.clone());
+      this.floor = new THREE.Mesh(geo.floor, mat.floor.clone());
+      this.root = new THREE.Group();
+      this.root.add(this.wall, this.floor);
+      this.root.position.set(at.x, (at.y || 0) + 0.04, at.z);
+      this.wall.scale.set(C.radius, C.field.height, C.radius);
+      this.floor.scale.set(C.radius, 1, C.radius);
+      this.wall.renderOrder = this.floor.renderOrder = 2;
+      scene.add(this.root);
+    }
+
+    // left：保护还剩几成（1 → 0），0 = 结束了。返回 true 表示散完了、可以拿掉
+    update(dt, left) {
+      const C = Game.Config.spawnProtect.squad;
+      if (left <= 0) this.ending = true;
+      let fade = 1;
+      if (this.ending) {
+        this.endT += dt;
+        const k = Math.min(1, this.endT / C.field.breakTime);
+        const grow = C.radius * (1 + 0.45 * k);
+        this.wall.scale.set(grow, C.field.height * (1 - 0.25 * k), grow);
+        this.floor.scale.set(grow, 1, grow);
+        fade = (1 - k) * (1 + 1.2 * (1 - k));   // 先亮一下再散
+        if (k >= 1) return true;
+      }
+      for (const m of [this.wall, this.floor]) {
+        const u = m.material.uniforms;
+        u.time.value += dt;
+        u.fade.value = fade;
+        if (!this.ending) u.left.value = Math.min(1, left);
+      }
+      return false;
+    }
+
+    dispose() {
+      this.scene.remove(this.root);
+      this.wall.material.dispose();
+      this.floor.material.dispose();
+    }
+  }
+
   // 队友头顶的标记（#187）：蓝色倒三角，隔着墙也看得见（不做深度测试），大小按屏幕算、不随距离变。
   // 是 UI 不是模型，用画布画一张小贴图，所有队友共用；每个队友一份材质（dispose 时释放）
   let _markerTex = null;
@@ -1569,10 +1699,12 @@ Game.Bots = (function () {
     const m = new THREE.Mesh(shellGeometry(), shellMaterial());
     m.position.copy(camera.position);
     m.position.z -= 3;
+    const { geo, mat } = fieldAssets();   // 小队对战的无敌光柱（#203）
+    m.add(new THREE.Mesh(geo.wall, mat.wall), new THREE.Mesh(geo.floor, mat.floor));
     scene.add(m);
     renderer.compile(scene, camera);
     scene.remove(m);
   }
 
-  return { Manager, abilities, levelStats, precompileShield };
+  return { Manager, abilities, levelStats, precompileShield, SpawnField };
 })();
