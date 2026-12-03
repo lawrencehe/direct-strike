@@ -672,16 +672,20 @@ Game.World = (function () {
         }
         const upper = st.below && tall && !sandbagStack({ ...o, y: y - 0.9 }).below;   // 叠着的上面那道：模型已经由下面那道摆了
         const ds = sandbagProfile(upper ? tall : part);
-        const box = (len, h, dep, y0) => (o.alongZ ? [dep, h, len] : [len, h, dep]).concat([o.x, y0, o.z]);
-        addBlocker(...box(o.len, H, ds.move, y));
+        // 朝向：对称的墙按位置随机掉个头（同一排的墙看着不一样）；单边收坡的墙（ds.lean，#191）陡面默认朝 +z（南），flip 朝北
+        const rot = (o.alongZ ? Math.PI / 2 : 0) + (ds.lean ? (o.flip ? Math.PI : 0) : ((Math.round(o.x + o.z) & 1) ? Math.PI : 0));
+        // off：截面中心沿墙厚方向的偏移（模型坐标 +z），按朝向转到世界坐标
+        const box = (len, h, dep, y0, off = 0) => (o.alongZ ? [dep, h, len] : [len, h, dep])
+          .concat([o.x + off * Math.sin(rot), y0, o.z + off * Math.cos(rot)]);
+        addBlocker(...box(o.len, H, ds.move, y, ds.moveOff || 0));
         if (upper) return;
-        for (const [y0, y1, dep, len] of ds.shoot) addShootProxy(...box(len, y1 - y0, dep, y + y0));
+        for (const [y0, y1, dep, len, off] of ds.shoot) addShootProxy(...box(len, y1 - y0, dep, y + y0, off || 0));
         // 套一层组再摆：压缩过的 glb 靠节点自己的位移和缩放还原顶点坐标，不能直接改节点的 position
         const obj = new THREE.Group();
         obj.userData.prop = 'sandbags';
         obj.add(part.clone());
         obj.position.set(o.x, y, o.z);
-        obj.rotation.y = (o.alongZ ? Math.PI / 2 : 0) + ((Math.round(o.x + o.z) & 1) ? Math.PI : 0);
+        obj.rotation.y = rot;
         obj.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
         scene.add(obj);
       },

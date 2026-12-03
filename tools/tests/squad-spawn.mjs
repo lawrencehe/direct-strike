@@ -148,6 +148,11 @@ r = await p.evaluate(() => {
   game.weapon.onShot(); const shot = P.protect;
   P.reset(game.bots.protectTime()); tick(0.05);
   game.weapon.onThrow(); const thrown = P.protect;
+  // 跳起来（#191：跳起来眼睛变高，能从掩体顶上看出去）
+  P.reset(game.bots.protectTime()); P.position.set(sp.x, 0, sp.z); tick(0.05);
+  const beforeJump = P.protect;
+  P.velocity.y = Game.Config.player.jumpSpeed; P.onGround = false; tick(0.05);
+  const jumped = P.protect;
   // NPC 走出出生圈
   const b = game.bots.spawnBot(Game.Bots.levelStats('average'), null, [], 1);
   b.update = Object.getPrototypeOf(b).update.bind(b);
@@ -157,12 +162,13 @@ r = await p.evaluate(() => {
   // 到时间结束
   P.reset(game.bots.protectTime()); P.position.set(sp.x, 0, sp.z);
   tick(Game.Config.spawnProtect.squad.time + 0.1);
-  return { start, inside, outside, shot, thrown, bIn, bOut, timeUp: P.protect };
+  return { start, inside, outside, shot, thrown, beforeJump, jumped, bIn, bOut, timeUp: P.protect };
 });
 check(r.start.player === 3 && r.start.max === 3 && r.start.bots.every((t) => t === 3), '小队对战出生保护 3 秒（玩家和 NPC）', r.start);
 check(r.inside > 0 && r.outside === 0, '玩家走出出生圈：保护立刻结束（圈里不结束）', r);
 check(r.bIn > 0 && r.bOut === 0, 'NPC 走出出生圈：保护立刻结束', r);
 check(r.shot === 0 && r.thrown === 0, '开枪、扔雷：保护立刻结束', r);
+check(r.beforeJump > 0 && r.jumped === 0, '跳起来：保护立刻结束（站着不动不结束）', r);
 check(r.timeUp === 0, '3 秒到了结束', r.timeUp);
 r = await p.evaluate(() => {
   game.startMode('duel');
@@ -230,9 +236,9 @@ r = await p.evaluate(() => {
   const P = game.player, sp = P.spawn, R = Game.Config.spawnProtect.squad.radius;
   P.position.set(sp.x + R - 0.3, 0, sp.z); game.economy.update(0.01); const inA = game.economy.inZone;
   P.position.set(sp.x + R + 0.3, 0, sp.z); game.economy.update(0.01); const inB = game.economy.inZone;
-  return { radius: game.economy.radius, inA, inB };
+  return { radius: game.economy.radius, inA, inB, R };
 });
-check(r.radius === 1.5 && r.inA && !r.inB, '小队对战的购买圈和出生圈一样大（1.5 米）', r);
+check(r.radius === r.R && r.R === 1 && r.inA && !r.inB, '小队对战的购买圈和出生圈一样大（半径 1 米、直径 2 米）', r);
 
 // 截图：保护中半透明的敌人
 await p.evaluate(() => {

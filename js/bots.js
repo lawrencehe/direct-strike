@@ -1459,6 +1459,8 @@ Game.Bots = (function () {
         const R = Game.Config.spawnProtect.squad.radius;
         const out = (a, h) => !!h && (Math.hypot(a.position.x - h.x, a.position.z - h.z) > R || Math.abs(a.position.y - (h.y || 0)) > 1.5);
         if (this.player.protect > 0 && out(this.player, this.player.spawn)) this.player.protect = 0;
+        // 跳起来也结束（#191）：跳起来眼睛变高，能从出生点掩体顶上看出去。NPC 不会跳，只管玩家
+        if (this.player.protect > 0 && !this.player.onGround && this.player.velocity.y > 1) this.player.protect = 0;
         let ghosts = 0;
         for (const b of this.bots) {
           if (b.protect > 0 && b.alive && out(b, b.home)) b.protect = 0;

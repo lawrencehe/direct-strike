@@ -16,13 +16,14 @@
 #   'rot'         写成 rot 字段（弧度，任意角度）
 #   'yaw'         写成 yaw 字段（出生点朝向，0 朝北）
 #   ('alongZ', 1) 转 90° 时写 alongZ: true（只认 90° 的倍数）
+#   ('alongZ', 1, 'flip') 同上，再转 180° 时写 flip: true（单边收坡、分正反面的沙袋墙，#191）
 #   ('alongX', 0) 不转时写 alongX: true，转 90° 时 false
 
 # 物体（layout.objects）
 OBJECTS = {
     'container':   dict(label='集装箱', shape='inst', rot=('alongZ', 1), fields=['x', 'y', 'z', 'alongZ', 'color', 'label'], size=(6, 2.6, 2.44)),
     'jersey':      dict(label='隔离墩', shape='inst', rot=('alongX', 0), fields=['x', 'z', 'alongX'], size=(2.4, 0.85, 0.5)),
-    'sandbags':    dict(label='沙袋墙', shape='inst', rot=('alongZ', 1), fields=['len', 'h?', 'x', 'y?', 'z', 'alongZ?'], size=(3, 0.9, 0.6)),
+    'sandbags':    dict(label='沙袋墙', shape='inst', rot=('alongZ', 1, 'flip'), fields=['len', 'h?', 'x', 'y?', 'z', 'alongZ?', 'flip?'], size=(3, 0.9, 0.6)),
     'barrel':      dict(label='油桶', shape='inst', rot=None, fields=['x', 'z', 'material'], size=(0.6, 0.9, 0.6)),
     'barrelLying': dict(label='倒着的油桶', shape='inst', rot=None, fields=['x', 'z'], size=(0.9, 0.6, 0.9)),
     'ammoCrates':  dict(label='弹药箱堆', shape='inst', rot=('alongZ', 1), fields=['x', 'z', 'alongZ?'], size=(1.24, 1.02, 1.02)),
@@ -69,9 +70,10 @@ MATERIALS = {
     'rubber': (0.08, 0.08, 0.09), 'barrelRed': (0.54, 0.18, 0.14), 'barrelBlue': (0.18, 0.31, 0.48), 'barrelGrey': (0.37, 0.39, 0.40),
 }
 BARREL_PAINTS = ['barrelRed', 'barrelBlue', 'barrelGrey']
-SANDBAG_LENS = [2, 3, 4]
+SANDBAG_LENS = [2, 3, 4, 5]
 # 沙袋墙高度（#141）：0.9 是默认的齐腰墙（不写进文件），1.5 是站着能看过去、蹲下挡住的高墙，游戏里是 len_<长>_h15 模型
-SANDBAG_HEIGHTS = [0.9, 1.5]
+# 2.0 是单边收坡的出生点掩体（len_5_h20，陡面朝南、flip 朝北，#191）
+SANDBAG_HEIGHTS = [0.9, 1.5, 2.0]
 
 # 物体类型的显示顺序（Blender 面板上"添加"按钮）
 ADD_OBJECTS = ['container', 'jersey', 'sandbags', 'barrel', 'barrelLying', 'ammoCrates', 'tires', 'palletStack', 'truck', 'lampPost', 'box', 'blocker']

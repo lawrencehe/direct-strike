@@ -90,7 +90,7 @@ def _set_fields(o, kind, d):
     """地图里的字段 → obj.ds；不认识的放进 extra"""
     p = o.ds
     p.kind = kind
-    known = {'id', 'type', 'x', 'y', 'z', 'size', 'pos', 'rot', 'yaw', 'w', 'd', 'h', 'r', 'len', 'alongX', 'alongZ', 'colliders'}
+    known = {'id', 'type', 'x', 'y', 'z', 'size', 'pos', 'rot', 'yaw', 'w', 'd', 'h', 'r', 'len', 'alongX', 'alongZ', 'flip', 'colliders'}
     if 'color' in d: p['color'] = d['color']
     if 'label' in d: p.label = d['label']
     if 'model' in d: p['model'] = d['model']
@@ -145,10 +145,11 @@ def _rot_from(spec, d):
         return 0
     if r in ('rot', 'yaw'):
         return d.get(r, 0) or 0
-    field, when0 = r
+    field, when0 = r[:2]
     v = bool(d.get(field))
-    # ('alongZ', 1)：alongZ 为真时转 90°；('alongX', 0)：alongX 为真时不转
-    return (HALF_PI if v else 0) if when0 == 1 else (0 if v else HALF_PI)
+    # ('alongZ', 1)：alongZ 为真时转 90°；('alongX', 0)：alongX 为真时不转；第三项（flip）为真时再转 180°
+    a = (HALF_PI if v else 0) if when0 == 1 else (0 if v else HALF_PI)
+    return a + (math.pi if len(r) > 2 and d.get(r[2]) else 0)
 
 
 def _empty(name, key, c):
@@ -445,7 +446,7 @@ def _ordered(fields, d):
     for f in fields:
         k = f.rstrip('?')
         if k in d and d[k] is not None:
-            if f.endswith('?') and d[k] in (0, False) and k in ('y', 'rot', 'alongZ'):
+            if f.endswith('?') and d[k] in (0, False) and k in ('y', 'rot', 'alongZ', 'flip'):
                 continue
             out[k] = d[k]
     return out
@@ -464,9 +465,11 @@ def _dump_one(o, warns):
             d[r] = rot
         elif r:
             q = _quarter_warn(o, rot, warns)
-            field, when0 = r
+            field, when0 = r[:2]
             odd = q % 2 == 1
             d[field] = odd if when0 == 1 else not odd
+            if len(r) > 2:
+                d[r[2]] = q % 4 >= 2
     elif shape == 'box':
         lo, hi = _aabb(o)
         for ax in (o.rotation_euler.z,):

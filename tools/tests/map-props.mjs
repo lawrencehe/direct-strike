@@ -84,7 +84,8 @@ for (const o of map.objects.filter((q) => q.type === 'sandbags' && !sbUpper(q)))
   const m = props.find((q) => q.type === 'sandbags' && near((q.min[0] + q.max[0]) / 2, o.x, 0.3) && near((q.min[2] + q.max[2]) / 2, o.z, 0.3) && near(q.min[1], y, 0.1));
   const size = m && [m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2]].map((v) => +v.toFixed(2));
   const [along, across] = size ? (o.alongZ ? [size[2], size[0]] : [size[0], size[2]]) : [];
-  const ok = m && near(m.min[1], y, 0.05) && near(along, o.len, 0.4) && size[1] > H - 0.05 && size[1] < H + 0.2 && across > 0.85 && across < (H > 1 ? 1.5 : 1.3);
+  // 出生点掩体（高 2，#191）墙底厚 1.5，鼓出来的袋子算上到 1.8
+  const ok = m && near(m.min[1], y, 0.05) && near(along, o.len, 0.4) && size[1] > H - 0.05 && size[1] < H + 0.2 && across > 0.85 && across < (H >= 2 ? 1.8 : H > 1 ? 1.5 : 1.3);
   check(ok, `沙袋墙 (${o.x}, ${y}, ${o.z}) 落地，长、高、厚对得上`, size || '没找到');
 }
 
@@ -136,7 +137,8 @@ check(proxyOk === proxyAll, '集装箱、隔离墩的碰撞盒和换模型前的
 // 沙袋墙挡人的方块（#132）：每道一个，长 len、高 0.9（高墙按 h，#141），厚度取墙底（叠起来的两道一样厚，墙上没有能站的台阶）
 const sbBoxes = map.objects.filter((q) => q.type === 'sandbags').map((o) => {
   const y = o.y || 0;
-  const b = boxes.find((b) => near((b[0] + b[3]) / 2, o.x, 0.01) && near((b[2] + b[5]) / 2, o.z, 0.01) && near(b[1], y, 0.01) && near(b[4], y + (o.h || 0.9), 0.01));
+  const c = o.h >= 2 ? 0.1 : 0.01;   // 单边收坡的出生点掩体（#191）截面不对称，挡人的方块中心偏一点
+  const b = boxes.find((b) => near((b[0] + b[3]) / 2, o.x, c) && near((b[2] + b[5]) / 2, o.z, c) && near(b[1], y, 0.01) && near(b[4], y + (o.h || 0.9), 0.01));
   if (!b) return null;
   const [along, across] = o.alongZ ? [b[5] - b[2], b[3] - b[0]] : [b[3] - b[0], b[5] - b[2]];
   return near(along, o.len, 0.01) && across > 0.85 && across < (o.h ? 1.5 : 1.3) ? +across.toFixed(2) : null;
