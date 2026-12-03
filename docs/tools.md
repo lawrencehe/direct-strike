@@ -217,7 +217,7 @@ tools/mac.sh blender -b --version
 tools/mac.sh sync                         # 只同步
 tools/mac.sh prune                        # 删掉本机已经没有的 worktree 在 Mac 上的目录
 SYNC_FULL=1 tools/mac.sh sync             # 不信本机的同步记录，逐个比对一遍（见下面"一条 SSH 做完"）
-tools/mac-link.sh install | status        # 开发机常驻到 Mac 的 SSH 连接（换开发机时装一次，#192）
+tools/mac-link.sh install | status        # 开发机常驻到 Mac 的 SSH 连接（换开发机、改了这个脚本后装一次，#192、#199）
 ```
 
 - 每个 worktree 在 Mac 上一个目录（`~/direct-strike/<worktree 名>`），和 astra 一样；新 worktree 第一次用时从已有的目录复制一份当基准（连 node_modules），只传不一样的文件，约 2 秒（下面"一条 SSH 做完"）。
@@ -250,12 +250,40 @@ tools/mac-link.sh install | status        # 开发机常驻到 Mac 的 SSH 连�
 - **同步按内容比较**（md5 清单；老办法 `rsync -c`）：各 worktree 签出文件的修改时间不一样，按大小和时间比会把没改的文件也当成改过的整个重传（#176）。
 - **中文文件名**：`git ls-files` 默认把中文路径加引号转义，rsync 认不出来报 `link_stat … failed`；`remote.sh` 用 `-z` / `--from0` 传文件列表（#158）。
 
-### 常驻连接（#192）
+### 常驻连接（#192、#199）
 
 开发机上的 systemd 用户服务 `ds-ssh-macmini`（`tools/mac-link.sh install` 装）一直挂着一条到 Mac 的 SSH 主连接，`remote.sh` 的 ssh / rsync 都走它（同一个 `ControlPath`），用的时候不用再握手。
-保活：ssh 一退出 2 秒后重连，不限次数（`StartLimitIntervalSec=0`）；心跳 10 秒一次，3 次没回（约 30 秒）判定断线重连。开发机开了 linger，不登录、重启后也会起来。
-实测强杀主连接后约 7 秒恢复（2 秒等待加一次握手）。服务没在跑时 `remote.sh` 自己临时建连接（空闲 5 分钟断开），只是第一条命令要多等一次握手。
-查看：`tools/mac-link.sh status`；日志：`journalctl --user -u ds-ssh-macmini`。
+服务跑的是 `mac-link.sh run`（装的时候复制到 `~/.local/share/direct-strike/` 的一份，所以**改了脚本要重跑 `install`**）：起 ssh，再看护它。一退出 2 秒后重启，不限次数（`StartLimitIntervalSec=0`）；开发机开了 linger，不登录、重启后也会起来。
+
+两种检查，管的事不一样：
+
+| | 查什么 | 怎么查 | 不通时 |
+|---|---|---|---|
+| 心跳（ssh 的 `ServerAlive`） | 到 Mac 通不通 | 走网络，10 秒一次 | 3 次没回（约 30 秒）ssh 退出，服务重启 |
+| 看护（`run` 里的循环，#199） | 有没有主连接可以复用 | 不走网络，每 10 秒 `ssh -O check` 问本地套接字 | 服务退出重启 |
+
+只靠心跳不够（#199）：服务重连时正好有 `remote.sh` 在跑，两条 ssh 都想当主连接，握手慢的那条发现套接字已经被对方建了，
+就退成不带复用的普通连接（日志里 `ControlSocket … already exists, disabling multiplexing`）。它通着、心跳正常、服务显示 active，但谁也复用不了；
+对方那条空闲 5 分钟退出后就没有主连接了，出过一次 14 小时没人发现。现在这种情况下看护会让服务退出重来。
+
+实测：强杀主连接后约 7 秒恢复（2 秒等待加一次握手）；删掉套接字后十几秒内恢复（最多等一个看护间隔，再加重启和握手）。
+服务没在跑时 `remote.sh` 自己临时建连接（空闲 5 分钟断开），只是第一条命令要多等一次握手。
+查看：`tools/mac-link.sh status`；日志：`journalctl --user -u ds-ssh-macmini`。测试：`node tools/tests/mac-link.mjs`（要真连 Mac，不进全跑，改这个脚本时手动跑；用临时的套接字，不碰正在跑的服务）。
+
+**这台开发机上别的项目也能用这条连接**：`~/.ssh/config` 的 `Host macmini` 段指到同一个套接字，任何目录下的 `ssh macmini`、`rsync`、`scp` 都自动复用，不用改各自的脚本。
+这段配置在仓库外面，换开发机时要自己加：
+
+```
+Host macmini
+    ControlMaster auto
+    ControlPath /run/user/%i/ds-ssh-%C
+    ControlPersist 300
+    ServerAliveInterval 10
+    ServerAliveCountMax 3
+```
+
+不用再做连接池：一条 SSH 连接上本来就能同时开多个会话（sshd 默认 10 个），瓶颈是跨境带宽，多开几条连接不会更快。
+别的项目往 Mac 传文件时注意，两个 rsync 同时传有一个会被断掉（上面的坑），`remote.sh` 的 flock 只管本项目。
 
 ### 一条 SSH 做完（#192）
 
