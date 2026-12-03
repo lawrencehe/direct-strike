@@ -158,10 +158,13 @@ Game.Bots = (function () {
       this.box = new THREE.Box3();
       this.updateBox();
 
-      this.model = Game.Character.create(guns);
+      const ally = team === manager.player.team;   // 队友（#187）：身上有识别灯、头顶有箭头，敌人都没有（#190）
+      this.model = Game.Character.create(guns, { iff: ally });
       for (const m of this.model.hitMeshes) m.userData.bot = this;
       manager.scene.add(this.model.root);
-      this.marker = team === manager.player.team ? allyMarker() : null;   // 队友头顶的蓝色标记（#187）
+      this.marker = ally ? allyMarker() : null;
+      this.markerT = 0;                // 多久后再查一次"你看不看得见这个队友"
+      this.markerSeen = false;
       if (this.marker) manager.scene.add(this.marker);
       this.syncModel(0);
     }
@@ -926,10 +929,7 @@ Game.Bots = (function () {
 
       // 交战时枪口跟着目标抬高/压低，其他时候平举
       const foe = this.foe && this.foe.alive ? this.foe : null;
-      if (this.marker) {
-        this.marker.visible = this.alive;
-        this.marker.position.set(this.pos.x, this.pos.y + Game.Config.squad.marker.height, this.pos.z);
-      }
+      if (this.marker) this.updateMarker(dt);
       if (cl) {
         this.aimPoint.set(this.pos.x - cl.nx, this.pos.y + 10, this.pos.z - cl.nz);
         this.model.aimAt(this.aimPoint);
@@ -941,6 +941,23 @@ Game.Bots = (function () {
         this.model.aimAt(null);
       }
       this.model.update(dt);
+      this.model.updateIff(dt, this.mgr.camera);
+    }
+
+    // 队友头顶的箭头（#190）：近处看得见人时变淡（身上有灯），远处或被墙挡住时全亮。身上没挂上灯（方块小人、灯没下载好）就一直全亮
+    updateMarker(dt) {
+      const M = Game.Config.squad.marker, cam = this.mgr.camera;
+      this.marker.visible = this.alive;
+      this.marker.position.set(this.pos.x, this.pos.y + M.height, this.pos.z);
+      this.markerT -= dt;
+      if (this.markerT <= 0) {
+        this.markerT = 0.2;
+        this.markerSeen = this.mgr.hasLineOfSight(cam.getWorldPosition(_mk1), _mk2.set(this.pos.x, this.pos.y + 1.2, this.pos.z));
+      }
+      const d = cam.getWorldPosition(_mk1).distanceTo(this.pos);
+      const k = this.markerSeen && this.model.iffLit ? THREE.MathUtils.smoothstep(d, M.nearDist, M.farDist) : 1;
+      const want = M.nearOpacity + (1 - M.nearOpacity) * k, mat = this.marker.material;
+      mat.opacity = dt > 0 ? mat.opacity + (want - mat.opacity) * Math.min(1, dt * 6) : want;
     }
 
     // 出生保护的护盾外壳（#162）：保护期间罩着、跟着人走；保护结束（时间到或开枪）胀开散掉再拿掉
@@ -1677,8 +1694,9 @@ Game.Bots = (function () {
     }
   }
 
-  // 队友头顶的标记（#187）：蓝色倒三角，隔着墙也看得见（不做深度测试），大小按屏幕算、不随距离变。
-  // 是 UI 不是模型，用画布画一张小贴图，所有队友共用；每个队友一份材质（dispose 时释放）
+  // 队友头顶的标记（#187、#190）：绿色双箭头（朝下），隔着墙也看得见（不做深度测试），大小按屏幕算、不随距离变。
+  // 是 UI 不是模型，用画布画一张小贴图，所有队友共用；每个队友一份材质（各自的不透明度，dispose 时释放）
+  const _mk1 = new THREE.Vector3(), _mk2 = new THREE.Vector3();
   let _markerTex = null;
   function allyMarker() {
     const M = Game.Config.squad.marker;
@@ -1686,9 +1704,11 @@ Game.Bots = (function () {
       const c = document.createElement('canvas');
       c.width = c.height = 64;
       const g = c.getContext('2d');
-      g.beginPath(); g.moveTo(8, 14); g.lineTo(56, 14); g.lineTo(32, 54); g.closePath();
-      g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = 'rgba(0, 0, 0, 0.75)'; g.stroke();
-      g.fillStyle = M.color; g.fill();
+      g.lineJoin = 'miter'; g.lineCap = 'butt';
+      for (const [w, col] of [[15, 'rgba(0, 0, 0, 0.7)'], [9, M.color]]) {   // 先画深色的边，再画箭头
+        g.lineWidth = w; g.strokeStyle = col;
+        for (const y of [10, 30]) { g.beginPath(); g.moveTo(9, y); g.lineTo(32, y + 20); g.lineTo(55, y); g.stroke(); }
+      }
       _markerTex = new THREE.CanvasTexture(c);
       _markerTex.encoding = THREE.sRGBEncoding;
     }

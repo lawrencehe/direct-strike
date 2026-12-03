@@ -51,6 +51,43 @@ Game.Character = (function () {
     return cache[path].then((r) => !!r);
   }
 
+  // 敌我识别灯（#190，config.squad.iff）：一个小 glb，里面按名字取 strobe / stick 两个物体。所有队友共用网格和材质
+  let iff = null, iffLoad = null;
+  function loadIff() {
+    const I = Game.Config.squad.iff;
+    if (!iffLoad) {
+      iffLoad = Game.Assets.ensure(I.model).then(() => new Promise((resolve) => {
+        if (!THREE.GLTFLoader) { resolve(false); return; }
+        new THREE.GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(I.model, (gltf) => {
+          // 发光部分不受光照和色调映射影响，晴天也是纯色；壳用模型自带的深色材质
+          const glow = new THREE.MeshBasicMaterial({ color: I.color, toneMapped: false });
+          const parts = {};
+          gltf.scene.traverse((o) => {
+            if (!o.isMesh) return;
+            if (o.material.name === 'iff_glow') o.material = glow;
+            o.userData.shared = true;
+            o.castShadow = false;
+          });
+          for (const o of gltf.scene.children) parts[o.name] = o;
+          // 光晕贴图：中间亮、往外淡的圆
+          const c = document.createElement('canvas');
+          c.width = c.height = 64;
+          const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+          gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,255,255,0.75)');
+          gr.addColorStop(0.5, 'rgba(255,255,255,0.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+          const halo = new THREE.SpriteMaterial({
+            map: new THREE.CanvasTexture(c), color: I.color, opacity: I.glow.opacity, transparent: true,
+            blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false,
+          });
+          iff = { parts, halo };
+          resolve(true);
+        }, undefined, (err) => { console.warn('识别灯模型加载失败，队友身上没有灯', err); resolve(false); });
+      }), () => false);
+    }
+    return iffLoad;
+  }
+
   // 所有形象的文件路径
   function paths() { return Object.values(Game.Config.loadout.npc).map((n) => n.model); }
 
@@ -275,6 +312,7 @@ Game.Character = (function () {
   }
 
   const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
+  const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q1 = new THREE.Quaternion(), _e1 = new THREE.Euler();
 
   // ---------------- glTF 士兵 ----------------
   // 小队对战的出生保护（#191）：身体半透明。只改这个 NPC 自己的材质（flashMats，各自 clone 过的），枪的材质是共用的不动。
@@ -291,7 +329,7 @@ Game.Character = (function () {
   }
 
   class SoldierModel {
-    constructor(guns, asset) {
+    constructor(guns, asset, opts = {}) {
       const { gltf } = asset;
       this.gait = asset.gait;
       this.root = new THREE.Group();
@@ -362,6 +400,8 @@ Game.Character = (function () {
         bone.add(holder);
         this.hitMeshes.push(m);
       }
+
+      if (opts.iff) this.addIff();
 
       this.pitch = 0;
       this.flash = 0;
@@ -438,6 +478,67 @@ Game.Character = (function () {
     setWeapon(key, show = true) { equip(this, key, show); }
     setGhost(opacity) { setGhost(this.flashMats, opacity); }
 
+    // 敌我识别灯（#190）：按 config.squad.iff.mounts 把灯挂到骨骼上。要在模型刚建好、还站直没动的时候挂：
+    // mounts 的位置是"人站直时离骨骼多远"，这里换算成骨骼自己的坐标（骨骼带缩放，一起抵消掉），之后跟着骨骼动。
+    // 光晕是 root 下的 Sprite，每帧在 updateIff 里挪到灯的位置（往镜头挪一点）、按距离定大小
+    addIff() {
+      if (!iff || this.iff) return;
+      const I = Game.Config.squad.iff, rad = Math.PI / 180;
+      this.root.updateMatrixWorld(true);
+      this.iff = [];
+      for (const mt of I.mounts) {
+        const bone = findBone(this.armature, mt.bone), src = iff.parts[mt.part];
+        if (!bone || !src) continue;
+        const holder = new THREE.Group();
+        _m1.compose(bone.getWorldPosition(_v1).add(_v2.fromArray(mt.pos)),
+          _q1.setFromEuler(_e1.set(mt.rot[0] * rad, mt.rot[1] * rad, mt.rot[2] * rad, 'YXZ')), _v3.set(1, 1, 1));
+        holder.matrix.copy(_m2.copy(bone.matrixWorld).invert()).multiply(_m1);
+        holder.matrix.decompose(holder.position, holder.quaternion, holder.scale);
+        const light = src.clone(true);
+        light.position.set(0, 0, 0); light.quaternion.identity();
+        holder.add(light);
+        bone.add(holder);
+        const halo = new THREE.Sprite(iff.halo);
+        halo.userData.shared = true;
+        halo.visible = false;
+        this.root.add(halo);
+        this.iff.push({ holder, halo, all: !!mt.all, strobe: mt.part === 'strobe' });
+      }
+      this.iffT = Math.random() * 10;
+    }
+
+    // 灯开 / 关（阵亡就关，#190）
+    setIff(on) {
+      if (!this.iff) return;
+      for (const l of this.iff) { l.holder.visible = on; if (!on) l.halo.visible = false; }
+      this.iffOn = on;
+    }
+    get iffLit() { return !!this.iff && this.iff.length > 0 && this.iffOn !== false; }
+
+    // 每帧：光晕跟着灯走。朝镜头的那几盏才亮（背对镜头的缩没），远处不小于 minScreen
+    updateIff(dt, camera) {
+      if (!this.iff || this.iffOn === false) return;
+      const G = Game.Config.squad.iff.glow;
+      this.iffT += dt;
+      const perMeter = 2 * Math.tan(camera.fov * Math.PI / 360);   // 1 米远处屏幕有多高（米）
+      const pulse = 1 - G.pulse[0] * (0.5 + 0.5 * Math.sin(this.iffT * G.pulse[1] * Math.PI * 2));
+      camera.getWorldPosition(_v4);
+      for (const l of this.iff) {
+        l.holder.updateWorldMatrix(true, false);
+        const p = _v1.setFromMatrixPosition(l.holder.matrixWorld);
+        const n = _v2.setFromMatrixColumn(l.holder.matrixWorld, 2).normalize();
+        const to = _v3.copy(_v4).sub(p), d = to.length();
+        to.multiplyScalar(1 / Math.max(d, 1e-3));
+        const dot = n.dot(to);
+        const f = l.all ? THREE.MathUtils.smoothstep(dot, -0.75, -0.2) : THREE.MathUtils.smoothstep(dot, -0.05, 0.4);
+        l.halo.visible = f > 0.02;
+        if (!l.halo.visible) continue;
+        p.addScaledVector(to, Math.min(G.lift, d * 0.5));
+        l.halo.position.copy(this.root.worldToLocal(p));
+        l.halo.scale.setScalar(Math.max(G.size, d * perMeter * G.minScreen) * f * (l.strobe ? pulse : 1));
+      }
+    }
+
     hitFlash() { this.flash = 1; }
 
     // 中弹往后缩（没死时）：上半身顺着子弹方向往后一仰再回来，打头时头多甩一下。
@@ -476,6 +577,7 @@ Game.Character = (function () {
     // hit: { part, point, dir, force, vel, explosion, colliders }，详见 ragdoll.js
     die(hit = {}) {
       this.dead = true;
+      this.setIff(false);   // 阵亡灯就灭（#190）
       for (const a of Object.values(this.actions)) a.paused = true;
       this.ragdoll = new Game.Ragdoll.Soldier(this.root, (n) => findBone(this.armature, n), this.rifle, hit);
       if (!this.ragdoll.ok) this.ragdoll = null;
@@ -649,6 +751,9 @@ Game.Character = (function () {
     getMuzzle(out) { return this.rifle.muzzle.getWorldPosition(out); }
     setWeapon(key, show = true) { equip(this, key, show); }
     setGhost(opacity) { setGhost([...this.flashMats, this.helmetMat], opacity); }
+    setIff() {}              // 方块小人没有识别灯（#190），队友只看头顶的箭头
+    updateIff() {}
+    get iffLit() { return false; }
     hitFlash() { this.flash = 1; }
 
     // 备用小人没有骨骼，做不了布娃娃：朝子弹方向整个倒下，爆头 / 爆炸时带一点腾空
@@ -703,13 +808,14 @@ Game.Character = (function () {
   // guns = { rifle: key, pistol: key }：手上拿哪两把枪（loadout 里的名字）
   // 形象从已经下载好的里随机挑一个（#90），一个都没有就用方块小人
   // model.label 是形象的名字（loadout.npc 的 name），死后对手卡片上写它（#162）
-  function create(guns) {
+  // opts.iff：身上挂敌我识别灯（小队对战的队友，#190）
+  function create(guns, opts = {}) {
     const p = pick();
-    const model = p ? new SoldierModel(guns, p[1]) : new BlockModel(guns);
+    const model = p ? new SoldierModel(guns, p[1], opts) : new BlockModel(guns);
     const npc = p && Object.values(Game.Config.loadout.npc).find((n) => n.model === p[0]);
     model.label = npc ? npc.name : '敌人';
     return model;
   }
 
-  return { load, create, paths, precompileHelmets };
+  return { load, loadIff, create, paths, precompileHelmets };
 })();
