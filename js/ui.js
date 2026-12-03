@@ -460,7 +460,7 @@ Game.UI.MODES = {
     title: '小队对战', en: 'SQUAD', sub: '带一名 NPC 队友打 2v2', npc: true,
     desc: '你和一名 NPC 队友对阵两名 NPC。队友头顶有蓝色标记，会跟着你、看到敌人自己开火；打不到队友，手雷也不炸队友。两队各在自己那头出生，刚出生几秒半透明无敌，出生点上罩着一根光柱，走出光柱、跳起来、开枪或扔雷就结束；买枪的橙色圈比光柱大，出了光柱还能买。队友的击杀算我方，先拿到指定击杀数的一队获胜。',
     tags: () => [`${Game.UI.squadSize()}v${Game.UI.squadSize()}`, `对手 · ${Game.UI.levelName()}`, `先到 ${Game.Config.duel.winScore} 杀`, `阵亡 ${Game.Config.squad.respawnDelay} 秒重生`],
-    goal: (k) => `我方先拿到 ${Game.Config.duel.winScore} 次击杀（队友的也算）。头顶蓝色三角的是队友，打不到他；出生在出生点按 ${k('quickBuy')} 一键买主武器。`,
+    goal: (k) => `我方先拿到 ${Game.Config.duel.winScore} 次击杀（队友的也算）。身上有绿灯、头顶有绿色箭头的是队友，打不到他；敌人身上什么标记都没有；出生在出生点按 ${k('quickBuy')} 一键买主武器。`,
   },
   waves: {
     title: '波次生存', en: 'WAVES', sub: '敌人一波比一波多', npc: true,

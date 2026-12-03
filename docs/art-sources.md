@@ -13,6 +13,7 @@
 | 第一人称手臂 | `models/arm/arm.glb` | H.John CC0（问题见 #35） |
 | 枪 | `models/gun/ak47.glb`、`m4.glb`、`sg.glb` | Sketchfab / H.John，CC0 |
 | 枪 | `models/gun/sniper.glb`（#110） | 负责人用 Tripo 生成（#109 的概念图），`assets-src/models/gun/sniper/build.py` 加工 |
+| 装备 | `models/gear/iff-light.glb`：队友身上的敌我识别灯（爆闪灯 + 荧光棒，#190） | 自制（Blender 脚本，不带贴图） |
 | 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩、集装箱直梯（#144）是 Blender 脚本建的；中央平台、弹药箱、油桶、军用卡车（#155）是 Tripo 底模修整的；沙袋墙是 TripoSG（Colab）生成的四种袋子垒的（#132） | 自制 / Tripo（#72）/ TripoSG（MIT） |
 | 地图 yard 材质 | `maps/yard/textures/`：沥青、水泥地、脏水泥、泥土，各有颜色 2k + 法线 1k + 粗糙度 1k；环境光 `env.hdr` | Poly Haven CC0 |
 | 天气 | `weather/rain-dusk/sky.webp` | Poly Haven CC0 |

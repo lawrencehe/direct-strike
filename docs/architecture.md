@@ -191,8 +191,13 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   - **计分和重生**：`score.player / score.bot` 在小队对战里是我方 / 敌方的杀数。打死对方的人给那一队加一分（`teamScored`），被自己的雷炸死不加；玩家被敌人打死敌方加一分。
     先到 `duel.winScore` 的一队赢，走和对决一样的 `onDuelEnd`（慢动作、徽章、结算）。死了的 NPC 进 `respawns` 排队，`squad.respawnDelay` 秒后在自己那一头重生；玩家的重生在 `main.js`（和对决同一套）。
   - **队友**：巡逻时离玩家超过 `followFar` 就跑过去，到 `followNear` 以内停下，在玩家附近的巡逻点之间走动（`nextNavPoint` 的 toward 给玩家位置）；看到敌人照常交火。玩家死了就自己巡逻。
-    头顶一个蓝色倒三角（`allyMarker`，Sprite，不做深度测试、隔墙可见、大小不随距离变）。队友和敌人用同一批形象，现在只靠这个标记认人（按服装区分在 #190 讨论）。
-    阵亡时在 `takeDamage` 里马上关掉：NPC 死后 `update` 提前返回、不再走 `syncModel`，跟着人走的东西要在死的那一刻自己收（#210）。
+  - **敌我识别**（#190，参数在 `config.squad.iff` / `marker`）：不靠服装（以后卖皮肤、服装能混穿，`decisions.md`），队友身上挂识别灯、头顶有箭头，敌人什么都没有。
+    识别灯是一个小 glb（`assets/models/gear/iff-light.glb`，里面 `strobe` 爆闪灯、`stick` 荧光棒两个物体），`Character.create(guns, { iff: true })` 时由 `SoldierModel.addIff` 按 `iff.mounts` 挂到骨骼上
+    （背 `Spine2`、头盔后 `Head`、两肩 `LeftShoulder / RightShoulder`），跟着骨骼动，换什么形象都在。**要在模型刚建好、还站直的时候挂**：`mounts` 的位置是"站直时离骨骼多远"，换算成骨骼自己的坐标（抵消 Mixamo 骨骼的 0.01 缩放）。
+    灯很小，远处靠光晕：每盏灯一个叠加混合的 Sprite（做深度测试，被墙和身体挡住就看不见，不透视），`updateIff` 每帧挪到灯的位置、往镜头挪 `glow.lift`，背对镜头的缩没，远处不小于 `glow.minScreen`；
+    发光材质和光晕不参与色调映射（`toneMapped: false`），晴天也是纯色。网格、材质所有队友共用（`userData.shared`，NPC 释放时不动）。方块小人没有灯。灯没下载好时队友没有灯、箭头一直全亮。
+    头顶的绿色双箭头（`allyMarker`，Sprite，不做深度测试、隔墙可见、大小不随距离变）在 `Bot.updateMarker` 里按"你看不看得见他"（每 0.2 秒一次射线）和距离变淡：近处看得见时 `nearOpacity`，`farDist` 以外或被挡住时全亮。
+    阵亡时灯（`model.die` → `setIff(false)`）和箭头（`takeDamage`）马上关掉：NPC 死后 `update` 提前返回、不再走 `syncModel`，跟着人走的东西要在死的那一刻自己收（#210）。
   - **击杀图标**：只有你打死的（和 NPC 被自己的雷炸死）才出；小队对战里别的 NPC 打死的不出，看计分牌。
   NPC 能力分层（#154，参数在 `config.bots.skill`）：每个 NPC 带六项能力 `bot.stats`（枪法 / 反应 / 察觉 / 跟枪 / 身法 / 战术，0 ~ 100），
   出生时 `abilities(stats)` 按 `skill.effects` 插值成实际数值 `bot.ab`（散布、瞄头概率、点射、反应时间、视野、感知间隔、听声范围、转身、横移、丢雷概率、推算时长、搜索时长…），

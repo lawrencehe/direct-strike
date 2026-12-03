@@ -83,6 +83,7 @@ Game.Main = (function () {
       const files = [
         `maps/${C.map}.json`, ...A.under(`assets/maps/${mapId}/`), ...Game.World.weatherDirs().flatMap(A.under),
         C.weapons.rifle.model, C.weapons.pistol.model, C.weapons.arms.model, ...A.under(C.audio.samples.dir), npcModel,
+        mode === 'squad' ? C.squad.iff.model : null,   // 队友的识别灯（#190）
       ].filter(Boolean);
       const total = await A.prefetch(files, (got, all) => bar(0.85 * got / all, `下载资源 ${MB(got)} / ${MB(all)} MB`));
       // 2. 解码、创建场景（没有清单时下载也在这一步，进度按件数算）
@@ -90,6 +91,7 @@ Game.Main = (function () {
       const loads = [Game.World.loadMap(C.map), Game.GunModel.loadGun(C.weapons.rifle.model),
         Game.GunModel.loadGun(C.weapons.pistol.model), Game.GunModel.loadArms()];
       if (npc) loads.push(Game.Character.load(npcModel));
+      if (mode === 'squad') loads.push(Game.Character.loadIff());
       let done = 0;
       const text = A.version ? '准备场景…' : '加载中…';
       bar(head, text);
@@ -480,6 +482,7 @@ function startGame(mapData, { input, audio, hud, ui }) {
   // 没下载完的不会被挑到（character.js 的 create）
   ui.npcReady = false;
   ui.npcNote = 'NPC 模型加载中…';
+  Game.Character.loadIff();   // 识别灯很小，从别的模式进来的也在后台备好（#190）
   Promise.all(Game.Character.paths().map((p) => Game.Character.load(p))).then((oks) => {
     ui.setNpcReady(oks.some(Boolean));
     Game.Character.precompileHelmets(renderer, scene, camera);

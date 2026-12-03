@@ -1,6 +1,7 @@
 // #187 的针对性测试：小队对战（2v2：你 + 1 个 NPC 队友 对 2 个 NPC）
-//   1. 开局：一个队友（0 队）在你身边、头顶有蓝色标记，两个敌人（1 队）在对面那一头；玩家的子弹打不到队友（shootables 里没有）
+//   1. 开局：一个队友（0 队）在你身边、头顶有标记，两个敌人（1 队）在对面那一头；玩家的子弹打不到队友（shootables 里没有）
 //      队友阵亡后标记马上消失，重生回来又有（#210）
+//      敌我识别（#190）：队友身上挂着识别灯（朝你的那几盏有光晕）、敌人没有；阵亡灯就灭；头顶箭头近处看得见时变淡、远了全亮
 //   2. NPC 互打：队友和敌人面对面，会互相开枪，打死了给对方那队加分，不出你的击杀图标
 //   3. 友军伤害关着：队友的雷不炸你，你的雷不炸队友；敌人的雷照样炸你，你的雷照样炸敌人
 //   4. 队友跟着你：你跑远了它会跟过来
@@ -16,6 +17,7 @@ const p = g.page;
 let fails = 0;
 const check = (ok, name, v) => { if (!ok) fails++; console.log(ok ? 'PASS' : 'FAIL', name, v === undefined ? '' : JSON.stringify(v)); };
 
+await p.evaluate(() => Game.Character.loadIff());   // 识别灯是后台下载的，等它好了再开局
 await p.evaluate(() => {
   game.ui.show(null);
   game.input.locked = false;
@@ -46,6 +48,7 @@ let r = await p.evaluate(() => {
     n: game.bots.bots.length, ally: ally.length, foes: foes.length,
     allyDist: ally.map((b) => +dist(b.pos, game.player.position).toFixed(2)),
     marker: ally.every((b) => b.marker && b.marker.visible) && foes.every((b) => !b.marker),
+    iff: { ally: ally.map((b) => (b.model.iff || []).length), lit: ally.every((b) => b.model.iffLit), foes: foes.map((b) => (b.model.iff || []).length), mounts: Game.Config.squad.iff.mounts.length },
     foeZ: foes.map((b) => +b.pos.z.toFixed(1)), playerZ: game.player.position.z,
     allyShootable: ally.some((b) => b.meshes.some((m) => sh.has(m))), foeShootable: foes.every((b) => b.meshes.some((m) => sh.has(m))),
     hud: document.querySelectorAll('#wave-info.duel .st').length, mode: Game.UI.MODES.squad.title,
@@ -53,7 +56,8 @@ let r = await p.evaluate(() => {
 });
 check(r.n === 4 - 1 && r.ally === 1 && r.foes === 2, '开局：1 个队友 + 2 个敌人', r);
 check(r.allyDist.every((d) => d < 3), '队友出生在你身边（3 米内）', r.allyDist);
-check(r.marker, '队友头顶有蓝色标记，敌人没有');
+check(r.marker, '队友头顶有标记，敌人没有');
+check(r.iff.ally.every((n) => n === r.iff.mounts) && r.iff.lit && r.iff.foes.every((n) => n === 0), '队友身上挂着识别灯，敌人没有', r.iff);
 check(r.foeZ.every((z) => Math.sign(z) !== Math.sign(r.playerZ) && Math.abs(z) > 5), '敌人在对面那一头出生', r.foeZ);
 check(!r.allyShootable && r.foeShootable, '玩家的子弹打不到队友，打得到敌人', { ally: r.allyShootable, foe: r.foeShootable });
 check(r.hud === 2, '计分牌两边都有状态行（队友 / 敌人）', r.hud);
@@ -69,16 +73,40 @@ r = await p.evaluate(() => {
   const A = ally[0];
   for (const f of foes) f.update = () => false;   // 敌人冻住，重生的队友不会马上又被打死
   const before = A.marker.visible;
+  // 识别灯和箭头（#190）：队友站在你面前 3 米、背对你——背上的灯有光晕，箭头变淡；挪到 40 米外——箭头全亮
+  const P = game.player, M = Game.Config.squad.marker;
+  const N = game.world.navPoints.filter((n) => !n.y), mgr = game.bots;
+  A.update = () => false;
+  const stand = (lo, hi) => {   // 你和队友站到一对互相看得见、相距 lo ~ hi 米的巡逻点上，队友背对你
+    let pair = null;
+    for (const a of N) for (const b of N) {
+      const d = dist(a, b);
+      if (!pair && d > lo && d < hi && mgr.hasLineOfSight(new THREE.Vector3(a.x, 1.6, a.z), new THREE.Vector3(b.x, 1.2, b.z))) pair = [a, b];
+    }
+    const [a, b] = pair;
+    P.position.set(a.x, 0, a.z); P.yaw = Math.atan2(-(b.x - a.x), -(b.z - a.z)); P.pitch = 0; P.update(0, game.input); game.camera.updateMatrixWorld(true);
+    A.pos.set(b.x, 0, b.z); A.yaw = P.yaw; A.vel.set(0, 0, 0); A.updateBox(); A.markerT = 0;
+    for (let i = 0; i < 90; i++) A.syncModel(1 / 60);
+  };
+  stand(3, 6);
+  const iff = { nearSeen: A.markerSeen, near: +A.marker.material.opacity.toFixed(2), want: M.nearOpacity, halos: A.model.iff.filter((l) => l.halo.visible).length, shown: A.model.iff.every((l) => l.holder.visible) };
+  stand(M.farDist + 2, M.farDist + 14);
+  iff.far = +A.marker.material.opacity.toFixed(2);
+  delete A.update;
   A.takeDamage(999, { byBot: true, attacker: foes[0] });
+  iff.dead = { lit: A.model.iffLit, shown: A.model.iff.some((l) => l.holder.visible || l.halo.visible) };
   const atDeath = A.marker.visible;
   tick(0.5);
   const corpse = { still: game.bots.bots.includes(A), marker: A.marker.visible };
   tick(Game.Config.squad.respawnDelay);
   const B = game.bots.bots.find((b) => b.team === 0 && b.alive);
-  return { before, alive: A.alive, atDeath, corpse, back: !!B && B !== A && B.marker.visible, old: A.marker.visible };
+  return { iff, before, alive: A.alive, atDeath, corpse, back: !!B && B !== A && B.marker.visible, old: A.marker.visible };
 });
 check(r.before && !r.alive && !r.atDeath && r.corpse.still && !r.corpse.marker && !r.old, '队友阵亡后头顶标记马上消失，尸体上方没有', r);
 check(r.back, '重生的队友头顶有标记', r.back);
+check(r.iff.shown && r.iff.halos >= 1 && r.iff.halos < 4, '队友背对你：朝你的识别灯有光晕，背着你的没有', r.iff);
+check(r.iff.nearSeen && Math.abs(r.iff.near - r.iff.want) < 0.05 && r.iff.far > 0.95, '头顶箭头：近处看得见时变淡，远了全亮', r.iff);
+check(!r.iff.dead.lit && !r.iff.dead.shown, '队友阵亡识别灯就灭', r.iff.dead);
 
 // ---- 2. NPC 互打 ----
 // 玩家"死"掉退出（敌人只能打队友），一个敌人挪走冻住；在巡逻点里找一对互相看得见、8 ~ 16 米的点，队友和敌人面对面站
@@ -201,9 +229,9 @@ r = await p.evaluate(() => {
   const duel = game.bots.bots.map((b) => b.team);
   game.startMode('waves');
   const waves = game.bots.bots.map((b) => b.team);
-  return { duel, waves, marker: game.bots.bots.some((b) => b.marker) };
+  return { duel, waves, marker: game.bots.bots.some((b) => b.marker || b.model.iff) };
 });
-check(r.duel.length === 1 && r.duel.every((t) => t === 1) && r.waves.every((t) => t === 1) && !r.marker, '对决、波次里 NPC 都是敌人、没有标记', r);
+check(r.duel.length === 1 && r.duel.every((t) => t === 1) && r.waves.every((t) => t === 1) && !r.marker, '对决、波次里 NPC 都是敌人、没有标记和识别灯', r);
 
 // 计分牌截图
 await p.evaluate(() => { const { foes } = squad(); game.bots.score.player = 2; game.bots.score.bot = 1; game.bots.updateHud(); foes[0].takeDamage(999, { part: 'body' }); tick(0.5); });
