@@ -6,7 +6,8 @@
 //   出生只有手枪，主武器要买；死了主武器跟人一起没了（#90）。原则：出生后一定买得起主武器——
 //     开局 startMoney，钱跟着整局走，死了不清零，重生时不足 startMoney 补到 startMoney，而 startMoney ≥ 主武器的价格。
 //   赏金：只看最后一击是怎么打死的（爆头 / 枪打身体或腿 / 手雷炸死），NPC 被自己的雷炸死不算。钱有上限，到了上限再打死人也不涨。
-//   购买区：玩家这条命出生的那个点，周围 buyRadius 米内，地上有一圈橙色的环。
+//   购买区：玩家这条命出生的那个点，周围 buyRadius 米内，地上有一圈橙色的环，环里绕着出生点喷几个购物车标识（#203）。
+//     所有模式一样大；小队对战的出生无敌范围（出生点上的光柱，bots.js）比它小，是另一回事。
 //   进了购买区，屏幕左侧滑出一个购物车图标（带购买键的键帽），能买得起东西时亮橙色，买不起时变灰；不写文字提示。
 //
 // 两个购买菜单（#81、#90）：
@@ -40,7 +41,7 @@ Game.Economy = class Economy {
 
     // 出生点地上的环。一开始就放进场景（材质提前编译，不在开局时卡一下），不用的时候透明度 0
     const cfg = Game.Config.economy;
-    this.radius = cfg.buyRadius;   // 购买圈半径：小队对战小一些（spawnProtect.squad.radius，出生圈和购买圈是同一个圈，#191）
+    this.radius = cfg.buyRadius;   // 购买区半径，所有模式一样（#203）
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(this.radius - 0.12, this.radius, 48),
       new THREE.MeshBasicMaterial({ color: 0xff5f00, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })
@@ -48,6 +49,20 @@ Game.Economy = class Economy {
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.renderOrder = 1;
     scene.add(this.ring);
+    // 环里地上喷的购物车标识（#203）：和 HUD 左侧的购物车是同一个图形，绕着出生点摆 buyMark.count 个（站在正中间时脚下的看不见，所以不放中间）。
+    // 图标的上方都朝圈心：从场上走回来买东西时，靠近自己这边的几个看着是正的。是界面标识不是模型，用画布画一张小贴图
+    const M = cfg.buyMark;
+    this.markMat = new THREE.MeshBasicMaterial({ map: Economy.cartTexture(M.color), transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+    this.mark = new THREE.Group();
+    const markGeo = new THREE.PlaneGeometry(M.size, M.size);
+    for (let i = 0; i < M.count; i++) {
+      const a = (i + 0.5) / M.count * Math.PI * 2, m = new THREE.Mesh(markGeo, this.markMat);
+      m.position.set(Math.sin(a) * M.dist, 0, Math.cos(a) * M.dist);
+      m.rotation.set(-Math.PI / 2, 0, a);
+      m.renderOrder = 1;
+      this.mark.add(m);
+    }
+    scene.add(this.mark);
 
     // 负责人定的原则：出生后一定买得起主武器（#90）
     const L = Game.Config.loadout;
@@ -60,17 +75,11 @@ Game.Economy = class Economy {
     this.enabled = true;
     this.free = mode === 'range';
     this.money = Game.Config.economy.startMoney;
-    const r = mode === 'squad' ? Game.Config.spawnProtect.squad.radius : Game.Config.economy.buyRadius;
-    if (r !== this.radius) {
-      this.radius = r;
-      this.ring.geometry.dispose();
-      this.ring.geometry = new THREE.RingGeometry(r - 0.12, r, 48);
-    }
     this.close();
     this.inZone = false;
     this.hud.setBuyCue(null);
     this.showMoney();
-    this.ring.material.opacity = 0;
+    this.ring.material.opacity = this.markMat.opacity = 0;
   }
 
   showMoney() { this.hud.setMoney(this.money, this.enabled && !this.free); }
@@ -112,6 +121,8 @@ Game.Economy = class Economy {
     this.pulseT += dt;
     this.ring.position.set(spawn.x, spawn.y + 0.03, spawn.z);
     this.ring.material.opacity = (this.inZone ? 0.55 : 0.3) + Math.sin(this.pulseT * 3) * 0.08;
+    this.mark.position.set(spawn.x, spawn.y + 0.025, spawn.z);
+    this.markMat.opacity = this.ring.material.opacity + 0.25;
 
     const input = this.input;
     const key = (a) => Game.Input.bindingName(input.bindings[a]);
@@ -365,6 +376,26 @@ Game.Economy = class Economy {
     try { localStorage.setItem(Economy.CUSTOM_KEY, JSON.stringify(this.custom)); } catch (e) { /* 隐私模式下可能不可用 */ }
   }
 
+  // 地上的购物车标识的贴图（#203）：图形和 index.html 里 #buy-cue 的 svg 一样，黑色描边垫底，在浅色地面上也看得清
+  static cartTexture(color) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.scale(256 / 24, 256 / 24);
+    const body = new Path2D('M2 3h3l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.7a1.5 1.5 0 0 0 1.5-1.1L21 7H6.2');
+    g.lineJoin = g.lineCap = 'round';
+    for (const [style, width, r] of [['rgba(0, 0, 0, 0.55)', 2.8, 2.1], [color, 1.7, 1.6]]) {
+      g.strokeStyle = g.fillStyle = style;
+      g.lineWidth = width;
+      g.stroke(body);
+      for (const x of [9.5, 17]) { g.beginPath(); g.arc(x, 19.5, r, 0, Math.PI * 2); g.fill(); }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = 8;   // 贴在地上、斜着看，不开各向异性会糊
+    return tex;
+  }
+
   static loadCustom() {
     try {
       const v = JSON.parse(localStorage.getItem(Economy.CUSTOM_KEY) || '[]');
@@ -394,7 +425,7 @@ Game.Economy = class Economy {
   onPlayerDeath() {
     this.close();
     this.hud.setBuyCue(null);
-    this.ring.material.opacity = 0;
+    this.ring.material.opacity = this.markMat.opacity = 0;
   }
 
   // 重画菜单（买了东西、钱变了、换了分类）。光标和悬停在 hud.buyCursor 里每帧更新，不重画

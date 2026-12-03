@@ -139,10 +139,13 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   开局队友站在玩家身边（`spotNear`），敌人用 `pickSquadSpawn` 在对面那头挑。每队人数 `squadSize()` = `min(squad.size, 自家出生点数 − 1)`，首页的"2v2"标签也按它（`Game.UI.squadSize`）。
   出生保护：`player.protect` / `bot.protect` 是剩余秒数，`bots.protectTime()` 按模式给（对决、波次 `spawnProtect.time`，小队对战 `spawnProtect.squad.time`），
   玩家 `reset(秒数)` 时设（`protectMax` 记总时长，盾牌的倒计时环用），NPC 构造时设，各自 `update` 里扣。
-  小队对战里还有三条（#191）：走出出生圈（`spawnProtect.squad.radius`，NPC 的圈是 `bot.home`，玩家是 `player.spawn`）就清零，在 `Manager.update` 的小队分支里查；
+  小队对战里还有三条（#191）：走出无敌范围（出生点周围 `spawnProtect.squad.radius` 米；NPC 的中心是 `bot.home`——这条命实际出生时站的位置，开局错开过的按错开后的算，#202；玩家是 `player.spawn`）就清零，在 `Manager.update` 的小队分支里查；
   扔雷也清零（玩家 `weapon.onThrow`，NPC `startThrow`）；玩家跳起来（离地、往上的速度超过 1）也清零，同样在小队分支里查（跳起来眼睛能越过出生点的沙袋墙，NPC 不会跳）；保护中的人是"幽灵"（`Manager.ghost(a)`）——
   身体半透明（`model.setGhost(opacity)`，只改这个 NPC 自己克隆的材质 `flashMats`，枪的材质是共用的不动），子弹穿过去（玩家的 `shootables` 里没有它，`fireRay` 跳过它，挡不了队友的子弹），
   NPC 不把它当目标（`foesOf(a, true)` 去掉幽灵，`currentFoe` 也不再盯着）。幽灵的个数变了 `Manager` 调 `onChange` 刷新 `shootables`。
+  无敌范围画成出生点上的一根光柱（#203，`bots.js` 的 `SpawnField`，参数 `spawnProtect.squad.field`）：`Manager.updateFields` 给每个幽灵（玩家和 NPC）在它的中心立一根、不跟人走，
+  筒壁和地面圆盘各一个着色器（叠加混合、两面都画，玩家站在里面看的是内壁），`left` 是剩余时间的比例（顶上的亮边按它往下降），保护一结束胀开散掉再从场景拿掉；
+  `reset()` 时全清。小队对战里 NPC 不罩护盾外壳（`updateShell` 跳过），对决、波次没有光柱。着色器和外壳一起在 `precompileShield` 里预编译。
   期间 `takeDamage` 直接返回（NPC 返回 `null`，和"打尸体"一样没有命中反应）；自己开枪清零（玩家在 `main.js` 的 `weapon.onShot`，NPC 在 `fireRay`），
   投掷物不算（落地时保护早就过了）。NPC 身上罩护盾外壳（#162，`bot.updateShell`，`syncModel` 里调）：一个椭球网格（`spawnProtect.shell.size`），
   着色器只画边缘（菲涅尔）加一点往上走的横纹，叠加混合、不写深度，不挡射线（不在 `hitMeshes` 里）；保护结束后 `breakTime` 秒胀开散掉再从场景拿掉，
@@ -158,7 +161,8 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   买子弹进备弹（`weapon.addAmmo`），上限 `weapons.maxMags` 个弹匣按发数算（`ammoRoom`）。
   NPC 也有 `ammo` / `reserve`，开局和玩家一样，没有经济买不了；两把都空了 `outOfAmmo()`，交战时背离玩家跑开（#7）。
   购买区是这条命的出生点 `player.spawn` 周围 `economy.radius` 米（对决里每次重生的点不一样，环跟着走），地上的环一开始就放进场景、不用时透明度 0（避免中途编译材质）。
-  半径对决、波次是 `economy.buyRadius`，小队对战是出生圈的 `spawnProtect.squad.radius`（出生圈和购买圈是同一个圈，#191），`start(mode)` 时按模式换环的几何体。队友的圈不能买。
+  半径所有模式都是 `economy.buyRadius`，和小队对战的无敌范围（`spawnProtect.squad.radius`，更小）是两回事：出了光柱还能买（#203）。环里地上绕着出生点喷几个购物车标识
+  （`economy.buyMark`，`Economy.cartTexture` 用画布画的贴图，图形和 HUD 的购物车一样，透明度跟着环）。队友的圈不能买。
   商品：枪（`loadout` 的 key，`Economy.GUN_SLOT` 查是哪一格）、子弹（`rifle` / `pistol`）、投掷物；没有主武器时主武器子弹买不了（`hasGunFor`）。
   购买菜单（#81、#90）：`economy.menu` 是 `'classic'`（B）/ `'quick'`（F）/ `null`，界面由 `hud.setBuyMenu(view)` 画，每张卡带 `data-buy`（商品或 `pack0`…）。
   两个菜单都先读后吃数字键（槽位键默认就是数字键）。**F 只吃数字键**，鼠标、开火、滚轮都留给武器和视角（纯键盘，#90）；玩家中弹 `economy.onHurt` 关掉 F。

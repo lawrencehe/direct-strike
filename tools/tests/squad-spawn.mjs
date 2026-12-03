@@ -5,8 +5,9 @@
 //   4. 出生保护：3 秒；走出出生圈、开枪、扔雷立刻结束；对决里还是 1.2 秒、出圈不结束
 //   5. 保护中半透明、子弹穿过去（不能当肉盾）；结束后恢复
 //   6. NPC 不打、不追保护中的敌人
-//   7. 购买圈：小队对战里和出生圈一样大，对决不变
-// 用法（在仓库根目录）：node tools/tests/squad-spawn.mjs     截图在 tools/out/tests/squad-spawn-ghost.jpg
+//   7. 购买区和无敌范围分开（#203）：购买区所有模式一样大（economy.buyRadius），出了无敌光柱还能买；地上有购物车标识
+//   8. 无敌光柱（#203）：保护中的玩家和 NPC 出生点上各立一根（半径 = spawnProtect.squad.radius），不跟人走，保护结束散掉；小队对战不罩护盾外壳，对决没有光柱
+// 用法（在仓库根目录）：node tools/tests/squad-spawn.mjs     截图在 tools/out/tests/squad-spawn-{ghost,field,field-fp}.jpg
 import { mkdirSync } from 'node:fs';
 import { openGame } from '../lib/game-page.mjs';
 const OUT = new URL('../out/tests/', import.meta.url).pathname;
@@ -42,6 +43,17 @@ await p.evaluate(() => {
       if (d > lo && d < hi && game.bots.hasLineOfSight(V(a.x, 1.3, a.z), V(b.x, 1.3, b.z))) return [a, b];
     }
     return null;
+  };
+  // 截图用：在 at 周围找一个看得见它的机位（r 米远、h 米高），出生点都贴着掩体，随手定的机位常被挡住
+  window.viewOf = (at, r, h) => {
+    let best = null;
+    for (let i = 0; i < 24; i++) {
+      const a = i / 24 * Math.PI * 2, c = V(at.x + Math.sin(a) * r, h, at.z + Math.cos(a) * r);
+      if (Math.abs(c.x) > 17 || Math.abs(c.z) > 25) continue;
+      const n = [0.1, 1.0, 1.8].filter((y) => game.bots.hasLineOfSight(c, V(at.x, y, at.z))).length + (game.bots.isFree(c) ? 1 : 0);
+      if (!best || n > best.n) best = { c, n };
+    }
+    return best.c;
   };
   window.put = (o, q) => { if (o === game.player) game.player.position.set(q.x, 0, q.z); else { o.pos.set(q.x, 0, q.z); o.updateBox(); o.syncModel(0); o.model.root.updateMatrixWorld(true); } };
   window.park = (b, i) => { put(b, { x: 60 + i * 5, z: 60 }); b.update = () => false; };
@@ -188,7 +200,7 @@ r = await p.evaluate(() => {
   P.position.set(P.spawn.x + 2.5, 0, P.spawn.z); tick(0.05);
   return { t0, out: P.protect, bot: bot.protect, ghost: game.bots.ghost(bot), radius: game.economy.radius };
 });
-check(Math.abs(r.t0 - 1.2) < 1e-6 && r.out > 0 && !r.ghost && r.radius === Game_buyRadius(), '对决不变：1.2 秒、出圈不结束、不半透明、购买圈 3 米', r);
+check(Math.abs(r.t0 - 1.2) < 1e-6 && r.out > 0 && !r.ghost && r.radius === Game_buyRadius(), '对决不变：1.2 秒、出圈不结束、不半透明、购买圈 3.5 米', r);
 
 // ---- 5. 半透明、子弹穿过 ----
 r = await p.evaluate(() => {
@@ -242,15 +254,79 @@ r = await p.evaluate(() => {
 check(!r.during.targeted && r.during.hp === 100, 'NPC 看着保护中的你：不当目标、不开枪', r.during);
 check(r.after, '保护结束后 NPC 马上发现你', r);
 
-// ---- 7. 购买圈 ----
+// ---- 7. 购买区和无敌范围分开（#203） ----
 r = await p.evaluate(() => {
-  squad();
-  const P = game.player, sp = P.spawn, R = Game.Config.spawnProtect.squad.radius;
-  P.position.set(sp.x + R - 0.3, 0, sp.z); game.economy.update(0.01); const inA = game.economy.inZone;
-  P.position.set(sp.x + R + 0.3, 0, sp.z); game.economy.update(0.01); const inB = game.economy.inZone;
-  return { radius: game.economy.radius, inA, inB, R };
+  const { ally, foes } = squad();
+  [...ally, ...foes].forEach(park);
+  const P = game.player, sp = P.spawn, R = Game.Config.spawnProtect.squad.radius, B = Game.Config.economy.buyRadius, E = game.economy;
+  P.position.set(sp.x, 0, sp.z); tick(0.05);
+  const mark = { visible: E.mark.children.length === Game.Config.economy.buyMark.count && E.markMat.opacity > 0.3, at: dist(E.mark.position, sp), ring: dist(E.ring.position, sp), outer: E.ring.geometry.parameters.outerRadius };
+  // 走出光柱、还在购买区里：保护结束，照样能买
+  P.position.set(sp.x + R + 0.5, 0, sp.z); tick(0.05);
+  const mid = { protect: P.protect, inZone: E.inZone };
+  E.money = 2000; E.openMenu('quick');
+  const opened = E.menu;
+  E.close();
+  P.position.set(sp.x + B - 0.3, 0, sp.z); E.update(0.01); const inA = E.inZone;
+  P.position.set(sp.x + B + 0.3, 0, sp.z); E.update(0.01); const inB = E.inZone;
+  return { radius: E.radius, R, B, mark, mid, opened, inA, inB };
 });
-check(r.radius === r.R && r.R === 1 && r.inA && !r.inB, '小队对战的购买圈和出生圈一样大（半径 1 米、直径 2 米）', r);
+check(r.radius === r.B && r.mark.outer === r.B && r.B > r.R && r.inA && !r.inB, '小队对战的购买区和对决一样大（economy.buyRadius），比无敌范围大', r);
+check(r.mid.protect === 0 && r.mid.inZone && r.opened === 'quick', '走出无敌光柱、还在购买区里：保护结束，照样能开购买菜单', r);
+check(r.mark.visible && r.mark.at < 0.01 && r.mark.ring < 0.01, '购买区地上有一圈购物车标识，和环一起跟着出生点', r.mark);
+
+// ---- 8. 无敌光柱（#203） ----
+r = await p.evaluate(() => {
+  const { ally, foes } = squad();
+  const mgr = game.bots, P = game.player, C = Game.Config.spawnProtect.squad, E = foes[0];
+  for (const b of mgr.bots) b.update = (dt) => { if (b.protect > 0) b.protect = Math.max(0, b.protect - dt); b.syncModel(dt); return false; };
+  tick(0.1);
+  const fp = mgr.fields.get(P), fe = mgr.fields.get(E);
+  const start = {
+    n: mgr.fields.size, people: mgr.bots.length + 1,
+    player: !!fp && dist(fp.root.position, P.spawn), bot: !!fe && dist(fe.root.position, E.home),
+    radius: fp && fp.wall.scale.x, height: fp && fp.wall.scale.y, inScene: !!fp && fp.root.parent === game.scene,
+    shells: mgr.bots.filter((b) => b.shell).length,
+  };
+  // 人在光柱里挪动：光柱不跟着走；顶上的亮边随时间往下降
+  const left0 = fp.wall.material.uniforms.left.value;
+  P.position.set(P.spawn.x + C.radius * 0.6, 0, P.spawn.z); tick(1);
+  const moved = { still: dist(fp.root.position, P.spawn), left0, left1: fp.wall.material.uniforms.left.value, protect: P.protect };
+  // 走出去：开始散，散完拿掉
+  P.position.set(P.spawn.x + C.radius + 0.3, 0, P.spawn.z); tick(1 / 60);
+  const ending = fp.ending && mgr.fields.has(P);
+  tick(C.field.breakTime + 0.05);
+  const gone = !mgr.fields.has(P) && fp.root.parent === null;
+  // 到时间：所有光柱都没了
+  tick(C.time);
+  const allGone = mgr.fields.size;
+  // 重生：新出生点上重新立一根
+  P.setSpawn(mgr.playerSpawn()); P.reset(mgr.protectTime()); tick(0.05);
+  const again = mgr.fields.has(P) && dist(mgr.fields.get(P).root.position, P.spawn);
+  // 换模式：光柱清掉，对决不用光柱、还是护盾外壳
+  game.startMode('duel');
+  const bot = mgr.bots[0];
+  bot.update = (dt) => { bot.syncModel(dt); return false; };
+  tick(0.1);
+  return { start, moved, ending, gone, allGone, again, duel: { fields: mgr.fields.size, shell: !!bot.shell }, C: { radius: C.radius, height: C.field.height } };
+});
+// 开局的敌人位置会随机错开：无敌范围以实际站的地方算，不会一出生就在范围外丢了保护（#202）
+{
+  const lost = await p.evaluate(() => {
+    let lost = 0;
+    for (let i = 0; i < 30; i++) { squad(); game.bots.update(1 / 60); lost += game.bots.bots.filter((b) => !(b.protect > 0)).length; }
+    return lost;
+  });
+  check(lost === 0, '开局 30 次：没有 NPC 一出生就丢了保护', lost);
+}
+check(r.start.n === r.start.people && r.start.player < 0.01 && r.start.bot < 0.01 && r.start.inScene, '开局每个人（玩家和 NPC）的出生点上各立一根无敌光柱', r.start);
+check(r.start.radius === r.C.radius && r.C.radius === 1 && r.start.height === r.C.height, '光柱半径 1 米（直径 2 米）', r.start);
+check(r.start.shells === 0, '小队对战的 NPC 不再罩护盾外壳', r.start.shells);
+check(r.moved.still < 0.01 && r.moved.protect > 0 && r.moved.left1 < r.moved.left0 - 0.2, '人在光柱里走动：光柱不跟着走，顶上的亮边随时间下降', r.moved);
+check(r.ending && r.gone, '走出光柱：光柱胀开散掉、从场景里拿掉', r);
+check(r.allGone === 0, '3 秒到了所有光柱都消失', r.allGone);
+check(r.again !== false && r.again < 0.01, '重生后在新的出生点上重新立一根', r.again);
+check(r.duel.fields === 0 && r.duel.shell, '对决不变：没有光柱，NPC 还是护盾外壳', r.duel);
 
 // 截图：保护中半透明的敌人
 await p.evaluate(() => {
@@ -259,15 +335,40 @@ await p.evaluate(() => {
   const E = foes[0];
   E.update = (dt) => { E.protect = 3; game.bots.ghost(E) !== E.ghosted && (E.ghosted = true, E.model.setGhost(Game.Config.spawnProtect.squad.ghostOpacity)); E.updateShell(dt); E.syncModel(dt); return false; };
   game.player.alive = false;
-  game.camera.position.set(E.pos.x + 2.5, 1.6, E.pos.z + Math.sign(E.pos.z) * -2.5);
+  game.bots.updateFields(0.5);
+  game.camera.position.copy(viewOf(E.pos, 4, 1.7));
   game.camera.lookAt(E.pos.x, 1.0, E.pos.z);
   game.camera.updateMatrixWorld();
 });
 await p.waitForTimeout(800);
 await p.screenshot({ path: OUT + 'squad-spawn-ghost.jpg', type: 'jpeg', quality: 85 });
 
+// 截图（#203）：自己的出生点——购买区的环、地上的购物车标识、无敌光柱（旁观视角和自己站在里面看）
+const fieldShot = async (name, cam) => {
+  await p.evaluate((cam) => {
+    const { ally, foes } = squad();
+    [...ally, ...foes].forEach(park);
+    const P = game.player, sp = P.spawn;
+    P.position.set(sp.x, 0, sp.z); tick(0.6);
+    P.alive = false;   // 镜头不再跟着玩家
+    const far = viewOf(sp, cam.r, cam.h);
+    if (cam.inside) {   // 站在光柱里，朝开阔的那边看
+      game.camera.position.set(sp.x, 1.6, sp.z);
+      game.camera.lookAt(far.x, 0.9, far.z);
+    } else {
+      game.camera.position.copy(far);
+      game.camera.lookAt(sp.x, 0.7, sp.z);
+    }
+    game.camera.updateMatrixWorld();
+  }, cam);
+  await p.waitForTimeout(600);
+  await p.screenshot({ path: OUT + name + '.jpg', type: 'jpeg', quality: 85 });
+};
+await fieldShot('squad-spawn-field', { r: 6, h: 3 });
+await fieldShot('squad-spawn-field-fp', { r: 4, h: 1.6, inside: true });
+
 check(g.problems.length === 0, '控制台没有报错', g.problems);
 await g.close();
 console.log(fails ? `${fails} 项不通过` : '全部通过');
 process.exit(fails ? 1 : 0);
-function Game_buyRadius() { return 3; }
+function Game_buyRadius() { return 3.5; }

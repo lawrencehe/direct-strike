@@ -472,7 +472,7 @@ function startGame(mapData, { input, audio, hud, ui }) {
   player.update(0, input);
   menuShot();
   effects.precompile(renderer, camera);
-  Game.Bots.precompileShield(renderer, scene, camera);   // NPC 出生保护的护盾外壳（#162）
+  Game.Bots.precompileShield(renderer, scene, camera);   // NPC 出生保护的护盾外壳（#162）、小队对战的无敌光柱（#203）
   grenades.precompile(renderer, camera);
   frame();
 
