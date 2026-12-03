@@ -1074,10 +1074,11 @@ Game.Bots = (function () {
       return { x: p.x, z: p.z + 1.5 };
     }
 
-    // 出生点附近错开一点（1 米内），不卡进掩体
+    // 出生点附近错开一点，不卡进掩体。只有小队对战开局用：最多错到出生圈半径的 0.7 倍，错到圈外出生保护当场就没了（#201）
     jitter(s) {
+      const j = Game.Config.spawnProtect.squad.radius * 0.5;
       for (let k = 0; k < 6; k++) {
-        const q = { x: s.x + rand(-1, 1), z: s.z + rand(-1, 1) };
+        const q = { x: s.x + rand(-j, j), z: s.z + rand(-j, j) };
         if (this.isFree(q)) return q;
       }
       return { x: s.x, z: s.z };

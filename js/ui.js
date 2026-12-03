@@ -443,8 +443,9 @@ Game.UI.radarSvg = (axes, stats) => {
 // 现在选的对手等级的名字（#154）
 Game.UI.levelName = () => Game.Config.bots.skill.levels[Game.Config.bots.skill.level].name;
 
-// 小队对战每队几个人：按地图卡上限（bots.js 的 squadSize，#191），游戏还没建好时用 config 的值
-Game.UI.squadSize = () => (window.game ? window.game.bots.squadSize() : Game.Config.squad.size);
+// 小队对战每队几个人：按地图卡上限（bots.js 的 squadSize，#191），游戏还没建好时用 config 的值。
+// 要看 game.bots，不能只看 window.game：建好之前它是 <canvas id="game">（#201）
+Game.UI.squadSize = () => (window.game && window.game.bots ? window.game.bots.squadSize() : Game.Config.squad.size);
 
 // 模式介绍。只是界面文字，规则本身在 bots.js / main.js
 Game.UI.MODES = {

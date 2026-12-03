@@ -182,6 +182,16 @@ check(r.bIn > 0 && r.bOut === 0, 'NPC 走出出生圈：保护立刻结束', r);
 check(r.shot === 0 && r.thrown === 0, '开枪、扔雷：保护立刻结束', r);
 check(r.beforeJump > 0 && r.jumped === 0, '跳起来：保护立刻结束（站着不动不结束）', r);
 check(r.timeUp === 0, '3 秒到了结束', r.timeUp);
+// 出生时会在出生点附近随机错开一点，不能错到圈外，否则一出生保护就没了（#201）
+r = await p.evaluate(() => {
+  const R = Game.Config.spawnProtect.squad.radius;
+  let n = 0, out = 0, max = 0;
+  const see = (b) => { const d = Math.hypot(b.pos.x - b.home.x, b.pos.z - b.home.z); n++; max = Math.max(max, d); if (d > R - 0.2) out++; };
+  for (let i = 0; i < 12; i++) squad().foes.forEach(see);                                        // 开局
+  for (let i = 0; i < 60; i++) { const b = game.bots.spawnBot(Game.Bots.levelStats('average'), null, [], i % 2); see(b); b.dispose(); game.bots.bots.pop(); }   // 重生
+  return { n, out, max: +max.toFixed(2), R };
+});
+check(r.n > 80 && r.out === 0, 'NPC 开局和重生都站在自己的出生圈里（离圈边至少 0.2 米）', r);
 r = await p.evaluate(() => {
   game.startMode('duel');
   const P = game.player, bot = game.bots.bots[0];
@@ -235,8 +245,10 @@ r = await p.evaluate(() => {
   let targeted = false;
   for (let i = 0; i < 60; i++) { P.protect = 3; tick(1 / 30); P.position.set(b.x, 0, b.z); if (E.foe === P) targeted = true; }
   const during = { targeted, hp: P.health };
+  // NPC 没有目标时照常巡逻，会走到箱子后面、转过身去：发现你之前每帧放回原处、面朝你
+  const hold = () => { put(E, a); E.yaw = Math.atan2(-(b.x - a.x), -(b.z - a.z)); };
   P.protect = 0;
-  let t = 0; while (t < 3 && E.foe !== P) { tick(1 / 30); P.position.set(b.x, 0, b.z); t += 1 / 30; }
+  let t = 0; while (t < 3 && E.foe !== P) { hold(); tick(1 / 30); P.position.set(b.x, 0, b.z); t += 1 / 30; }
   return { during, after: E.foe === P, t: +t.toFixed(2) };
 });
 check(!r.during.targeted && r.during.hp === 100, 'NPC 看着保护中的你：不当目标、不开枪', r.during);
