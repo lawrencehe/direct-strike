@@ -219,6 +219,7 @@ Game.Bots = (function () {
       if (this.health <= 0) {
         this.alive = false;
         this.state = 'dead';
+        if (this.marker) this.marker.visible = false;   // 阵亡后不再走 syncModel，标记在这里关，不然会一直留在尸体上方（#210）
         this.model.setWeapon(this.weapon, true);   // 丢雷时死了，枪也要掉出来
         const head = hit.part === 'head';
         this.model.flash = 0;   // 闪红是"打中了但没死"的反馈，死的时候看血和动作

@@ -1,5 +1,6 @@
 // #187 的针对性测试：小队对战（2v2：你 + 1 个 NPC 队友 对 2 个 NPC）
 //   1. 开局：一个队友（0 队）在你身边、头顶有蓝色标记，两个敌人（1 队）在对面那一头；玩家的子弹打不到队友（shootables 里没有）
+//      队友阵亡后标记马上消失，重生回来又有（#210）
 //   2. NPC 互打：队友和敌人面对面，会互相开枪，打死了给对方那队加分，不出你的击杀图标
 //   3. 友军伤害关着：队友的雷不炸你，你的雷不炸队友；敌人的雷照样炸你，你的雷照样炸敌人
 //   4. 队友跟着你：你跑远了它会跟过来
@@ -61,6 +62,23 @@ await p.waitForTimeout(400);
 await p.evaluate(() => { const a = game.bots.bots.find((b) => b.team === 0); game.player.yaw = Math.atan2(-(a.pos.x - game.player.position.x), -(a.pos.z - game.player.position.z)); game.player.update(0, game.input); });
 await p.waitForTimeout(600);
 await p.screenshot({ path: OUT + 'squad-start.jpg', type: 'jpeg', quality: 85 });
+
+// 队友阵亡：标记马上消失，尸体还在的时候也不再出现；重生的队友有标记（#210）
+r = await p.evaluate(() => {
+  const { ally, foes } = squad();
+  const A = ally[0];
+  for (const f of foes) f.update = () => false;   // 敌人冻住，重生的队友不会马上又被打死
+  const before = A.marker.visible;
+  A.takeDamage(999, { byBot: true, attacker: foes[0] });
+  const atDeath = A.marker.visible;
+  tick(0.5);
+  const corpse = { still: game.bots.bots.includes(A), marker: A.marker.visible };
+  tick(Game.Config.squad.respawnDelay);
+  const B = game.bots.bots.find((b) => b.team === 0 && b.alive);
+  return { before, alive: A.alive, atDeath, corpse, back: !!B && B !== A && B.marker.visible, old: A.marker.visible };
+});
+check(r.before && !r.alive && !r.atDeath && r.corpse.still && !r.corpse.marker && !r.old, '队友阵亡后头顶标记马上消失，尸体上方没有', r);
+check(r.back, '重生的队友头顶有标记', r.back);
 
 // ---- 2. NPC 互打 ----
 // 玩家"死"掉退出（敌人只能打队友），一个敌人挪走冻住；在巡逻点里找一对互相看得见、8 ~ 16 米的点，队友和敌人面对面站
