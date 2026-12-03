@@ -81,7 +81,7 @@ node tools/run-tests.mjs --only ladder,npc-nav   # 只跑几个；--skip 排除�
 
 `tools/run-tests.mjs` 一个一个跑（不并行），每个打一行"通过 / 失败、几项、几秒"，失败的列出 FAIL 那几行；
 完整输出在 `tools/out/tests/logs/<名字>.log`（Mac 上跑的拷回 `tools/out/mac/tests/logs/`），汇总在 `summary.json`。有失败退出码 1。
-`tools/tests/` 里新加的 `.mjs` 自动进全跑，不用登记；只出图不判断的（`sandbag-ghost*`）、特别慢的、只能在某个平台跑的写在脚本开头的 `SUITE` 里。
+`tools/tests/` 里新加的 `.mjs` 自动进全跑，不用登记；只出图不判断的（`sandbag-ghost*`）、要特定环境只能手动跑的（`mac-link`：要从开发机真连 Mac，#199）、特别慢的、只能在某个平台跑的写在脚本开头的 `SUITE` 里。
 
 **上线前自动跑**：`ship.sh`（`/deploy`）合并 `main` 之后、推送之前在 Mac 上跑全套，不过就停下、不推送；只改了文档跳过。
 Mac 连不上时它会停下并提示：在 astra 或本机跑完全套，结果写进提交说明，再加 `--skip-tests` 重跑 `ship.sh`。
