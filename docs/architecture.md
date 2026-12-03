@@ -145,7 +145,7 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   NPC 不把它当目标（`foesOf(a, true)` 去掉幽灵，`currentFoe` 也不再盯着）。幽灵的个数变了 `Manager` 调 `onChange` 刷新 `shootables`。
   无敌范围画成出生点上的一根光柱（#203，`bots.js` 的 `SpawnField`，参数 `spawnProtect.squad.field`）：`Manager.updateFields` 给每个幽灵（玩家和 NPC）在它的中心立一根、不跟人走，
   筒壁和地面圆盘各一个着色器（叠加混合、两面都画，玩家站在里面看的是内壁），`left` 是剩余时间的比例（顶上的亮边按它往下降），保护一结束胀开散掉再从场景拿掉；
-  `reset()` 时全清。小队对战里 NPC 不罩护盾外壳（`updateShell` 跳过），对决、波次没有光柱。着色器和外壳一起在 `precompileShield` 里预编译。
+  `reset()` 时全清。分出胜负后（`phase === 'over'`）`Manager.update` 提前返回，但仍要调 `updateFields` 让还立着的散掉，否则会定格在场上、人走开很久还在。小队对战里 NPC 不罩护盾外壳（`updateShell` 跳过），对决、波次没有光柱。着色器和外壳一起在 `precompileShield` 里预编译。
   期间 `takeDamage` 直接返回（NPC 返回 `null`，和"打尸体"一样没有命中反应）；自己开枪清零（玩家在 `main.js` 的 `weapon.onShot`，NPC 在 `fireRay`），
   投掷物不算（落地时保护早就过了）。NPC 身上罩护盾外壳（#162，`bot.updateShell`，`syncModel` 里调）：一个椭球网格（`spawnProtect.shell.size`），
   着色器只画边缘（菲涅尔）加一点往上走的横纹，叠加混合、不写深度，不挡射线（不在 `hitMeshes` 里）；保护结束后 `breakTime` 秒胀开散掉再从场景拿掉，
