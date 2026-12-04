@@ -190,6 +190,7 @@ function startGame(mapData, { input, audio, hud, ui }) {
     bots.hearPlayer(player.position);   // 枪声会暴露玩家的位置
     player.protect = 0;                 // 开枪就结束出生保护（#97）
   };
+  weapon.onBullet = (origin, dir, len) => bots.bulletPassed(origin, dir, len, player);   // 弹道也会（#216）
   weapon.onThrow = () => {
     if (mode === 'squad') player.protect = 0;   // 小队对战里扔雷也结束出生保护（#191）
   };

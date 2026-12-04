@@ -13,6 +13,7 @@ const p = g.page;
 const kit = checker(), { check } = kit;
 await installTick(p);
 await p.evaluate(() => {
+  Game.Config.bots.situation.on = false;   // 这里测巡逻 / 搜索本身，不让 NPC 自己找目标（#216，见 npc-engage.mjs）
   Game.Config.spawnProtect.time = 0;
   game.ui.show(null);
   game.input.locked = false;

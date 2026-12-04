@@ -583,6 +583,8 @@ Game.Weapon = class Weapon {
     this.raycaster.set(this.camera.position, dir);
     const hit = this.raycaster.intersectObjects(this.shootables, false)[0];
 
+    if (this.onBullet) this.onBullet(this.camera.position, dir, hit ? hit.distance : 120);   // 擦到 NPC 身边会暴露位置（#216）
+
     this.hud.recordShot();
     if (hit) {
       const info = hit.object.userData;

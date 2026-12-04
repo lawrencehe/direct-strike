@@ -17,6 +17,7 @@ const check = (ok, name, info = '') => {
 };
 
 await p.evaluate(() => {
+  Game.Config.bots.situation.on = false;   // 这里测巡逻 / 搜索本身，不让 NPC 自己找目标（#216，见 npc-engage.mjs）
   Game.Config.spawnProtect.time = 0;   // 这里测的是伤害本身，关掉出生保护（#97，单独测在 spawn-protect.mjs）
   game.ui.show(null);
   game.input.locked = false;

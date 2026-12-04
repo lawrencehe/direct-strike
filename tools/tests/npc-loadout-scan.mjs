@@ -25,6 +25,7 @@ await p.evaluate(async () => {
 });
 
 await p.evaluate(() => {
+  Game.Config.bots.situation.on = false;   // 这里测巡逻 / 搜索本身，不让 NPC 自己找目标（#216，见 npc-engage.mjs）
   game.ui.show(null);
   game.input.locked = false;
   game.startMode('duel');
