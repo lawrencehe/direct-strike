@@ -143,6 +143,7 @@ check((r.aAlive ? r.score.player === 1 && r.score.bot === 0 : r.score.bot === 1 
 check(r.marks === 0, '别的 NPC 打死的不出你的击杀图标', r.marks);
 check(r.respawns.length === 1, '阵亡的 NPC 排队重生', r.respawns);
 r = await p.evaluate(() => {
+  for (const b of game.bots.bots) if (b.alive) b.update = () => false;   // 活着的冻住：NPC 会主动找上门（#216），等重生的这几秒里可能又打死一个
   tick(Game.Config.squad.respawnDelay + 0.3);
   const bots = game.bots.bots.filter((b) => b.alive);
   return { ally: bots.filter((b) => b.team === 0).length, foes: bots.filter((b) => b.team === 1).length, queue: game.bots.respawns.length };
