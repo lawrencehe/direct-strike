@@ -111,6 +111,15 @@ Game.Bots = (function () {
       this.searchPause = 0;                      // 到了一个点，站住张望的剩余时间
       this.pauseYaw = 0;                         // 站住张望时以哪个方向为中心
       this.hasIntel = false;                     // 知不知道玩家大概在哪（看见过、听见过、被打过）
+      this.intelOf = null;                       // lastSeen 是谁的位置（currentFoe 会换成最近的敌人，不能用 foe 代替，#216）
+      this.flanking = false;                     // 按上一条命的记忆绕路中：先去绕路点，再去记忆的位置（#216）
+      this.recallNade = false;                   // 绕到位后还可以朝那个位置考虑丢一次雷（#216）
+      this.hunting = false;                      // 这次搜索是自己判断的（engage）：离得远时跑过去（#216）
+      this.guessing = false;                     // 这次搜索去的是推算的出生点，没有实际线索（#216）
+      this.shotAt = -Infinity;                   // 上次开枪的时刻（mgr.clock），看得见他的队友据此判断那边在交火（#216）
+      this.dangers = new Map();                  // 危险点：自己上次死的地方、亲眼看到的队友尸体，谁 → { pos, t }（#216）
+      this.engageT = 0;                          // 隔多久再判断一次去哪（没有线索时不用每帧查）
+      this.stepHeardAt = -Infinity;              // 上次听到脚步的时刻（#216）
       this.scanTimer = 0;                        // 张望：多久后换一个方向看
       this.scanOffset = 0;                       // 张望：视线偏离"中心方向"多少弧度
       this.scanSide = Math.random() < 0.5 ? 1 : -1;
@@ -212,7 +221,7 @@ Game.Bots = (function () {
       if (hostile) this.alertTimer = 3;
       this.perceiveTimer = 0;
       if (!this.seesPlayer && hostile) {
-        this.foe = from;
+        this.foe = this.intelOf = from;
         this.lastSeen.copy(from.position);
         this.lastSeenVel.set(0, 0, 0);
         this.sinceSeen = 0;
@@ -276,6 +285,13 @@ Game.Bots = (function () {
       const dist = Math.hypot(dx, dz);
 
       // ---- 感知：每隔一会儿看一次（察觉越高越勤，#154），不用每帧都做射线检测 ----
+      // 没有目标就自己判断去哪打，不闲逛（#216）；正跟着玩家的队友除外
+      this.engageT -= dt;
+      if (this.state === 'patrol' && this.engageT <= 0 && this.mgr.hunts() && !this.mgr.leaderOf(this)) {
+        this.engageT = 0.5;
+        this.engage();
+      }
+
       this.alertTimer -= dt;
       this.perceiveTimer -= dt;
       this.sinceSeen += dt;
@@ -372,6 +388,11 @@ Game.Bots = (function () {
           mx = mz = 0;
         } else if (!this.reachedSpot(Math.hypot(mx, mz))) {
           [mx, mz] = this.steer(this.searchPos.x, this.searchPos.z, this.searchPos.y);   // 绕着掩体走过去（#92），目标在箱顶上就爬梯子上去（#141、#144）
+        } else if (this.flanking) {
+          // 绕到位了（#216）：从这个方向过去
+          this.flanking = false;
+          this.searchPos.copy(this.searchOrigin);
+          mx = mz = 0;
         } else {
           // 到了（或者走近了已经看清那里）还没看见：站住张望一下，再去附近下一个"从这看不到"的地方（人多半躲在掩体后面）
           this.searchVisited.push(this.searchPos.clone());
@@ -382,7 +403,8 @@ Game.Bots = (function () {
           this.scanTimer = 0;
           mx = mz = 0;
         }
-        speed = sure ? cfg.runSpeed : cfg.searchSpeed;
+        const far = this.hunting && Math.hypot(this.searchPos.x - this.pos.x, this.searchPos.z - this.pos.z) > cfg.situation.runDist;
+        speed = sure || far ? cfg.runSpeed : cfg.searchSpeed;
         roam = true;
         this.searchTimer -= dt;
         if (this.searchTimer <= 0) { this.state = 'patrol'; this.waypoint = null; }
@@ -440,6 +462,7 @@ Game.Bots = (function () {
       const ab = this.ab;
       let seen = null, best = Infinity;
       if (this.blind <= 0) {
+        if (this.spotBodies() && this.state === 'search') this.replan();
         for (const f of this.mgr.foesOf(this, true)) {
           const d = Math.hypot(f.position.x - this.pos.x, f.position.z - this.pos.z);
           if (!this.canSee(f, d)) continue;
@@ -453,7 +476,7 @@ Game.Bots = (function () {
           // 刚发现敌人（或换了个目标）：需要一点反应时间才开枪，这是 NPC 显得"像人"的关键
           this.reaction = rand(ab.reactionTime[0], ab.reactionTime[1]);
         }
-        this.foe = seen;
+        this.foe = this.intelOf = seen;
         this.seesPlayer = true;
         this.hasIntel = true;
         this.nadeChecked = false;
@@ -467,6 +490,10 @@ Game.Bots = (function () {
         this.nadeDelay = rand(cfg.nadeDelay[0], cfg.nadeDelay[1]);
         if (this.foe && this.foe.alive) this.startSearch(this.guessPlayer(ab.predictTime));   // 去目标多半躲到的地方，不是他消失的地方
         else { this.state = 'patrol'; this.waypoint = null; }
+      } else if (this.guessing && this.mgr.hunts()) {
+        // 正往推算的出生点走，半路看到队友在交火：改去那边（#216）
+        const m = this.watchMates();
+        if (m) this.engage();
       }
     }
 
@@ -481,16 +508,19 @@ Game.Bots = (function () {
         if (cosAngle <= Math.cos(THREE.MathUtils.degToRad(ab.viewAngle / 2))) return false;
       }
       const eye = new THREE.Vector3(this.pos.x, this.pos.y + EYE, this.pos.z);
+      if (f.body) return this.mgr.hasLineOfSight(eye, new THREE.Vector3(f.position.x, f.position.y + 0.4, f.position.z));   // 躺着的尸体
       return this.mgr.hasLineOfSight(eye, this.mgr.eyeOf(f));
     }
 
     // 听见敌人开枪（pos 是开枪的位置，src 是谁开的）：看不见目标时，知道敌人大概在哪了，跑过去找、可以再丢一次雷
-    hear(pos, src = null) {
+    // errorMul：方位误差乘几（脚步声比枪声不准，#216）
+    // sure：不管多远都知道（擦身而过的弹道）
+    hear(pos, src = null, errorMul = 1, sure = false) {
       const cfg = Game.Config.bots;
       if (this.seesPlayer || this.blind > 0) return;
-      if (Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z) > this.ab.hearRange) return;
-      if (src) this.foe = src;
-      const a = Math.random() * Math.PI * 2, r = Math.random() * this.ab.hearError;   // 听声辨位不会太准
+      if (Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z) > this.ab.hearRange && !sure) return;
+      if (src) this.foe = this.intelOf = src;
+      const a = Math.random() * Math.PI * 2, r = Math.random() * this.ab.hearError * errorMul;   // 听声辨位不会太准
       this.lastSeen.set(pos.x + Math.cos(a) * r, pos.y, pos.z + Math.sin(a) * r);
       this.lastSeenVel.set(0, 0, 0);
       this.sinceSeen = 0;
@@ -501,6 +531,9 @@ Game.Bots = (function () {
 
     // 开始（或重新）搜索：先去 pos（推算 / 听到的玩家位置）
     startSearch(pos) {
+      const M = Game.Config.bots.memory;
+      const via = this.state === 'search' && this.flanking && Math.hypot(pos.x - this.searchOrigin.x, pos.z - this.searchOrigin.z) < M.keepFlank
+        ? this.searchPos.clone() : this.flankPoint(pos);   // 又听到差不多的位置：接着走原来的绕路点，不来回改主意
       this.state = 'search';
       this.hasIntel = true;
       this.searchTimer = this.ab.searchTime;
@@ -508,6 +541,139 @@ Game.Bots = (function () {
       this.searchPos.copy(this.searchOrigin);
       this.searchVisited.length = 0;
       this.searchPause = 0;
+      this.flanking = this.recallNade = this.hunting = this.guessing = false;   // 有了新线索，记忆就不用了（#216）
+      if (via) {   // 那个方向死过人、或队友已经在打：先绕到别的角度（#216）
+        this.flanking = this.hunting = true;
+        this.searchPos.set(via.x, via.y || 0, via.z);
+      }
+      const d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+      if (via) this.searchTimer += (d(this.pos, via) + d(via, pos)) * 1.5 / Game.Config.bots.searchSpeed;   // 绕路的时间另算，不然没到就放弃了
+    }
+
+    // 搜索途中看到新的尸体：还去原来的地方，换个方向
+    replan() {
+      const keep = { nade: this.recallNade, guess: this.guessing, checked: this.nadeChecked };
+      this.flanking = false;
+      this.startSearch(this.searchOrigin.clone());
+      this.recallNade = keep.nade; this.guessing = keep.guess; this.nadeChecked = keep.checked;
+      this.hunting = true;
+      this.path = null;
+    }
+
+    // 看到队友（含玩家）的尸体就记下那里危险（#216）。队友之间不通话，没亲眼看到的不知道。返回有没有新的
+    spotBodies() {
+      const now = this.mgr.clock, keep = Game.Config.bots.memory.dangerTime;
+      for (const [k, v] of this.dangers) if (now - v.t > keep) this.dangers.delete(k);
+      let found = false;
+      for (const m of [this.mgr.player, ...this.mgr.bots]) {
+        if (m === this || m.alive || m.team !== this.team) continue;
+        const old = this.dangers.get(m);
+        if (old && Math.hypot(old.pos.x - m.position.x, old.pos.z - m.position.z) < 1) continue;
+        const p = m.position, d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
+        if (!this.canSee({ position: p, body: true }, d)) continue;
+        this.dangers.set(m, { pos: p.clone(), t: now });
+        found = true;
+      }
+      return found;
+    }
+
+    // 子弹从身边擦过（#216）：看得到弹道从哪来，比听枪声准得多，也不管听不听得见
+    bulletNear(origin, dir, len, src) {
+      if (this.seesPlayer || this.blind > 0) return;
+      const ox = this.pos.x - origin.x, oy = this.pos.y + 1.2 - origin.y, oz = this.pos.z - origin.z;
+      const k = THREE.MathUtils.clamp(ox * dir.x + oy * dir.y + oz * dir.z, 0, len);
+      if (Math.hypot(ox - dir.x * k, oy - dir.y * k, oz - dir.z * k) > Game.Config.bots.situation.bulletNear) return;
+      this.hear(src.position, src, Game.Config.bots.situation.bulletError, true);
+    }
+
+    // 阵亡时留给下一条命的记忆（#216）：只记自己真的知道的（看见、听见、被打时对方的位置），不知道或那人已经死了就没有
+    memory() {
+      if (!this.hasIntel || !this.intelOf || !this.intelOf.alive) return null;
+      return { foe: this.intelOf, pos: this.lastSeen.clone(), diedAt: this.pos.clone(), dangers: [...this.dangers].filter(([k]) => k !== 'self') };
+    }
+
+    // 没有目标时自己判断该去哪打（#216），出生、搜完没找到、刚打死人都走这里，不闲逛。只用真人也能知道的，从新到旧：
+    //   1. 刚才听到的枪声（包括自己阵亡期间的）  2. 看得见的队友正在开枪：顺着他枪口的方向推测（队友之间不通话）
+    //   3. 上一条命的记忆 mem：绕开敌人盯着的方向过去  4. 按出生规则推算敌人会从哪出来，一个个查过去
+    // 队友（NPC）跟着玩家走，只多往那边看。返回有没有找到要去的地方
+    engage(mem = null) {
+      const S = Game.Config.bots.situation;
+      if (this.outOfAmmo()) return false;
+      if (mem && Math.random() >= this.ab.recallChance) mem = null;
+      if (mem) {   // 上次死的地方和上一条命看到的尸体：都是危险点
+        for (const [k, v] of mem.dangers || []) this.dangers.set(k, v);
+        this.dangers.set('self', { pos: mem.diedAt, t: this.mgr.clock });
+      }
+      const info = this.mgr.heardShot(this) || this.watchMates() || (mem && { pos: mem.pos, foe: mem.foe, age: Infinity });
+      const pos = info ? info.pos : this.mgr.guessSpawn(this);
+      if (!pos) return false;
+      this.hasIntel = true;
+      this.intelOf = info ? info.foe : null;   // 推测的不算"最后看到的"，不留给下一条命
+      this.lastSeen.set(pos.x, pos.y || 0, pos.z);
+      this.lastSeenVel.set(0, 0, 0);
+      if (this.mgr.leaderOf(this)) return false;
+      this.startSearch(this.lastSeen);
+      this.sinceSeen = Math.max(info ? info.age : Infinity, Game.Config.bots.sureTime);   // 不是亲眼刚看到的：边走边张望
+      this.nadeChecked = true;
+      this.recallNade = !!info;                // 到了近处才考虑丢雷；纯推算的出生点不丢
+      const len = this.flanking ? 0 : Math.hypot(this.pos.x - pos.x, this.pos.z - pos.z);   // 绕路的时间 startSearch 加过了
+      this.hunting = true;
+      this.guessing = !info;
+      this.searchTimer += (info ? 0 : S.spawnSearch - this.ab.searchTime) + len * 1.5 / Game.Config.bots.searchSpeed;   // 走过去的时间另算，不然没到就放弃了
+      return true;
+    }
+
+    // 看得见的队友刚开过枪（#216）：顺着他枪口的方向推测敌人在哪，碰到墙就停。不读队友的目标
+    watchMates() {
+      const S = Game.Config.bots.situation, now = this.mgr.clock;
+      for (const m of this.mgr.bots) {
+        if (m === this || !m.alive || m.team !== this.team || now - m.shotAt > S.mateShot) continue;
+        if (!this.canSee(m, Math.hypot(m.pos.x - this.pos.x, m.pos.z - this.pos.z))) continue;
+        const dir = new THREE.Vector3(-Math.sin(m.yaw), 0, -Math.cos(m.yaw));
+        const ray = this.mgr.raycaster;
+        ray.set(new THREE.Vector3(m.pos.x, m.pos.y + EYE, m.pos.z), dir);
+        ray.far = S.mateAhead;
+        const hit = ray.intersectObjects(this.mgr.obstacles, false)[0];
+        const go = hit ? Math.max(0, hit.distance - RADIUS - 0.2) : S.mateAhead;
+        return { pos: m.pos.clone().addScaledVector(dir, go), foe: null, age: now - m.shotAt };
+      }
+      return null;
+    }
+
+    // 听见脚步（#216）：比枪声近、比枪声不准，隔一会儿才重新判断一次
+    hearStep(pos, src, radius) {
+      if (this.mgr.clock < this.stepHeardAt + Game.Config.footstep.botInterval) return;
+      const d = Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z);
+      if (d > radius * this.ab.stepHear) return;
+      this.stepHeardAt = this.mgr.clock;
+      this.hear(pos, src, Game.Config.footstep.errorMul);
+    }
+
+    // 进攻 o 之前先去的绕路点（#216）：离 o flankRange 米、o 那里看不见的地面巡逻点，挑绕得少的（带随机，不让人摸清路线）。
+    // 方向要避开：死过人的方向（差 flankAngle 度以上），和看得见的、正在开枪的队友的方向（差 mateAngle 度以上，从另一侧夹击）。
+    // 没有要避开的、自己本来就在别的方向、或者已经很近，就不绕，返回 null
+    flankPoint(o) {
+      const M = Game.Config.bots.memory, rad = THREE.MathUtils.degToRad, now = this.mgr.clock;
+      if (Math.hypot(this.pos.x - o.x, this.pos.z - o.z) < M.flankRange[0]) return null;
+      const avoid = [];
+      const add = (p, deg) => avoid.push({ a: yawTo(p.x - o.x, p.z - o.z), min: rad(deg) });
+      for (const { pos } of this.dangers.values()) if (Math.hypot(pos.x - o.x, pos.z - o.z) < M.dangerReach) add(pos, M.flankAngle);
+      for (const m of this.mgr.bots) {
+        if (m === this || !m.alive || m.team !== this.team || now - m.shotAt > Game.Config.bots.situation.mateShot) continue;
+        if (this.canSee(m, Math.hypot(m.pos.x - this.pos.x, m.pos.z - this.pos.z))) add(m.pos, M.mateAngle);
+      }
+      if (!avoid.length) return null;
+      const off = (p) => { const a = yawTo(p.x - o.x, p.z - o.z); return avoid.every((v) => Math.abs(wrapAngle(a - v.a)) >= v.min); };
+      if (off(this.pos)) return null;
+      const eye = new THREE.Vector3(o.x, (o.y || 0) + EYE, o.z);
+      let best = null, bestScore = Infinity;
+      for (const n of this.mgr.world.navPoints) {
+        const r = Math.hypot(n.x - o.x, n.z - o.z);
+        if (n.y || r < M.flankRange[0] || r > M.flankRange[1] || !off(n) || this.mgr.spawnSeen(eye, n)) continue;
+        const score = Math.hypot(n.x - this.pos.x, n.z - this.pos.z) + r + Math.random() * 8;
+        if (score < bestScore) { bestScore = score; best = n; }
+      }
+      return best;
     }
 
     // 往 (tx, tz) 去，这一帧该朝哪走（#92）：按 nav.js 的 A* 路线一个拐角一个拐角地走，
@@ -522,7 +688,7 @@ Game.Bots = (function () {
       if (!nav) return straight;
       if (!this.path || this.repathT <= 0 || Math.hypot(tx - this.pathGoal.x, tz - this.pathGoal.z) > 1 || Math.abs(ty - this.pathGoal.y) > 1) {
         this.pathGoal.set(tx, ty, tz);
-        this.path = nav.findPath(this.pos, this.pathGoal, C.snap) || [];
+        this.path = nav.findPath(this.pos, this.pathGoal, C.snap, this.dangers.size ? [...this.dangers.values()].map((v) => v.pos) : null) || [];
         this.pathIdx = 0;
         this.repathT = C.repath * rand(0.8, 1.2);   // 错开，几个 NPC 不在同一帧算
       }
@@ -744,6 +910,13 @@ Game.Bots = (function () {
         const t = new THREE.Vector3(this.pos.x + (fp.x - this.pos.x) * k, this.pos.y, this.pos.z + (fp.z - this.pos.z) * k);
         this.startThrow('smoke', t);
         return;
+      }
+
+      // 按记忆摸过去（#216）：绕到位、够近了，可以朝那个位置考虑丢一次
+      if (this.recallNade && this.state === 'search' && !this.flanking &&
+          Math.hypot(this.lastSeen.x - this.pos.x, this.lastSeen.z - this.pos.z) < cfg.memory.nadeDist) {
+        this.recallNade = false;
+        this.nadeChecked = false;
       }
 
       // 玩家躲起来了（或开枪暴露了位置）：等一小会儿看玩家往哪躲，再判断一次丢不丢
@@ -1029,7 +1202,11 @@ Game.Bots = (function () {
       this.phase = 'idle';
       this.timer = 0;
       this.score = { player: 0, bot: 0 };
-      this.respawns = [];                 // 小队对战：等着重生的 NPC [{ team, t 还剩几秒 }]（#187）
+      this.respawns = [];                 // 小队对战：等着重生的 NPC [{ team, t 还剩几秒, mem 上一条命的记忆 }]（#187、#216）
+      this.clock = 0;                     // 这一局过了几秒（#216）
+      this.shots = new Map();             // 每个人最近一次开枪：人 → { pos, t }（#216）
+      this.playerMemory = null;           // 玩家上次被谁在哪打死的（#216，playerSpawn 用）
+      this.memory = null;                 // 对决：NPC 上一条命的记忆（#216，见 Bot.memory）
       this.lastSpawn = {};                // 每队上次用的出生点，不连着两次同一个（#145）
       this.ghosts = 0;                    // 小队对战：出生保护中（半透明）的 NPC 有几个，变了就刷新玩家能打到的物体（#191）
       if (this.fields) for (const fd of this.fields.values()) fd.dispose();
@@ -1200,8 +1377,80 @@ Game.Bots = (function () {
 
     // 玩家开枪了：听得见的敌方 NPC 知道玩家大概在哪（见 Bot.hear）
     hearPlayer(pos) {
-      if (!this.active || this.phase !== 'fighting') return;
+      if (!this.active) return;
+      this.shots.set(this.player, { pos: pos.clone(), t: this.clock });   // NPC 阵亡期间的枪声也记着，重生时用（#216）
+      if (this.phase !== 'fighting') return;
       for (const b of this.bots) if (b.alive && b.team !== this.player.team) b.hear(pos, this.player);
+    }
+
+    // ---- 战场判断（#216） ----
+    // NPC 自己判断去哪打（对决、小队对战、波次）
+    hunts() { return Game.Config.bots.situation.on && this.active; }
+
+    // 一颗子弹飞过（#216）：擦到谁身边，谁就知道是从哪打来的
+    bulletPassed(origin, dir, len, src) {
+      if (!this.active || this.phase !== 'fighting') return;
+      for (const b of this.bots) if (b.alive && b !== src && b.team !== src.team) b.bulletNear(origin, dir, len, src);
+    }
+
+    // bot 听得到的、最近的一声敌人枪响（还活着的敌人，位置带听声误差）
+    heardShot(bot) {
+      let best = null;
+      for (const [src, s] of this.shots) {
+        if (!src.alive || src.team === bot.team || this.clock - s.t > Game.Config.bots.situation.shotMemory) continue;
+        if (Math.hypot(s.pos.x - bot.pos.x, s.pos.z - bot.pos.z) > bot.ab.hearRange) continue;
+        if (!best || s.t > best.t) best = { ...s, src };
+      }
+      if (!best) return null;
+      const a = Math.random() * Math.PI * 2, r = Math.random() * bot.ab.hearError;
+      return { pos: new THREE.Vector3(best.pos.x + Math.cos(a) * r, best.pos.y, best.pos.z + Math.sin(a) * r), foe: best.src, age: this.clock - best.t };
+    }
+
+    // 按出生规则推算敌人会从哪个点出来（#216）：NPC 知道所有出生点和挑点规则，但不看敌人的实时位置。
+    //   对决：刚开局是玩家的固定起点；之后是离自己够远、自己看不见的点。小队对战：敌方那头的点。最近查过的先不去
+    guessSpawn(bot) {
+      const all = this.world.spawns;
+      if (this.mode === 'waves') return null;   // 波次玩家不重生，推不出来：没有线索就巡逻
+      if (this.mode === 'duel' && this.clock < 1) return all[0];
+      let l;
+      if (this.mode === 'squad') {
+        const side = this.sideOf(1 - bot.team);
+        l = all.filter((s) => s.z * side > Game.Config.squad.sideZ);
+      } else {
+        const eye = this.eyeOf(bot);
+        l = all.filter((s) => Math.hypot(s.x - bot.pos.x, s.z - bot.pos.z) >= Game.Config.spawnPick.minDist && !this.spawnSeen(eye, s));
+      }
+      bot.checked = bot.checked || [];
+      const fresh = l.filter((s) => !bot.checked.includes(s));
+      if (fresh.length) l = fresh; else bot.checked.length = 0;
+      if (!l.length) return null;
+      const s = l[randInt(0, l.length - 1)];
+      bot.checked.push(s);
+      return s;
+    }
+
+    // ---- 脚步声（#216） ----
+    // 玩家和 NPC 按走过的距离一步步响：跑得越快传得越远，蹲着走、在空中、爬梯子没有。玩家听得到所有人的，NPC 只听敌人的
+    updateSteps(dt) {
+      const F = Game.Config.footstep, P = this.player;
+      const walk = (a, grounded) => {
+        const v = a.horizontalSpeed();
+        if (!a.alive || !grounded || v < F.minSpeed) { a.stepDist = 0; return; }
+        a.stepDist = (a.stepDist || 0) + v * dt;
+        if (a.stepDist < F.stride[0] + F.stride[1] * v) return;
+        a.stepDist = 0;
+        const k = THREE.MathUtils.clamp((v - F.speed[0]) / (F.speed[1] - F.speed[0]), 0, 1);
+        const radius = F.radius[0] + (F.radius[1] - F.radius[0]) * k;
+        if (a === P) this.audio.step(F.ownVolume * (0.6 + 0.4 * k), 0, 0);
+        else {
+          const dx = a.position.x - P.position.x, dz = a.position.z - P.position.z, d = Math.hypot(dx, dz);
+          if (d < radius) this.audio.step(F.volume * (0.6 + 0.4 * k) * (1 - d / radius), -Math.sin(yawTo(dx, dz) - P.yaw), d);
+        }
+        if (!this.active || this.phase !== 'fighting' || this.ghost(a)) return;
+        for (const b of this.bots) if (b.alive && b.team !== a.team) b.hearStep(a.position, a, radius);
+      };
+      walk(P, P.onGround && P.crouchT < 0.5);
+      for (const b of this.bots) walk(b, !b.climb);
     }
 
     // ---- 出生点、巡逻点 ----
@@ -1211,14 +1460,15 @@ Game.Bots = (function () {
     //   一个安全的点都没有就退一步：看不见的点里挑最远的，还没有就挑最远的。没有 avoid 就随便挑一个。
     // used：这一批已经占了的点（波次一次出好几个），离它们 2 米内的先不挑；安全的点都被占了就从安全的点里重复挑（位置由调用方错开）
     // avoid 也可以是一组位置：要所有人都看不见、离每个人都够远才算安全，距离按最近的那个算。小队对战不用这个，见 pickSquadSpawn
-    pickSpawn(avoid, used = [], last = null) {
+    // mem：NPC 上一条命的记忆（#216）。安全的点里先去掉记忆里敌人附近的，都去掉了就当没有记忆
+    pickSpawn(avoid, used = [], last = null, mem = null) {
       const cfg = Game.Config.spawnPick;
       const free = this.world.spawns.filter((s) => this.isFree(s));
       const unused = (s) => used.every((u) => Math.hypot(u.x - s.x, u.z - s.z) > 2);
       if (!free.length) return this.world.spawns[3];
       const av = !avoid ? [] : Array.isArray(avoid) ? avoid : [avoid];
       if (!av.length) {
-        const l = free.filter(unused);
+        const l = free.filter(unused);   // 对方都不在场：记忆里的人也死了，用不上
         return (l.length ? l : free)[randInt(0, (l.length ? l : free).length - 1)];
       }
       const eyes = av.map((a) => new THREE.Vector3(a.x, (a.y || 0) + EYE, a.z));
@@ -1228,6 +1478,7 @@ Game.Bots = (function () {
       const safe = c.filter((o) => !o.seen && o.d >= cfg.minDist);
       let pool = safe.filter((o) => unused(o.s));
       if (!pool.length) pool = safe;
+      if (mem) { const l = pool.filter((o) => !this.remembered(mem, o.s)); if (l.length) pool = l; }
       if (pool.length > 1 && last) pool = pool.filter((o) => o.s !== last);
       if (!pool.length) {
         const hidden = c.filter((o) => !o.seen);
@@ -1244,7 +1495,8 @@ Game.Bots = (function () {
     //   2. 自家的点都不安全：同样的规则在中路的点（|z| ≤ sideZ）里挑；
     //   3. 中路也不安全：在自家 + 中路的点里，敌人看不见的挑离敌人最远的，都看得见就挑最远的。
     // avoid：敌人的位置（一组或一个，没有就 null）；used：这一批已经占了的点（开局一次出好几个）
-    pickSquadSpawn(team, avoid, used = [], last = null) {
+    // mem：NPC 上一条命的记忆（#216）。有的话 1、2 先按"还要避开记忆里敌人附近"挑一遍：敌人摸进了老窝就从中路出生；挑不出再按原来的 1、2、3
+    pickSquadSpawn(team, avoid, used = [], last = null, mem = null) {
       const side = this.sideOf(team), sideZ = Game.Config.squad.sideZ;
       const av = !avoid ? [] : Array.isArray(avoid) ? avoid : [avoid];
       const eyes = av.map((a) => new THREE.Vector3(a.x, (a.y || 0) + EYE, a.z));
@@ -1257,15 +1509,23 @@ Game.Bots = (function () {
         taken: taken.some((u) => Math.hypot(u.x - s.x, u.z - s.z) < 2),
       }));
       const near = Game.Config.squad.spawnNear;
-      for (const own of [true, false]) {
-        let pool = c.filter((o) => o.own === own && !o.seen && o.d >= near && !o.taken);
-        if (pool.length > 1 && last) pool = pool.filter((o) => o.s !== last);
-        if (pool.length) return pool[randInt(0, pool.length - 1)].s;
+      for (const m of mem ? [mem, null] : [null]) {
+        for (const own of [true, false]) {
+          let pool = c.filter((o) => o.own === own && !o.seen && o.d >= near && !o.taken && !(m && this.remembered(m, o.s)));
+          if (pool.length > 1 && last) pool = pool.filter((o) => o.s !== last);
+          if (pool.length) return pool[randInt(0, pool.length - 1)].s;
+        }
       }
       const hidden = c.filter((o) => !o.seen);
       const l = hidden.length ? hidden : c;
       if (!l.length) return this.world.spawns[0];
       return l.reduce((a, b) => (b.d > a.d ? b : a)).s;
+    }
+
+    // 出生点 s 在不在记忆里敌人的地盘上（#216）：离他太近，或从他那里看得见
+    remembered(mem, s) {
+      const o = mem.pos;
+      return Math.hypot(s.x - o.x, s.z - o.z) < Game.Config.bots.memory.spawnAvoid || this.spawnSeen(new THREE.Vector3(o.x, o.y + EYE, o.z), s);
     }
 
     // 从 eye 看不看得见站在出生点 s 上的人：打到头和胸两条射线，有一条没被挡住就算看得见（#145）。
@@ -1280,12 +1540,15 @@ Game.Bots = (function () {
     }
 
     // team：哪一队（默认敌方）。小队对战里按队挑自己那一头的点（#191，pickSquadSpawn）
-    spawnBot(stats, avoid, used, team = 1) {
-      const s = this.mode === 'squad' ? this.pickSquadSpawn(team, avoid, used, this.lastSpawn[team]) : this.pickSpawn(avoid, used, this.lastSpawn[team]);
+    // mem：上一条命的记忆（#216）。记着的那个敌人后来死了就作废
+    spawnBot(stats, avoid, used, team = 1, mem = null) {
+      if (mem && !mem.foe.alive) mem = null;
+      const s = this.mode === 'squad' ? this.pickSquadSpawn(team, avoid, used, this.lastSpawn[team], mem) : this.pickSpawn(avoid, used, this.lastSpawn[team], mem);
       this.lastSpawn[team] = s;
       const bot = new Bot(this, s.x, s.z, s.yaw, stats, this.pickGuns(), team);
       bot.home = s;
       this.bots.push(bot);
+      if (this.hunts() && bot.engage(mem)) bot.yaw = yawTo(bot.searchPos.x - bot.pos.x, bot.searchPos.z - bot.pos.z);   // 一出生就有目标，面朝要去的方向（#216）
       if (this.onChange) this.onChange();
       return bot;
     }
@@ -1361,6 +1624,8 @@ Game.Bots = (function () {
     // 自己人打不到：子弹从队友身上穿过去
     fireRay(origin, dir, bot) {
       bot.protect = 0;   // 开枪就结束出生保护（#97）
+      bot.shotAt = this.clock;
+      this.shots.set(bot, { pos: bot.pos.clone(), t: this.clock });
       const maxDist = 120;
       this.raycaster.set(origin, dir);
       this.raycaster.far = maxDist;
@@ -1398,6 +1663,7 @@ Game.Bots = (function () {
 
       this.effects.tracer(origin, end);
       this.effects.muzzleFlash(origin);
+      this.bulletPassed(origin, dir, origin.distanceTo(end), bot);
       // 对方的 NPC 听得见枪声（#187，对决和波次里没有对方的 NPC）
       for (const b of this.bots) if (b.alive && b.team !== bot.team) b.hear(bot.pos, bot);
 
@@ -1412,16 +1678,18 @@ Game.Bots = (function () {
     // 玩家的击杀通知 onPlayerKill(hit)：hit 是最后一击（part 部位、explosion 是不是手雷），main.js 拿去算赏金
     // 小队对战（#187）：打死对方的人（玩家或 NPC）给那一队加一分，被自己的雷炸死不算；死了的 NPC 排队重生
     onBotKilled(bot, hit = {}) {
+      this.shots.delete(bot);
       if (!hit.byBot && this.onPlayerKill) this.onPlayerKill(hit);
       // 准星下方的击杀图标（#162）；被 NPC 的雷炸死（包括自己的）是灰色手雷，不算你的。
       // 小队对战里别的 NPC 打死的不出图标（不是你打的，计分牌上看得到）
       const other = this.mode === 'squad' && hit.byBot && hit.attacker && hit.attacker !== bot;
       if (!other) this.hud.killMark(hit.byBot ? 'self' : hit.explosion ? 'frag' : hit.part === 'head' ? 'head' : 'body');
       if (this.mode === 'squad') {
-        this.respawns.push({ team: bot.team, t: Game.Config.squad.respawnDelay });
+        this.respawns.push({ team: bot.team, t: Game.Config.squad.respawnDelay, mem: bot.memory() });
         const killer = hit.attacker || (hit.byBot ? null : this.player);
         if (killer && killer.team !== bot.team) this.teamScored(killer.team);
       }
+      if (this.mode === 'duel') this.memory = bot.memory();
       if (this.mode === 'duel' && hit.byBot) {
         this.phase = 'respawning';
         this.timer = Game.Config.duel.respawnDelay;
@@ -1442,6 +1710,13 @@ Game.Bots = (function () {
     // 玩家被击杀（由 main.js 调用）。返回 true 表示对决还没结束、玩家会重生
     // 小队对战（#187）：被敌人打死敌方加一分，被自己的雷炸死不加分（友军伤害关着，队友打不到你）
     onPlayerKilled() {
+      // 玩家死了会换地方重生，NPC 关于他的记忆作废（#216；NPC 每条命是新对象，看 alive 就行，玩家一直是同一个对象）
+      this.memory = null;
+      this.shots.delete(this.player);
+      // 玩家重生也避开杀他的 NPC 那一带（#216，和 NPC 对称，playerSpawn 用）
+      const by = this.player.lastHit && this.player.lastHit.bot;
+      this.playerMemory = by && by.alive && by.team !== this.player.team ? { foe: by, pos: by.pos.clone() } : null;
+      for (const r of this.respawns) if (r.mem && r.mem.foe === this.player) r.mem = null;
       if (this.phase === 'over') return false;
       if (this.mode === 'squad') {
         const k = this.player.lastHit && this.player.lastHit.bot;
@@ -1463,9 +1738,10 @@ Game.Bots = (function () {
     playerSpawn() {
       const foes = this.foesOf(this.player).map((f) => f.position);
       const avoid = foes.length ? foes : null;
+      const mem = this.playerMemory && this.playerMemory.foe.alive ? this.playerMemory : null;   // 他后来死了就不用避（#216）
       return (this.lastPlayerSpawn = this.mode === 'squad'
-        ? this.pickSquadSpawn(this.player.team, avoid, [], this.lastPlayerSpawn)
-        : this.pickSpawn(avoid, [], this.lastPlayerSpawn));
+        ? this.pickSquadSpawn(this.player.team, avoid, [], this.lastPlayerSpawn, mem)
+        : this.pickSpawn(avoid, [], this.lastPlayerSpawn, mem));
     }
 
     updateHud() {
@@ -1478,6 +1754,8 @@ Game.Bots = (function () {
 
     update(dt) {
       this.effects.update(dt);
+      this.clock += dt;
+      this.updateSteps(dt);
       if (!this.active) return;
       if (this.phase === 'over') {
         // 分出胜负后活着的 NPC 停下来，但最后一个死的还要倒完
@@ -1512,7 +1790,7 @@ Game.Bots = (function () {
           r.t -= dt;
           if (r.t > 0) continue;
           const avoid = this.foesOf({ team: r.team }).map((f) => f.position);
-          this.spawnBot(levelStats(this.level), avoid.length ? avoid : null, [], r.team);
+          this.spawnBot(levelStats(this.level), avoid.length ? avoid : null, [], r.team, r.mem);
         }
         this.respawns = this.respawns.filter((r) => r.t > 0);
         // 计分牌两侧：队友 / 敌人一人一格，活着亮点，阵亡显示重生倒计时
@@ -1531,7 +1809,7 @@ Game.Bots = (function () {
           this.timer -= dt;
           if (this.timer <= 0) {
             this.phase = 'fighting';
-            this.spawnBot(levelStats(this.level), this.player.position);
+            this.spawnBot(levelStats(this.level), this.player.position, [], 1, this.memory);
           }
         }
         return;

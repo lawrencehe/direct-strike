@@ -153,6 +153,27 @@ Game.Audio = class Audio {
     src.stop(t + 0.18);
   }
 
+  // 脚步（#216，合成）：鞋底落地的闷响 + 一点沙砾摩擦。pan 左右，distance 越远越闷
+  step(vol, pan, distance) {
+    const ctx = this.ctx;
+    if (!ctx || vol < 0.005) return;
+    const t = ctx.currentTime, far = this.muffle(distance) / 16000;
+    const out = ctx.createStereoPanner();
+    out.pan.value = Math.max(-1, Math.min(1, pan));
+    out.connect(this.master);
+    for (const [type, freq, dur, v, delay] of [['lowpass', 320, 0.09, 1, 0], ['bandpass', 1900 * far, 0.06, 0.35, 0.015]]) {
+      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = this.noise;
+      f.type = type;
+      f.frequency.value = freq * (0.85 + Math.random() * 0.3);   // 每一步略有不同
+      g.gain.setValueAtTime(vol * v, t + delay);
+      g.gain.exponentialRampToValueAtTime(0.001, t + delay + dur);
+      src.connect(f).connect(g).connect(out);
+      src.start(t + delay, Math.random() * 0.5);
+      src.stop(t + delay + dur + 0.01);
+    }
+  }
+
   // 击杀（#162）：短促的确认音 + 低频的"咚"，爆头再加一声清脆的"叮"
   kill(head) {
     this.tone(head ? 1500 : 1100, 0.07, 'sine', 0.35); this.tone(head ? 2400 : 1650, 0.18, 'sine', 0.3, 0.06);

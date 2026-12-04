@@ -230,7 +230,16 @@ Game.Nav = (function () {
 
     // A*：从 from 到 to 的路径（拉直后的拐角点数组 [{x, y, z}, ...]，最后一个是终点）。走不到返回 null。
     // 终点不在可走的格子上（贴着箱子、在墙里）时，改去 snap 米内最近的可走点
-    findPath(from, to, snap = 3) {
+    // avoid：危险点数组（#216），周围 nav.dangerRadius 米走起来更贵，有别的路就绕开；没有就不影响
+    findPath(from, to, snap = 3, avoid = null) {
+      const N = Game.Config.bots.nav, R = N.dangerRadius;
+      const risky = (x, z) => avoid.some((p) => Math.hypot(p.x - x, p.z - z) < R);
+      // 拉直时不能抄近路穿过危险点
+      const cuts = (a, b) => {
+        const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.5);
+        for (let i = 1; i < n; i++) if (risky(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return true;
+        return false;
+      };
       const s = this.nearest(from.x, from.y || 0, from.z, 2);
       const e = this.nearest(to.x, to.y || 0, to.z, snap);
       if (s < 0 || e < 0) return null;
@@ -254,7 +263,7 @@ Game.Nav = (function () {
         for (let k = 0; k < out.length; k += 2) {
           const m = out[k];
           if (closed[m] === id) continue;
-          const ng = g[n] + out[k + 1];
+          const ng = g[n] + out[k + 1] * (avoid && risky(this.x0 + ni[m] * cell, this.z0 + nj[m] * cell) ? 1 + N.dangerCost : 1);
           if (stamp[m] !== id || ng < g[m]) {
             stamp[m] = id; g[m] = ng; prev[m] = n;
             open.push(m, ng + H(m));
@@ -292,7 +301,7 @@ Game.Nav = (function () {
         while (li < pts.length && !pts[li].ladder) li++;
         const last = li < pts.length ? li - 1 : pts.length - 1;
         for (let m = last; m > k; m--) {
-          if (this.walkable(a.x, a.y, a.z, pts[m].x, pts[m].z)) { far = m; break; }
+          if (this.walkable(a.x, a.y, a.z, pts[m].x, pts[m].z) && !(avoid && cuts(a, pts[m]))) { far = m; break; }
         }
         out.push(pts[far]);
         a = pts[far];

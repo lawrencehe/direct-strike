@@ -191,6 +191,24 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   - **计分和重生**：`score.player / score.bot` 在小队对战里是我方 / 敌方的杀数。打死对方的人给那一队加一分（`teamScored`），被自己的雷炸死不加；玩家被敌人打死敌方加一分。
     先到 `duel.winScore` 的一队赢，走和对决一样的 `onDuelEnd`（慢动作、徽章、结算）。死了的 NPC 进 `respawns` 排队，`squad.respawnDelay` 秒后在自己那一头重生；玩家的重生在 `main.js`（和对决同一套）。
   - **队友**：巡逻时离玩家超过 `followFar` 就跑过去，到 `followNear` 以内停下，在玩家附近的巡逻点之间走动（`nextNavPoint` 的 toward 给玩家位置）；看到敌人照常交火。玩家死了就自己巡逻。
+  - **没有目标时去哪**（#216，`Bot.engage`，参数在 `config.bots.situation` / `memory`）：NPC 不闲逛（`Manager.hunts()`），出生时、搜完没找到、刚打死人时（状态回到 `patrol` 的下一帧）都重新判断一次，从新到旧：
+    1. `heardShot`：`shotMemory` 秒内听得到的敌人枪声。`Manager.shots` 记每个人最近一次开枪，NPC 阵亡期间的也算；
+    2. `watchMates`：看得见的队友刚开过枪，顺着他枪口的方向推测。**队友之间不通话**（负责人定），不读队友的 `foe` / `lastSeen`；
+    3. 上一条命的记忆：`Bot.memory()` 在阵亡时记 `{ foe, pos, diedAt }`，对决存 `Manager.memory`，小队对战跟着 `respawns` 那一项，重生时传给 `spawnBot`。按 `recallChance`（战术）决定记不记得；
+       那个敌人后来死过就作废（`onPlayerKilled` 清掉，NPC 看 `alive`）；
+    4. `guessSpawn`：按出生规则推算敌人从哪个点出来（`guessing`），一个个查，最近查过的先不去。
+    判断完走的还是 `search` 状态，离得远（`runDist`）时跑过去。只用真人能知道的信息，不读敌人的实时位置。`intelOf` 是 `lastSeen` 属于谁，推算出来的是 `null`，不会留给下一条命。
+    我方队友跟着玩家，不自己跑去找人；子弹打光的不去；波次玩家不重生，第 4 条不用，没有线索就巡逻。测巡逻、搜索本身的测试要先关 `situation.on`。
+  - **进攻路线**（#216，参数在 `config.bots.memory`、`nav.dangerRadius / dangerCost`）：不从队友死的地方再强攻一次。每个 NPC 自己记危险点 `bot.dangers`：上次死的地方、**亲眼看到**的队友尸体（`spotBodies`，感知时查，`dangerTime` 秒后忘掉）。
+    - 每次 `startSearch` 都用 `flankPoint` 看要不要先绕到别的角度：避开危险点的方向（`flankAngle`）和看得见的、正在开枪的队友的方向（`mateAngle`，从另一侧夹击），绕路点要在目标看不见的地方；
+      途中看到新尸体就 `replan`，又听到差不多的位置（`keepFlank`）就接着走原来的绕路点，不来回改主意。
+    - 寻路 `findPath(…, avoid)`：危险点周围走起来更贵，拉直时也不抄近路穿过去；没有别的路照样走。
+    - 弹道：`weapon.onBullet` 和 NPC 的 `fireRay` 都调 `bulletPassed`，子弹从 `bulletNear` 米内擦过的敌方 NPC 知道是从哪打来的，比听枪声准，也不受听力范围限制。
+  - **记忆也管挑出生点**（#216）：`pickSpawn` / `pickSquadSpawn` 的 `mem`，离记忆里的敌人不到 `memory.spawnAvoid` 米、或从那里看得见的点（`remembered`）先不挑，这条不看 `recallChance`；
+    小队对战里自家的点都避不开就去中路，中路也不行才退回原来的规则，敌方那头照旧永远不去。货场每头三个点挨得近，蹲在任何一个上基本都会让 NPC 从中路出生。
+    玩家重生是对称的：`playerMemory` 记阵亡时杀他的 NPC 在哪，`playerSpawn` 先避开那一带，那个 NPC 后来死了就不用避。
+  - **脚步声**（#216，`Manager.updateSteps`，参数在 `config.footstep`）：按走过的距离一步步响（`stride`），速度决定传多远（`radius`）；蹲着走、空中、梯子上没有。声音是合成的（`audio.step`）。
+    NPC 听敌人的脚步走 `hearStep` → `hear`：范围乘 `stepHear`（察觉），方位误差是枪声的 `errorMul` 倍，至少隔 `botInterval` 秒判断一次。三种对战模式都有，保护中的人（小队对战）不暴露。
   - **敌我识别**（#190，参数在 `config.squad.iff` / `marker`）：不靠服装（以后卖皮肤、服装能混穿，`decisions.md`），队友身上挂识别灯、头顶有箭头，敌人什么都没有。
     识别灯是一个小 glb（`assets/models/gear/iff-light.glb`，里面 `strobe` 爆闪灯、`stick` 荧光棒两个物体），`Character.create(guns, { iff: true })` 时由 `SoldierModel.addIff` 按 `iff.mounts` 挂到骨骼上
     （背 `Spine2`、头盔后 `Head`、两肩 `LeftShoulder / RightShoulder`），跟着骨骼动，换什么形象都在。**要在模型刚建好、还站直的时候挂**：`mounts` 的位置是"站直时离骨骼多远"，换算成骨骼自己的坐标（抵消 Mixamo 骨骼的 0.01 缩放）。
@@ -217,7 +235,7 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
     随机先试手雷或闪光，前一种丢不准再试另一种；烟雾也走预演，但不设偏差上限。一次 12 条轨迹，只在决定丢雷时算一次。
   - 听枪声：玩家开枪时 `weapon.onShot` → `bots.hearPlayer`，`hearRange` 内看不见玩家的 NPC 把"最后看见的位置"改成玩家的位置（误差 `hearError`；这两个和 `predictTime`、丢不丢的概率都随能力变，#154），
     进入搜索，可以再考虑丢一次雷（仍受 `grenadeCooldown` 限制）。
-  - 没做：脚步声不暴露位置；NPC 不会捏雷，换弹没有动作（#23）。
+  - 没做：NPC 不会捏雷，换弹没有动作（#23）。
 
   NPC 找人（#54，参数在 `config.bots` 的 searchSpeed 到 patrolNear；搜多久、推算多远看战术能力，#154）：
   - **搜索**：丢失视线时 `startSearch(guessPlayer(predictTime))`，去推算的位置，不是玩家消失的位置；听到枪声、被打也走 `startSearch`。
