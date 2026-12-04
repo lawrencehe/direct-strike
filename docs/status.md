@@ -7,8 +7,8 @@
 
 | | 版本 | 说明 |
 |---|---|---|
-| 线上 https://game.lightup.host | v0.80 | 从 `main` 部署（2026-12-03） |
-| `main` | v0.80 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
+| 线上 https://game.lightup.host | v0.81 | 从 `main` 部署（2026-12-03） |
+| `main` | v0.81 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
 
 ## 进行中
 

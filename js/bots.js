@@ -1705,7 +1705,7 @@ Game.Bots = (function () {
       c.width = c.height = 64;
       const g = c.getContext('2d');
       g.lineJoin = 'miter'; g.lineCap = 'butt';
-      for (const [w, col] of [[15, 'rgba(0, 0, 0, 0.7)'], [9, M.color]]) {   // 先画深色的边，再画箭头
+      for (const [w, col] of [[17, 'rgba(0, 0, 0, 0.9)'], [9, M.color]]) {   // 深色的边要粗、要实：晴天衬着天空靠它（#214）   // 先画深色的边，再画箭头
         g.lineWidth = w; g.strokeStyle = col;
         for (const y of [10, 30]) { g.beginPath(); g.moveTo(9, y); g.lineTo(32, y + 20); g.lineTo(55, y); g.stroke(); }
       }

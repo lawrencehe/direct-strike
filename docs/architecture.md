@@ -194,7 +194,7 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   - **敌我识别**（#190，参数在 `config.squad.iff` / `marker`）：不靠服装（以后卖皮肤、服装能混穿，`decisions.md`），队友身上挂识别灯、头顶有箭头，敌人什么都没有。
     识别灯是一个小 glb（`assets/models/gear/iff-light.glb`，里面 `strobe` 爆闪灯、`stick` 荧光棒两个物体），`Character.create(guns, { iff: true })` 时由 `SoldierModel.addIff` 按 `iff.mounts` 挂到骨骼上
     （背 `Spine2`、头盔后 `Head`、两肩 `LeftShoulder / RightShoulder`），跟着骨骼动，换什么形象都在。**要在模型刚建好、还站直的时候挂**：`mounts` 的位置是"站直时离骨骼多远"，换算成骨骼自己的坐标（抵消 Mixamo 骨骼的 0.01 缩放）。
-    灯很小，远处靠光晕：每盏灯一个叠加混合的 Sprite（做深度测试，被墙和身体挡住就看不见，不透视），`updateIff` 每帧挪到灯的位置、往镜头挪 `glow.lift`，背对镜头的缩没，远处不小于 `glow.minScreen`；
+    灯很小，远处靠光晕：每盏灯一个 Sprite（正常混合——叠加发光在天空、浅色墙前面会发白，#214；做深度测试，被墙和身体挡住就看不见，不透视），`updateIff` 每帧挪到灯的位置、往镜头挪 `glow.lift`，背对镜头的缩没，远处不小于 `glow.minScreen`；
     发光材质和光晕不参与色调映射（`toneMapped: false`），晴天也是纯色。网格、材质所有队友共用（`userData.shared`，NPC 释放时不动）。方块小人没有灯。灯没下载好时队友没有灯、箭头一直全亮。
     头顶的绿色双箭头（`allyMarker`，Sprite，不做深度测试、隔墙可见、大小不随距离变）在 `Bot.updateMarker` 里按"你看不看得见他"（每 0.2 秒一次射线）和距离变淡：近处看得见时 `nearOpacity`，`farDist` 以外或被挡住时全亮。
     阵亡时灯（`model.die` → `setIff(false)`）和箭头（`takeDamage`）马上关掉：NPC 死后 `update` 提前返回、不再走 `syncModel`，跟着人走的东西要在死的那一刻自己收（#210）。

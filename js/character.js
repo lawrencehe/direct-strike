@@ -78,7 +78,7 @@ Game.Character = (function () {
           g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
           const halo = new THREE.SpriteMaterial({
             map: new THREE.CanvasTexture(c), color: I.color, opacity: I.glow.opacity, transparent: true,
-            blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false,
+            depthWrite: false, toneMapped: false, fog: false,   // 正常混合，不用叠加发光：叠加在天空、浅色墙前面会发白（#214）
           });
           iff = { parts, halo };
           resolve(true);
@@ -502,9 +502,8 @@ Game.Character = (function () {
         halo.userData.shared = true;
         halo.visible = false;
         this.root.add(halo);
-        this.iff.push({ holder, halo, all: !!mt.all, strobe: mt.part === 'strobe' });
+        this.iff.push({ holder, halo, all: !!mt.all });
       }
-      this.iffT = Math.random() * 10;
     }
 
     // 灯开 / 关（阵亡就关，#190）
@@ -519,9 +518,7 @@ Game.Character = (function () {
     updateIff(dt, camera) {
       if (!this.iff || this.iffOn === false) return;
       const G = Game.Config.squad.iff.glow;
-      this.iffT += dt;
       const perMeter = 2 * Math.tan(camera.fov * Math.PI / 360);   // 1 米远处屏幕有多高（米）
-      const pulse = 1 - G.pulse[0] * (0.5 + 0.5 * Math.sin(this.iffT * G.pulse[1] * Math.PI * 2));
       camera.getWorldPosition(_v4);
       for (const l of this.iff) {
         l.holder.updateWorldMatrix(true, false);
@@ -535,7 +532,7 @@ Game.Character = (function () {
         if (!l.halo.visible) continue;
         p.addScaledVector(to, Math.min(G.lift, d * 0.5));
         l.halo.position.copy(this.root.worldToLocal(p));
-        l.halo.scale.setScalar(Math.max(G.size, d * perMeter * G.minScreen) * f * (l.strobe ? pulse : 1));
+        l.halo.scale.setScalar(Math.max(G.size, d * perMeter * G.minScreen) * f);
       }
     }
 
