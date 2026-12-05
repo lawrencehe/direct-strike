@@ -13,7 +13,7 @@ from math import pi
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OD = {'tire-car-worn': 0.64, 'tire-steel-rim': 0.75, 'tire-truck-heavy': 1.1}   # 外径（米）
-TARGET_FACES = 6000
+TARGET_FACES = 2500   # 胎纹靠法线贴图，轮廓 2500 面够圆；一堆 4–5 个，压低保性能预算（tools/tests/perf-budget.mjs）
 ALBEDO = 0.24         # 颜色贴图的平均亮度（sRGB）压到这里：旧橡胶 0.2–0.3；Tripo 出的约 0.4，游戏正午阳光下发白（#219）
 BAKE = int(os.environ.get('BAKE', '2048'))   # 法线贴图边长，调试设小一点
 
