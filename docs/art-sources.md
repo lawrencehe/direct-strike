@@ -10,6 +10,7 @@
 | 类别 | 成品 | 来源 |
 |---|---|---|
 | 人物 | `models/human/ukrainian-soldier.glb`（默认 NPC）、`init_soldier.glb`（"特种兵"，也是动画来源） | H.John CC0 / three.js 示例（Mixamo） |
+| 人物 | `models/human/field-soldier.glb`（野战兵）、`tactical-soldier.glb`（重装兵）、`future-soldier.glb`（未来战士） | 负责人用 Tripo 生成，Tripo 自动绑骨（Mixamo 骨架），动画从 init_soldier 移植（#222，下面"给人物绑骨"） |
 | 第一人称手臂 | `models/arm/arm.glb` | H.John CC0（问题见 #35） |
 | 枪 | `models/gun/ak47.glb`、`m4.glb`、`sg.glb` | Sketchfab / H.John，CC0 |
 | 枪 | `models/gun/pistol.glb`：默认手枪（#106），黑钢枪身 + 雕花木握把 | 负责人购买（Tripo 生成的模型），`assets-src/models/gun/pistol/build.py` 加工 |
@@ -155,6 +156,23 @@ PBR 材质一般包含 5 张贴图：颜色（Color / Albedo）、法线（Norma
 
 **积分**：国际站按积分计费，生成失败自动退。默认模型 P2 每次 100–130 积分，H3.1 每次 20–50 积分（看贴图档位）；
 底模反正要在 Blender 里减面换材质，一般用 H3.1 就够，要干净拓扑的再用 P2。余额 `tripo balance`，充值 `tripo topup`（负责人来做）。
+
+### 给人物绑骨（#222）
+
+没有骨骼的人物（Tripo 生成的、下载的雕像）优先用 Tripo 自动绑骨，报积分、负责人同意就绑（决定见 `decisions.md`，命令见 `/tripo` skill 的"绑骨"）：
+1. `tripo anim check`（免费）看能不能绑；面数上百万的先在 Blender 里减到约 2 万面再检查（例：`assets-src/models/human/future-soldier/prep.py`）。
+2. `tripo anim rig --model v3.0 --rig-type biped --spec mixamo --out-format glb`，25 积分。出来的骨骼名是 `mixamorig:…`，和 `init_soldier` 一样（多了指尖末端骨，不影响）。
+3. `assets-src/models/human/tripo_prep.py` 转成游戏要的样子，再 `tools/rig.sh add-anim` 从 `init_soldier` 移植 Idle / Walk / Run，`glb.mjs optimize` 压缩（每个人物一个 `build.sh`，例：`field-soldier/build.sh`）。
+
+坑：
+- Tripo 把模型**归一到约 1 米高、正面朝 glTF +Z**，游戏要真人尺寸（约 1.78 米）、正面朝 -Z：`tripo_prep.py` 转 180°、按网格最高点缩放。
+- Tripo 绑出来的**静止姿态是 A 字**（手臂斜向下 50°–65°），`init_soldier` 的动画是 T 字静止姿态做的。直接移植手臂会多转一截、插进身体，`rig.sh add-anim` 也会报"静止姿态不一致"。
+  `tripo_prep.py` 先把每根骨头摆成 `init_soldier` 静止时的方向（用"指向同名子骨头"的方向，和 `rig.py` 的检查一样），网格跟着变形后设成新的静止姿态。
+- 摆完后 `add-anim` 还可能报 **Hips 差 10°–25°**：Hips 比的是"盆骨指向左大腿根"的方向，取决于胯宽，不是骨头歪了（盆骨不能转，转了整个人歪）。其他骨头都过了检查、截图看动作正常，就加 `--force`（`FORCE=--force build.sh`）。
+- 绑骨检查会误判：`tactical-soldier` 两次检查都是"不能绑"，直接绑却成功、效果正常。检查说不能绑时可以试绑一次（失败不扣积分），但要告诉负责人。
+- Blender 里 glTF 导入的物体是四元数旋转，改 `rotation_euler` 不生效；转网格用 `mesh.transform(矩阵)` 直接改顶点。
+- `rig.py add-anim` 移植的关键帧现在一律线性插值。以前是 Blender 默认的贝塞尔，导出成 glTF 三次样条，切线算歪时 three.js 在两帧之间会甩出去：新人物跑步时大腿一帧甩 139°，线上的乌克兰士兵走路时右大腿甩 178°，跑起来腿抽一下，量出的步幅也偏大。
+  `tools/tests/npc-models.mjs` 逐个形象检查骨骼、判定盒、动画、身高、朝向、帧间突变和步速，加新人物后跑它。
 
 ## 五、用 TripoSG 在 Colab 生成底模（#132）
 

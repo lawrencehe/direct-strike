@@ -1,4 +1,4 @@
-# Direct-Strike v0.86
+# Direct-Strike v0.87
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -61,7 +61,7 @@ NPC 和你都有 100 点生命。被枪打中或被手雷炸到会短暂硬直�
 你中弹时镜头被打得一偏、画面四角溅血、血条掉的那一截先留一会儿再缩回去；NPC 中弹上半身往后一缩。数值在 `config.js` 的 `hitReaction`。
 
 **NPC 的装备和你一样**：主武器 + 手枪（枪里各一个弹匣，没有备弹）+ 一枚手雷，伤害、射速、弹匣、换弹时间都是同一套数值（爆头一样是 100）。
-NPC 不用买，每次出生**一定带主武器**：随机一把主武器（AK / M4）、一把手枪（手枪 / SG 手枪），形象也随机（乌克兰士兵 / 特种兵）。
+NPC 不用买，每次出生**一定带主武器**：随机一把主武器（AK / M4）、一把手枪（手枪 / SG 手枪），形象也随机（乌克兰士兵 / 特种兵 / 野战兵 / 重装兵 / 未来战士）。
 NPC 不能买东西：主武器打空了就掏手枪，两把都打空了就跑开躲你；你躲起来时它会按你消失时的跑动方向推算你躲到了哪、你开枪它也能听到，然后预演一遍再丢手雷或闪光，炸不到就不丢（丢完闪光会背过身）；血少时丢烟后撤。
 找你的时候先去推算的位置，没人再去附近它看不到的角落一个个查；拿不准你在哪时放慢脚步、边走边左右张望，确定了才直接冲过去。
 **NPC 一出生就有目标**：依次按刚听到的枪声、看到队友在开枪、上一条命最后知道的你的位置、按出生规则推算的你的出生点决定去哪，没找到人就换下一个地方。
@@ -162,6 +162,7 @@ direct-strike/
 │   ├── weather/rain-dusk/sky.webp  阴雨傍晚的天空（Poly Haven CC0 HDRI 调色），由 assets-src/weather/fetch_weather.py 生成
 │   ├── models/human/ukrainian-soldier.glb  NPC 模型（Mixamo 骨骼，带待机/走/跑动画）
 │   ├── models/human/init_soldier.glb  可选的 NPC 形象"特种兵"，也是动画来源
+│   ├── models/human/field-soldier.glb 等  Tripo 生成并绑骨的 NPC 形象（野战兵、重装兵、未来战士）
 │   ├── models/arm/arm.glb           第一人称手臂（蒙皮模型，CC0）
 │   ├── models/gun/ak47.glb            AK 枪模（Blender 加工，CC0，assets-src/models/gun/ak47/build.py）
 │   ├── models/gun/m4.glb              M4 枪模（Blender 加工，assets-src/models/gun/m4/build.py）

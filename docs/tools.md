@@ -281,6 +281,7 @@ tools/mac-link.sh install | status        # 开发机常驻到 Mac 的 SSH 连�
 
 1. 开发机给 git 管的文件算 md5 清单，和上次同步过去的清单（`~/.local/state/direct-strike/sync/<机器>-<worktree>`）比出改了哪些，连同新清单打成 tar；
    新 worktree 没有上次的清单：从记过的 worktree 里挑文件相同最多的当**基准**，执行机先用 APFS 克隆（`cp -c`，瞬间完成、不占额外空间）复制它的目录，再按基准的清单比，只传不一样的；
+   解包后把基准清单里有、新清单里没有的文件删掉（别的分支的文件、本机删掉的文件），不然别的分支的测试会留在目录里被全跑跑到（#222）；
 2. 执行机先核对自己的 `.ds-manifest` 和开发机记的上次清单一致，不一致（那边被动过、prune 过、本机记录没了）就不执行，开发机退回 `rsync -c` 逐个比对，再重来一次；
 3. tar 小的直接从 SSH 的 stdin 送，超过 256 KB 走 OSS（下面）；
 4. 解包 → `package-lock.json` 和装依赖时记下的（`node_modules/.ds-lock`）不一样才重装 → 跑命令 → 把这次在 `tools/out/` 里**新写的**文件打包，用预签名链接传 OSS，开发机再取回（astra 不走 OSS，跑完用 rsync 取回）。

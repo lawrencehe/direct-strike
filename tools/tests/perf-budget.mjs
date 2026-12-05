@@ -16,7 +16,7 @@ import { startServer, GL_ARGS, ROOT } from '../lib/game-page.mjs';
 // #224 起量三角面时不算 NPC（见下面），当时实测出生点朝中央 56.8 万（沙袋墙减面后）
 const BUDGET = {
   homeKB: 1800,       // 打开网页（到首页能点）下载的总量
-  battleKB: 25000,    // 点"进入战斗"（对决）再下载的总量
+  battleKB: 50000,    // 点"进入战斗"（对决）再下载的总量，含开打后后台预载的其余 NPC 形象。负责人定 50 MB：现在的 FPS 动辄几百 MB，不必卡太紧（#222）
   tris: 650000,       // 一帧最多多少个三角面
   calls: 500,         // 一帧最多多少次绘制
   macFps: 50,         // Mac mini 上对决里的平均帧率不低于
