@@ -21,11 +21,11 @@ await p.evaluate(() => {
   bot.update = () => false;
   const w = game.weapon;
   w.hasRifle = true; w.equipNow('rifle'); w.refreshHud();
-  // 玩家在东侧通道（x = 5.7）往北看，NPC 站在 8 米外，侧身对着玩家（打腿时不让枪和胳膊挡在前面）
+  // 玩家在南北中路（x = 0，#224 起；以前的 x = 5.7 被 SB10 挡住）往北看，NPC 站在 8 米外，侧身对着玩家（打腿时不让枪和胳膊挡在前面）
   window.setup = () => {
     const pl = game.player;
-    pl.position.set(5.7, 0, 21); pl.velocity.set(0, 0, 0); pl.yaw = 0; pl.pitch = 0;
-    bot.pos.set(5.7, 0, 13); bot.yaw = Math.PI; bot.health = Game.Config.bots.health;
+    pl.position.set(0, 0, 21); pl.velocity.set(0, 0, 0); pl.yaw = 0; pl.pitch = 0;
+    bot.pos.set(0, 0, 13); bot.yaw = Math.PI; bot.health = Game.Config.bots.health;
     bot.updateBox(); bot.syncModel(0); game.scene.updateMatrixWorld(true);
     tick(0.6);   // 站稳、散布恢复、切枪做完
     game.scene.updateMatrixWorld(true);
@@ -66,7 +66,7 @@ check(head.got[0] === 'head' && head.amount === 100 && !head.alive, '步枪爆�
 const auto = await p.evaluate(() => {
   const w = game.weapon, pl = game.player, gun = w.guns.rifle;
   game.bots.stop();
-  pl.position.set(5.7, 0, 21); pl.velocity.set(0, 0, 0); pl.yaw = 0; pl.pitch = 0.6;
+  pl.position.set(0, 0, 21); pl.velocity.set(0, 0, 0); pl.yaw = 0; pl.pitch = 0.6;
   gun.ammo = gun.cfg.magSize; gun.reserve = 0; w.refreshHud();
   tick(0.5);
   const shots0 = game.hud.stats.shots, ammo0 = gun.ammo;
