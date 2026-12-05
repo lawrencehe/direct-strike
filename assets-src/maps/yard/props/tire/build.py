@@ -13,7 +13,7 @@ from math import pi
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OD = {'tire-car-worn': 0.64, 'tire-steel-rim': 0.75, 'tire-truck-heavy': 1.1}   # 外径（米）
-TARGET_FACES = 2500   # 胎纹靠法线贴图，轮廓 2500 面够圆；一堆 4–5 个，压低保性能预算（tools/tests/perf-budget.mjs）
+TARGET_FACES = 1800   # 胎纹靠法线贴图，轮廓 1800 面够圆；地图上摆了快十个，压低保性能预算（tools/tests/perf-budget.mjs，#224）
 ALBEDO = 0.24         # 颜色贴图的平均亮度（sRGB）压到这里：旧橡胶 0.2–0.3；Tripo 出的约 0.4，游戏正午阳光下发白（#219）
 BAKE = int(os.environ.get('BAKE', '2048'))   # 法线贴图边长，调试设小一点
 
@@ -120,7 +120,9 @@ def build(name):
     mat = lo_ob.data.materials[0].copy(); lo_ob.data.materials[0] = mat
     nt = mat.node_tree
     img = bpy.data.images.new(name + '_normal_bake', BAKE, BAKE, alpha=False, float_buffer=False)
-    img.colorspace_settings.name = 'Non-Color'
+    # 法线贴图不做颜色变换。astra 上 EPEL 装的 Blender 3.3 缺颜色管理配置，只有 Linear / sRGB，Linear 效果一样
+    cs = img.colorspace_settings.bl_rna.properties['name'].enum_items.keys()
+    img.colorspace_settings.name = 'Non-Color' if 'Non-Color' in cs else 'Linear'
     tex = nt.nodes.new('ShaderNodeTexImage'); tex.image = img
     for n in nt.nodes: n.select = False
     tex.select = True; nt.nodes.active = tex

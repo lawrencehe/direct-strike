@@ -12,7 +12,8 @@ import { chromium } from 'playwright';
 import { startServer, GL_ARGS, ROOT } from '../lib/game-page.mjs';
 
 // 定上限时（v0.71）的实测：打开网页 1538 KB；进入对决 22219 KB（最大的是 SG 手枪、沙袋、M4、水泥贴图、环境光 HDR，各 1.5 ~ 2 MB）；
-// 三角面 54 ~ 56 万、绘制 420 ~ 435 次（NPC 形象和枪是随机的，每次略有不同；最多的是出生点朝中央那个机位）；Mac 上 60 帧（无头浏览器封顶 60）
+// 三角面 54 ~ 56 万、绘制 420 ~ 435 次（最多的是出生点朝中央那个机位）；Mac 上 60 帧（无头浏览器封顶 60）。
+// #224 起量三角面时不算 NPC（见下面），当时实测出生点朝中央 56.8 万（沙袋墙减面后）
 const BUDGET = {
   homeKB: 1800,       // 打开网页（到首页能点）下载的总量
   battleKB: 25000,    // 点"进入战斗"（对决）再下载的总量
@@ -58,10 +59,13 @@ check(homeKB <= BUDGET.homeKB, `打开网页下载 ≤ ${BUDGET.homeKB} KB`, hom
 check(battleKB <= BUDGET.battleKB, `进入对决再下载 ≤ ${BUDGET.battleKB} KB`, battleKB);
 
 // 2. 三角面、绘制次数：几个机位各画一帧（和 main.js 一样画两遍：世界、手里的枪）
+// 量的时候把 NPC 藏起来（#224）：对决里 NPC 出生点随机，进不进镜头一个人加阴影差 6 万多面，同一份代码量出 60.7 万 ~ 67.4 万，
+// 时过时不过；这一项只管地图和手里的枪，NPC 的开销不随地图改动变
 const views = await page.evaluate(() => {
   game.startMode('duel');
   game.ui.show(null);
   game.input.locked = false;
+  for (const b of game.bots.bots) b.model.root.visible = false;
   const W = game.world, pl = game.player, R = game.renderer, info = R.info;
   const spots = [
     ['出生点朝中央', W.spawns[0].x, W.spawns[0].z, 0],
@@ -80,6 +84,7 @@ const views = await page.evaluate(() => {
     out.push({ name, tris: info.render.triangles, calls: info.render.calls });
   }
   info.autoReset = true;
+  for (const b of game.bots.bots) b.model.root.visible = true;
   return out;
 });
 const maxTris = Math.max(...views.map((v) => v.tris)), maxCalls = Math.max(...views.map((v) => v.calls));
