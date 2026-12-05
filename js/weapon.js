@@ -825,11 +825,12 @@ Game.Weapon.REST_POSE = { tilt: 0, grab: 0, mag: 0, away: 0, jolt: 0, rack: 0 };
       boltKick: 0.07, magDrop: 0.16, magBack: 0.03, magTilt: 0.3,
       kickBack: 0.09, kickUp: 0.09, flashSize: 0.32,
     },
+    // 默认手枪（#106）：负责人买的模型，assets-src/models/gun/pistol/build.py 加工，全长 0.217，握把中心约在 z = 0.04
     beretta: {
-      right: { R: 0.027, pos: V(0, -0.066, 0.075), quat: tilt(-0.18), armDir: V(0.35, -0.6, 0.72) },
+      right: { R: 0.026, pos: V(0, -0.046, 0.04), quat: tilt(-0.2), armDir: V(0.35, -0.6, 0.72) },
       // 双手持握：左手从另一侧包住握把和右手手指
-      left: { R: 0.037, pos: V(0, -0.082, 0.07), quat: tilt(-0.18), armDir: V(-0.62, -0.5, 0.6) },
-      leftGrab: V(0, -0.15, 0.085),
+      left: { R: 0.036, pos: V(0, -0.062, 0.035), quat: tilt(-0.2), armDir: V(-0.62, -0.5, 0.6) },
+      leftGrab: V(0, -0.13, 0.045),
       scale: 0.72, basePos: V(0.105, -0.075, -0.34), baseRot: new THREE.Euler(0.02, 0.07, 0.0),
       boltKick: 0.036, magDrop: 0.13, magBack: 0.02, magTilt: 0,
       kickBack: 0.045, kickUp: 0.14, flashSize: 0.17,

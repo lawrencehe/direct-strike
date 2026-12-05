@@ -169,7 +169,8 @@ Game.GunModel = (function () {
   // 注意：枪模场景的灯光很亮（半球光 + 太阳 + 环境贴图），无贴图的非金属件亮度大约会被放大 10 倍，
   // 所以下面的颜色值看着都很暗。想要屏幕上的某个颜色，把它的线性值除以 10 再填。
 
-  // ---------- 手枪：Beretta 92A1（参考 refer/guns/handgun.jpg） ----------
+  // ---------- 保底手枪：Beretta 92A1（参考 refer/guns/handgun.jpg） ----------
+  // 默认手枪已经换成 glb（assets/models/gun/pistol.glb，#106）；这把只在 NPC 的枪模还没下载完时顶一下（character.js）
   // 全长约 0.22 米。上面是带防滑纹的套筒，枪管从前端露出；下面是聚合物套筒座，枪口下方有导轨
   function buildPistol() {
     const steelTex = steelTexture();
