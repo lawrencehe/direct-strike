@@ -16,7 +16,7 @@ await p.evaluate(() => {
   game.input.locked = false;
   game.startMode('duel');
   for (const b of game.bots.bots) { b.pos.set(30, 0, 30); b.updateBox(); b.update = () => false; }   // NPC 挪到地图外
-  // 东侧集装箱和隔离墩之间的通道（x = 5.7），往北二十多米没有遮挡（weather.mjs 也用这条）
+  // 南北中路（x = 0）：SB1 拆成两边的 SB9、SB10 以后（#224），从南边往北到中央平台前二十来米没有遮挡（以前用 x = 5.7，现在被 SB10 挡住）
   window.placeAt = (x, z, yaw = 0) => {
     const pl = game.player;
     pl.position.set(x, 0, z); pl.velocity.set(0, 0, 0); pl.yaw = yaw; pl.pitch = 0;
@@ -24,7 +24,7 @@ await p.evaluate(() => {
     tick(0.3);
   };
   window.speedWith = (keys) => {
-    placeAt(5.7, 21);
+    placeAt(0, 21);
     for (const k of keys) hold(k);
     hold('KeyW');
     tick(0.5);   // 起步、下蹲过渡
@@ -48,7 +48,7 @@ check(Math.abs(crouch.v - C.crouchSpeed) < C.crouchSpeed * 0.05, `下蹲走 ${C.
 
 // 2. 蹲下 / 站起的眼睛高度（站着不动量，不带走路的镜头晃动）
 const eyes = await p.evaluate(() => {
-  placeAt(5.7, 21);
+  placeAt(0, 21);
   const stand = game.camera.position.y - game.player.position.y;
   hold('ShiftLeft'); tick(0.5);
   const down = game.camera.position.y - game.player.position.y;
@@ -61,7 +61,7 @@ check(Math.abs(eyes[0] - C.eyeHeight) < 0.02 && Math.abs(eyes[1] - C.crouchEyeHe
 
 // 3. 跳
 const jump = await p.evaluate(() => {
-  placeAt(5.7, 21);
+  placeAt(0, 21);
   press('Space');
   let top = 0, landed = false, air = 0;
   for (let i = 0; i < 120; i++) {

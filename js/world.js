@@ -351,10 +351,10 @@ Game.World = (function () {
       return (drumMats[name] = m);
     }
 
-    // 轮胎堆（#219）：几种单个轮胎模型（平放、原点在底面中心）混着叠几层，每层随机挑一种，每层转个角度、错开一点、微微歪斜，
-    // 旁边可能斜靠一个立着的。随机数用点位坐标做种子，同一点位每次、每个玩家都一样（联网时双方掩体一致）。
-    // 碰撞：堆用一个方块（尺寸按实际层数），斜靠的轮胎另一个方块，都挡人挡子弹。
-    const TIRE_TYPES = ['tireCar', 'tireRim'];   // maps/*.json 的 models 里有哪种就用哪种
+    // 轮胎障碍物（#219、#224）：几种单个轮胎模型（平放、原点在底面中心）摆成一片，是"障碍物"不是掩体：
+    // 几小堆（每堆层数随机、大的在下，总高不超过 maxH，跳得上去、挡不住蹲着的人）加几个平躺的，都在直径 2 × spread 的圆里、互不重叠。
+    // 随机数用点位坐标做种子，同一点位每次、每个玩家都一样（联网时双方一致）。每堆一个挡人挡子弹的方块；单个平躺的比台阶矮，走得上去。
+    const TIRE_TYPES = ['tireCar', 'tireRim', 'tireTruck'];   // maps/*.json 的 models 里有哪种就用哪种
     const tireSize = {};
     function tireDims(type) {
       if (!tireSize[type]) {
@@ -369,31 +369,47 @@ Game.World = (function () {
       const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
       const types = TIRE_TYPES.filter((t) => loaded.models[t]);
       const pick = () => types[Math.floor(rnd() * types.length)];
-      const n = P.stack[0] + Math.floor(rnd() * (P.stack[1] - P.stack[0] + 1));
-      let y = 0, maxOD = 0;
-      for (let i = 0; i < n; i++) {
-        const type = pick(), { OD, W } = tireDims(type);
-        const t = placeModel(type, o.x + (rnd() - 0.5) * 2 * P.jitter, y, o.z + (rnd() - 0.5) * 2 * P.jitter, rnd() * Math.PI * 2);
+      const tire = (type, x, y, z) => {
+        const t = placeModel(type, x, y, z, rnd() * Math.PI * 2);
         t.rotation.x = (rnd() - 0.5) * 2 * P.tilt;
         t.rotation.z = (rnd() - 0.5) * 2 * P.tilt;
-        y += W * 0.97; maxOD = Math.max(maxOD, OD);
+      };
+      const nPiles = P.piles[0] + Math.floor(rnd() * (P.piles[1] - P.piles[0] + 1));
+      const nLoose = P.loose[0] + Math.floor(rnd() * (P.loose[1] - P.loose[0] + 1));
+      // 先定好每一件（一小堆或一个平躺的），再在半径 spread 的圆里一件件找位置：整件都在圆里、和已经放下的不重叠，找不到就不放
+      const items = [];
+      for (let i = 0; i < nPiles; i++) {
+        // 一堆：往上加，加了会超过 maxH 就换一个，够两层后随机停；按外径从大到小排
+        const layers = [];
+        let h = 0;
+        for (let k = 0; k < 4; k++) {
+          const t = pick(), W = tireDims(t).W * 0.97;
+          if (h + W > P.maxH) continue;
+          layers.push(t); h += W;
+          if (layers.length >= 2 && rnd() < 0.35) break;
+        }
+        layers.sort((p, q) => tireDims(q).OD - tireDims(p).OD);
+        items.push(layers);
       }
-      addProxy(maxOD, y, maxOD, o.x, 0, o.z);
-      if (rnd() >= P.leanChance) return;
-      // 斜靠：轮胎立起来，底边着地，顶部朝堆倒 leanAngle，顶边刚好碰到堆的侧面
-      const type = pick(), { OD, W } = tireDims(type);
-      const a = rnd() * Math.PI * 2, th = P.leanAngle;
-      const d = maxOD / 2 + OD * Math.sin(th) + (W / 2) * Math.cos(th);
-      const x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d;
-      const outer = new THREE.Group(), lean = new THREE.Group();
-      outer.position.set(x, 0, z);
-      outer.rotation.y = Math.atan2(o.x - x, o.z - z);   // 局部 +z 朝向堆
-      lean.rotation.x = th;                              // 顶部往 +z 倒
-      const t = placeModel(type, 0, 0, 0, 0);
-      t.rotation.set(Math.PI / 2, rnd() * Math.PI * 2, 0);   // 车轴转到 z，轮胎立起来；再绕车轴随便转一下
-      t.position.set(0, OD / 2, -W / 2);                 // 原点在一侧胎面中心，挪到轮心在 (0, OD/2, 0)
-      scene.remove(t); lean.add(t); outer.add(lean); scene.add(outer);
-      addProxy(OD * 0.8, OD * Math.cos(th), OD * 0.8, x, 0, z);
+      for (let i = 0; i < nLoose; i++) items.push([pick()]);
+      const placed = [];
+      for (const layers of items) {
+        const od = Math.max(...layers.map((t) => tireDims(t).OD)), room = P.spread - od / 2;
+        let at = null;
+        for (let k = 0; k < 40 && !at && room > 0; k++) {
+          const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * room;
+          const x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r;
+          if (placed.every((q) => Math.hypot(q.x - x, q.z - z) >= (q.od + od) / 2)) at = { x, z, od };
+        }
+        if (!at) continue;
+        placed.push(at);
+        let y = 0;
+        for (const t of layers) {
+          tire(t, at.x + (rnd() - 0.5) * 2 * P.jitter, y, at.z + (rnd() - 0.5) * 2 * P.jitter);
+          y += tireDims(t).W * 0.97;
+        }
+        addProxy(od * 0.9, y, od * 0.9, at.x, 0, at.z);
+      }
     }
 
     // 看不见、但挡人挡子弹的方块：配合 placeModel 用，尺寸和原来的方块一样
@@ -742,15 +758,19 @@ Game.World = (function () {
         drum.userData.paint = o.material;
         addCylinder(0.3, 0.9, o.x, 0, o.z, proxyMat);
       },
-      // 倒着的油桶：子弹打圆柱，挡人用方块
+      // 倒着的油桶：子弹打圆柱，挡人用方块。y 是桶身最低点的高度（码两层时上层写 0.6，#224），rot 是桶轴在水平面上的转角（不写 0.4），
+      // material 是漆色（同 barrel，不写红色）
       barrelLying(o) {
+        const y0 = o.y || 0, ry = o.rot === undefined ? 0.4 : o.rot, paint = o.material || 'barrelRed';
         const lying = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 18), loaded.models.drum ? proxyMat : mats.barrelRed);
-        lying.rotation.z = Math.PI / 2; lying.rotation.y = 0.4;
-        lying.position.set(o.x, 0.3, o.z);
+        lying.rotation.z = Math.PI / 2; lying.rotation.y = ry;
+        lying.position.set(o.x, y0 + 0.3, o.z);
         lying.castShadow = lying.receiveShadow = !loaded.models.drum;
         scene.add(lying);
         shootables.push(lying);
-        addBlocker(0.9, 0.6, 0.9, o.x, 0, o.z);
+        // 挡人的方块：转过角度的桶身（长 0.9、粗 0.6）在水平面上的外框
+        const c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry));
+        addBlocker(0.9 * c + 0.6 * sn, 0.6, 0.9 * sn + 0.6 * c, o.x, y0, o.z);
         if (!loaded.models.drum) return;
         // 模型原点在桶底中心：绕 z 放倒后桶身朝 -x，往 +x 挪半个桶长让桶身居中
         const drum = loaded.models.drum.clone();
@@ -759,25 +779,26 @@ Game.World = (function () {
         drum.traverse((m) => {
           if (!m.isMesh) return;
           m.castShadow = m.receiveShadow = true;
-          m.material = drumMaterial(m.material, 'barrelRed');
+          m.material = drumMaterial(m.material, paint);
         });
         const obj = new THREE.Group();
         obj.userData.prop = 'drum';
-        obj.userData.paint = 'barrelRed';
+        obj.userData.paint = paint;
         obj.add(drum);
-        obj.position.set(o.x, 0.3, o.z);
-        obj.rotation.y = 0.4;
+        obj.position.set(o.x, y0 + 0.3, o.z);
+        obj.rotation.y = ry;
         scene.add(obj);
       },
       // 一堆弹药箱（Tripo 模型，#98）：三层台阶，底层 2 × 3、中层 2 × 2、顶上 1 个，占地约 1.24 × 1.02、高约 1 米。
       // alongZ 时整堆转 90°。碰撞是每层一个看不见的方块（挡人挡子弹），没加载上模型就把这些方块用木头材质画出来
+      // layers 只码几层（#224：P1 码两层 0.68 米，是跳得上去的障碍物）
       ammoCrates(o) {
         const L = 0.6, D = 0.33, H = 0.34, gap = 0.02;
         const layers = [
           { cols: 2, rows: 3 },
           { cols: 2, rows: 2 },
           { cols: 1, rows: 1 },
-        ];
+        ].slice(0, o.layers || 3);
         const rot = o.alongZ ? Math.PI / 2 : 0;
         const toWorld = (lx, lz) => (o.alongZ ? [o.x + lz, o.z - lx] : [o.x + lx, o.z + lz]);
         let n = 0;
