@@ -6,6 +6,7 @@
 | `models/gun/ak47.glb` | "[Ak47](https://sketchfab.com/3d-models/ak47-831519a097d84e079fd8bc4b15e5b57d)"，来自 Sketchfab | [CC0]。**有改动**：拆成枪身、弹匣、拉机柄三个部件，删除备用弹匣、子弹、骨骼和动画，调整尺寸和朝向，贴图转 WebP |
 | `models/arm/arm.glb` | 第一人称手臂（袖子 + 半指手套），作者 H.John，来自 Sketchfab（模型文件内标注作者和 CC0） | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。有改动：材质由 SpecularGlossiness 转为 metal/rough，贴图缩到 1024 并转 WebP |
 | `models/gun/m4.glb` | M4 步枪，作者 H.John（模型文件内标注作者和 CC0）。同事提供、不登记原作链接（负责人确认，#42） | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。有改动：删除枪背带，拆成枪身、弹匣、枪机框三个部件，放大到真枪尺寸（全长 0.84 米）并调整朝向，材质改不透明，贴图缩到 2048 并转 WebP |
+| `models/gun/pistol.glb` | 默认手枪（#106）：负责人购买的模型 "classic steel pistol 3d model"（Tripo 生成的单网格，原始文件在云盘 `refer/guns/` 和 `assets-raw/models/gun/pistol/raw/`），购买平台和授权条款待负责人补充 | 购买授权（待登记）。**有改动**：减面到约 6 万面，拆成枪身、套筒、弹匣三个部件，补了弹匣体，缩放到全长 0.217 米并调整朝向，贴图缩到 2048 并转 WebP；脚本 `assets-src/models/gun/pistol/build.py` |
 | `models/gun/sg.glb` | SG 手枪，作者 H.John（模型文件内标注作者和 CC0）。同事从网上下载的 CC0 原作，按本项目调整后提供，不登记原作链接（负责人确认，#14） | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。有改动：拆成枪身、套筒、弹匣三个部件，补了弹匣体，缩放到全长 0.205 米并调整朝向，材质改不透明，贴图缩到 1024 并转 WebP |
 | `models/human/ukrainian-soldier.glb` | 乌克兰士兵，作者 H.John（模型文件内标注作者和 CC0）。同事从网上下载的 CC0 原作，按本项目调整后提供，不登记原作链接（负责人确认，#14） | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。有改动：转 180° 朝向，从 init_soldier.glb 移植 Idle/Walk/Run 动画，透明贴图合进颜色贴图、BLEND 改 MASK，贴图缩到 1024 并转 WebP |
 | `models/human/init_soldier.glb` | three.js 仓库 `examples/models/gltf/Soldier.glb`（r149），角色和动画来自 Mixamo | 随 three.js 以 MIT 协议分发，见 `../vendor/three.LICENSE` |

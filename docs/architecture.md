@@ -345,6 +345,8 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
 - **测试脚本的 tick 要调 `economy.update`，而且在 `player.update` 和 `weapon.update` 之前**，和 `main.js` 的帧循环一致，否则购买菜单的按键会被武器当成切枪、鼠标会被拿去转视角。
 - **狙击枪模型是 Tripo 出的一整个网格**，`assets-src/models/gun/sniper/build.py` 按坐标框（`MAG_BOX` / `BOLT_BOX` / `BIPOD_BOX`）把面拆成 mag / bolt、删掉两脚架；
   框是对着正交侧视渲染图读的数，模型重新生成要重新量。弹匣顶上沿枪身下沿切开，换弹时弹匣两侧会带出几片碎面（#110）。
+- **默认手枪模型也是一整个网格**（负责人买的 Tripo 模型，490 万面），`assets-src/models/gun/pistol/build.py` 先减到约 6 万面，再按高度和前后位置（`SLIDE_Z0` / `SLIDE_Y1` / `FRONT_Y` / `MAG_Z`）把面拆成 slide / mag，
+  同样是对着侧视渲染图读的数；原始模型没有弹匣体，脚本补了一个深色方块（#106）。存档里的 key 还是 `beretta`，不要改。
 - **glb 枪模换了要重新对手的位置。** 手臂是 `arm.glb`（蒙皮模型），握把、护木的位置写在 `weapon.js` 末尾的 `Weapon.VIEW` 里（`right` / `left`）；
   换模型后用侧视截图（把枪转 90 度）检查手有没有握在握把和护木上。
 - **手臂每帧要 `solve()`。** `gunmodel.js` 的 `buildArms` 按握持坐标系摆手腕骨骼；小臂从"手腕不弯"的方向往 `armDir` 转，手腕最多弯 `wristMaxBend`，
