@@ -91,6 +91,12 @@ Blender：打开自带的地图 / 上次导出的 JSON
   `ds_mapkit.json` 的内容哈希不算版本号，内容没变就不重传，负责人那边也不会提示更新（#151）。
 - **更新插件后要重启 Blender 才生效**（#170）：在开着的 Blender 里点"更新"，版本号变了，但重新"打开游戏自带的地图"还是看不到新改的地图和新模型，重启后才对。
   开发机的测试（`tools/tests/mapkit.mjs`）每次都是新开的 Blender 装插件，测不到这种情况；教程里写成"更新 → 重启 → 打开地图"。
+- **存储库 URL 是 Google Drive 桌面版的本地路径，里面带着 Google 账号**（`~/Library/CloudStorage/GoogleDrive-<账号>/…`，#231）：
+  这台电脑上 Drive 换了登录账号、或者项目文件夹换到别的账号下，路径就变了，Blender 读不到 `index.json`，同步失败，
+  **图形界面里不报错**，插件一直停在上次同步到的版本，看起来像"刷新不到最新版"。排查：关掉 Blender，在终端跑
+  `/Applications/Blender.app/Contents/MacOS/Blender -b --online-mode -c extension repo-list`（看存储库 URL）和 `… -c extension sync`（出错会打印 `FATAL_ERROR sync: file-not-found`），
+  对照访达里"拷贝为路径名称"拿到的现在的路径。修：偏好设置 → 获取扩展 → 存储库里**改这个存储库的 URL**，再检查更新 → 更新 → 重启；
+  **不要删掉存储库重加**，插件装在这个存储库自己的目录里，删存储库会连插件一起删。`… -c extension update` 也能在命令行里直接升级。
 - **`file://` 仓库也要开"允许联机访问"**，不开 Blender 不同步任何仓库；路径里有空格、中文都行，指向文件夹或 `index.json` 都行（Blender 5.2 实测）。
 - **先到 zip、再写 index.json**：Drive 同步有先后，index.json 指向的 zip 一定已经在云盘上；旧 zip 最后删。
 
