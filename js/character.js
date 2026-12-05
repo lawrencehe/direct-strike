@@ -207,8 +207,8 @@ Game.Character = (function () {
   const PISTOL_POS = new THREE.Vector3(0.08, 1.4, -0.49);
 
   // NPC 手里的枪和玩家用同一套（config.js 的 loadout）：每个 NPC 出生时由 bots.js 随机挑一把主武器、一把副武器（#54）。
-  // 有 glb 枪模的（AK、M4、SG）克隆已经加载好的模型；默认手枪是代码拼的（gunmodel.js 的 buildPistol）；
-  // glb 还没下载完或加载失败时退回方块步枪 / 默认手枪。
+  // 枪都是 glb 枪模（AK、M4、SG、默认手枪 #106），克隆已经加载好的模型；
+  // glb 还没下载完或加载失败时退回方块步枪 / 代码拼的保底手枪（gunmodel.js 的 buildPistol）。
   // 右手握把、左手托哪里，直接用第一人称的握持点（weapon.js 的 Weapon.VIEW[key].right / left），每把枪不用再量一遍。
   // 方块枪的握把在枪里的位置：glb 枪要摆到握把落在同一点，手臂姿势才和方块枪一样
   const BLOCK_GRIP = { rifle: new THREE.Vector3(0.02, -0.1, 0.06), pistol: new THREE.Vector3(0, -0.066, 0.075) };

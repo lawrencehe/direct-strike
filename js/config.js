@@ -204,7 +204,7 @@ Game.Config = {
     // 副武器：半自动，一次扣扳机一发。伤害低一些，换弹快
     pistol: {
       name: '手枪',
-      model: null,           // null = 代码拼的几何体（gunmodel.js 的 buildPistol）
+      model: 'assets/models/gun/pistol.glb',   // 默认手枪的枪模（#106），和 loadout.pistol.beretta 一致
       auto: false,
       fireInterval: 0.16,
       magSize: 10,
@@ -616,7 +616,8 @@ Game.Config = {
       },
     },
     pistol: {
-      beretta: { name: '手枪', model: null, sound: 'pistol' },
+      // 默认手枪（#106）：负责人买的模型（Tripo 生成，黑钢枪身 + 雕花木握把），assets-src/models/gun/pistol/build.py 加工。key 是存档名，不改
+      beretta: { name: '手枪', model: 'assets/models/gun/pistol.glb', sound: 'pistol' },
       sg: { name: 'SG 手枪', model: 'assets/models/gun/sg.glb', sound: 'pistol' }, // assets-src/models/gun/sg/build.py 加工
     },
     npc: {

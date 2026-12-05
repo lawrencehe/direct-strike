@@ -31,6 +31,7 @@ assets-src/<分类>/<名字>/
 | `models/gun/ak47.glb` | `models/gun/ak47/` | `build.py` → `tools/glb.mjs optimize` | `ak47-sketchfab.glb`（Sketchfab） | 重新下载（链接在 LICENSES.md） |
 | `models/gun/m4.glb` | `models/gun/m4/` | 同上 | `m4-download.glb`（57 MB，同事提供） | 只有云盘这一份 |
 | `models/gun/sg.glb` | `models/gun/sg/` | 同上 | `sg-handgun-download.glb` + `sg-handgun/`（FBX、贴图，共 194 MB，同事提供） | 只有云盘这一份 |
+| `models/gun/pistol.glb` | `models/gun/pistol/` | `build.py`（减面、拆件）→ `tools/glb.mjs optimize --texture-size 2048` | `classic-steel-pistol.glb`（34 MB，负责人购买，Tripo 生成的单网格；云盘 `refer/guns/` 也有一份） | 只有云盘这两份（#106） |
 | `models/gun/sniper.glb` | `models/gun/sniper/` | `build.py` | `model.glb`（Tripo，任务号见 `tripo.json`）；参考图在 `ref/` | Tripo 重新生成要花积分，形状会变 |
 | `models/arm/arm.glb` | `models/arm/arm/` | 直接 `tools/glb.mjs optimize --texture-size 1024` | `arm-sketchfab.glb`（H.John，CC0，没有登记链接） | 只有云盘这一份 |
 | `models/human/init_soldier.glb` | `models/human/init_soldier/` | 删 TPose 动画后压缩（`docs/tools.md` 的"给角色加 Mixamo 动画"）；也是乌克兰士兵的动画来源 | `init_soldier.glb`（three.js 示例） | three.js 仓库里有 |
