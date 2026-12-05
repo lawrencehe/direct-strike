@@ -351,6 +351,51 @@ Game.World = (function () {
       return (drumMats[name] = m);
     }
 
+    // 轮胎堆（#219）：几种单个轮胎模型（平放、原点在底面中心）混着叠几层，每层随机挑一种，每层转个角度、错开一点、微微歪斜，
+    // 旁边可能斜靠一个立着的。随机数用点位坐标做种子，同一点位每次、每个玩家都一样（联网时双方掩体一致）。
+    // 碰撞：堆用一个方块（尺寸按实际层数），斜靠的轮胎另一个方块，都挡人挡子弹。
+    const TIRE_TYPES = ['tireCar', 'tireRim'];   // maps/*.json 的 models 里有哪种就用哪种
+    const tireSize = {};
+    function tireDims(type) {
+      if (!tireSize[type]) {
+        const v = new THREE.Box3().setFromObject(loaded.models[type]).getSize(new THREE.Vector3());
+        tireSize[type] = { OD: Math.max(v.x, v.z), W: v.y };
+      }
+      return tireSize[type];
+    }
+    function tirePile(o) {
+      const P = Game.Config.props.tires;
+      let s = (Math.abs(Math.round(o.x * 73856 + o.z * 19349)) % 2147483646) + 1;
+      const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+      const types = TIRE_TYPES.filter((t) => loaded.models[t]);
+      const pick = () => types[Math.floor(rnd() * types.length)];
+      const n = P.stack[0] + Math.floor(rnd() * (P.stack[1] - P.stack[0] + 1));
+      let y = 0, maxOD = 0;
+      for (let i = 0; i < n; i++) {
+        const type = pick(), { OD, W } = tireDims(type);
+        const t = placeModel(type, o.x + (rnd() - 0.5) * 2 * P.jitter, y, o.z + (rnd() - 0.5) * 2 * P.jitter, rnd() * Math.PI * 2);
+        t.rotation.x = (rnd() - 0.5) * 2 * P.tilt;
+        t.rotation.z = (rnd() - 0.5) * 2 * P.tilt;
+        y += W * 0.97; maxOD = Math.max(maxOD, OD);
+      }
+      addProxy(maxOD, y, maxOD, o.x, 0, o.z);
+      if (rnd() >= P.leanChance) return;
+      // 斜靠：轮胎立起来，底边着地，顶部朝堆倒 leanAngle，顶边刚好碰到堆的侧面
+      const type = pick(), { OD, W } = tireDims(type);
+      const a = rnd() * Math.PI * 2, th = P.leanAngle;
+      const d = maxOD / 2 + OD * Math.sin(th) + (W / 2) * Math.cos(th);
+      const x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d;
+      const outer = new THREE.Group(), lean = new THREE.Group();
+      outer.position.set(x, 0, z);
+      outer.rotation.y = Math.atan2(o.x - x, o.z - z);   // 局部 +z 朝向堆
+      lean.rotation.x = th;                              // 顶部往 +z 倒
+      const t = placeModel(type, 0, 0, 0, 0);
+      t.rotation.set(Math.PI / 2, rnd() * Math.PI * 2, 0);   // 车轴转到 z，轮胎立起来；再绕车轴随便转一下
+      t.position.set(0, OD / 2, -W / 2);                 // 原点在一侧胎面中心，挪到轮心在 (0, OD/2, 0)
+      scene.remove(t); lean.add(t); outer.add(lean); scene.add(outer);
+      addProxy(OD * 0.8, OD * Math.cos(th), OD * 0.8, x, 0, z);
+    }
+
     // 看不见、但挡人挡子弹的方块：配合 placeModel 用，尺寸和原来的方块一样
     const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
     function addProxy(w, h, d, x, y, z) {
@@ -763,6 +808,7 @@ Game.World = (function () {
       },
       // 轮胎堆
       tires(o) {
+        if (TIRE_TYPES.some((t) => loaded.models[t])) return tirePile(o);
         for (let i = 0; i < 3; i++) {
           const t = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.13, 10, 20), mats.rubber);
           t.rotation.x = Math.PI / 2;

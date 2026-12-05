@@ -8,7 +8,7 @@
   "shadowRange": 37,
   "surfaces": { "asphalt": 2.2, "concreteFloor": 5, "concrete": 4, "dirt": 2 },
   "environment": "env.hdr",
-  "models": { "centralPlatform": "props/central-platform.glb", "container": "props/container.glb", "jersey": "props/jersey.glb", "sandbags": "props/sandbag.glb", "ammoCrate": "props/ammo-crate.glb", "drum": "props/steel-drum.glb", "ladder": "props/ladder.glb", "truck": "props/military-truck.glb" },
+  "models": { "centralPlatform": "props/central-platform.glb", "container": "props/container.glb", "jersey": "props/jersey.glb", "sandbags": "props/sandbag.glb", "ammoCrate": "props/ammo-crate.glb", "drum": "props/steel-drum.glb", "ladder": "props/ladder.glb", "truck": "props/military-truck.glb", "tireCar": "props/tire-car-worn.glb", "tireRim": "props/tire-steel-rim.glb" },
   "layout": {
     "pads": [
       { "id": "PAD1", "x": 0, "z": 16.5, "w": 14, "d": 7 },

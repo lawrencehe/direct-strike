@@ -14,14 +14,14 @@
 | 枪 | `models/gun/ak47.glb`、`m4.glb`、`sg.glb` | Sketchfab / H.John，CC0 |
 | 枪 | `models/gun/sniper.glb`（#110） | 负责人用 Tripo 生成（#109 的概念图），`assets-src/models/gun/sniper/build.py` 加工 |
 | 装备 | `models/gear/iff-light.glb`：队友身上的敌我识别灯（爆闪灯 + 荧光棒，#190） | 自制（Blender 脚本，不带贴图） |
-| 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩、集装箱直梯（#144）是 Blender 脚本建的；中央平台、弹药箱、油桶、军用卡车（#155）是 Tripo 底模修整的；沙袋墙是 TripoSG（Colab）生成的四种袋子垒的（#132） | 自制 / Tripo（#72）/ TripoSG（MIT） |
+| 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩、集装箱直梯（#144）是 Blender 脚本建的；中央平台、弹药箱、油桶、军用卡车（#155）、轮胎（#219）是 Tripo 底模修整的；沙袋墙是 TripoSG（Colab）生成的四种袋子垒的（#132） | 自制 / Tripo（#72）/ TripoSG（MIT） |
 | 地图 yard 材质 | `maps/yard/textures/`：沥青、水泥地、脏水泥、泥土，各有颜色 2k + 法线 1k + 粗糙度 1k；环境光 `env.hdr` | Poly Haven CC0 |
 | 天气 | `weather/rain-dusk/sky.webp` | Poly Haven CC0 |
 | 音效 | `sound/`：枪声（近 / 远）、换弹、手雷 / 闪光爆炸 | OpenGameArt、Kenney，CC0 |
 | 界面 | `brand/`（logo、图标、分享图）、`ui/`（首页背景、地图预览图） | 负责人提供 / 游戏截图 |
 
 **还是代码拼的**（JS 几何体 + Canvas 贴图，要按约定换成 glb）：默认手枪 beretta（#106）、手雷 / 闪光弹 / 烟雾弹（#107）、
-轮胎堆、木托盘、灯柱、远景楼房、铁丝网、远山（#50）。各个 glb 加载失败时退回的几何体是保底，不算。
+木托盘、灯柱、远景楼房、铁丝网、远山（#50）。各个 glb 加载失败时退回的几何体是保底，不算。
 
 **备选、还没接进游戏的**：`russian_soldier`（H.John CC0，没有骨骼，#19）、锯短霰弹枪 `sawnoff` 和另一套手臂 `fps-arms`，原始文件都在云盘（`assets-src/README.md` 的资产总表）。
 
@@ -153,7 +153,11 @@ PBR 材质一般包含 5 张贴图：颜色（Color / Albedo）、法线（Norma
 `preview.png` 改名 `tripo-preview.png` 和用到的参考图一起放 `ref/`。生成要花钱，丢了不能免费重来，所以 `model.glb` 生成完马上 `tools/drive.sh push`；`tripo.json` 里有任务号，可以查到当时的模型和参数。
 
 **积分**：国际站按积分计费，生成失败自动退。默认模型 P2 每次 100–130 积分，H3.1 每次 20–50 积分（看贴图档位）；
-底模反正要在 Blender 里减面换材质，一般用 H3.1 就够，要干净拓扑的再用 P2。余额 `tripo balance`，充值 `tripo topup`（负责人来做）。
+底模一般用 H3.1，要干净拓扑的再用 P2。**参数质量优先、成本兼顾**（负责人定，#219）：去光、PBR、贴图 `texture_quality=detailed`（4K）必开；
+超清几何（`geometry_quality=detailed`，+20 积分）用在**有细小凹凸、修整时要烘法线**的道具上（轮胎胎纹、沙袋、带铆钉的箱子），面数上限设 50 万–100 万就够烘（#219 的轮胎 500 万面，文件 150 MB，没必要）；
+大块平面的（集装箱、隔离墩）不开。AI 补全（`enable_image_autofix`）是修差参考图的，codex 出的参考图干净，不开。
+**参考图的本色要对**：去光只去掉光影（顶面亮、侧面暗），去不掉"本色"偏浅。#219 的轮胎参考图把旧橡胶画成了浅灰，贴图平均亮度 0.4，正午阳光下像石膏；
+提示词写清楚颜色深浅（"dark charcoal rubber"），修整时量一下颜色贴图的平均亮度（旧橡胶 0.2–0.3），偏了照 `tire/build.py` 的 `fix_textures` 压（按部位分开压，钢圈不动）。网页选项和 API 参数的对应见 `tools.md` 的"Tripo"。余额 `tripo balance`，充值 `tripo topup`（负责人来做）。
 
 ## 五、用 TripoSG 在 Colab 生成底模（#132）
 

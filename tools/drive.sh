@@ -72,7 +72,7 @@ case "$cmd" in
         rclone md5sum "$R:assets-raw$p" "${RAWF[@]}" 2>/dev/null | sed "s#^\(.\{32\}  \)#\1${p:+${p#/}/}#" > "$tmp/r" || true
         while IFS= read -r line; do
           f=${line:34}; m=${line:0:32}
-          rm_=$(grep -F "  $f" "$tmp/r" | awk -v f="$f" 'substr($0,35)==f{print substr($0,1,32)}' | head -1)
+          rm_=$(grep -F "  $f" "$tmp/r" | awk -v f="$f" 'substr($0,35)==f{print substr($0,1,32)}' | head -1 || true)   # 云盘上还没有（新资产）时 grep 不命中，别让 set -e 退出
           [ -n "$rm_" ] && [ "$rm_" != "$m" ] || continue
           grep -qxF "$m  $f" <<< "$old" && stale+="  $f（本地 ${m:0:8}… 是旧版本，云盘是 ${rm_:0:8}…）"$'\n'
         done < "$tmp/l"
