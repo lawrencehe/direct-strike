@@ -13,7 +13,7 @@ SRC = os.path.join(HERE, 'raw', 'model.glb')
 OUT = os.path.join(HERE, 'steel-drum.glb')
 
 HEIGHT = 0.9          # 和地图里油桶的碰撞高度一样
-TARGET_FACES = 2000   # 地图上有 7 个，面数压低一些
+TARGET_FACES = 1200   # 地图上有 15 个（#224 东道加了一堆），面数压低保性能预算；圆柱 1200 面也够圆
 
 
 def main():

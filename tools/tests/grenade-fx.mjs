@@ -23,11 +23,11 @@ await p.evaluate(() => {
   bot.update = () => false;
   window.botShots = 0;
   game.bots.fireRay = () => { botShots++; };   // NPC 开枪只计数，不打玩家
-  // 东侧通道：玩家 (5.7, 21) 朝北，NPC 在 (5.7, 13) 朝南（面对玩家）
+  // 南北中路（x = 0，#224 起；以前的 x = 5.7 被 SB10 挡住）：玩家 (0, 21) 朝北，NPC 在 (0, 13) 朝南（面对玩家）
   window.setup = () => {
     const pl = game.player;
-    pl.position.set(5.7, 0, 21); pl.velocity.set(0, 0, 0); pl.yaw = 0; pl.pitch = 0; pl.health = Game.Config.player.maxHealth;
-    bot.pos.set(5.7, 0, 13); bot.yaw = Math.PI; bot.blind = 0; bot.health = Game.Config.bots.health;
+    pl.position.set(0, 0, 21); pl.velocity.set(0, 0, 0); pl.yaw = 0; pl.pitch = 0; pl.health = Game.Config.player.maxHealth;
+    bot.pos.set(0, 0, 13); bot.yaw = Math.PI; bot.blind = 0; bot.health = Game.Config.bots.health;
     bot.updateBox(); bot.syncModel(0);
     game.hud.flashTimer = 0; game.hud.flashPeak = 0;
     game.grenades.clear();
@@ -40,7 +40,7 @@ await p.evaluate(() => {
 // 1. 闪光闪 NPC
 const nb = await p.evaluate(() => {
   setup();
-  boom('flash', 5.7, 1.2, 15);   // NPC 面前 2 米
+  boom('flash', 0, 1.2, 15);   // NPC 面前 2 米
   const blind = bot.blind;
   bot.update = bot.realUpdate; bot.alertTimer = 3;
   const s0 = botShots;
@@ -65,11 +65,11 @@ check(covered.blind === 0, '集装箱挡着：NPC 不被闪', covered);
 // 2. 闪光闪玩家
 const pf = await p.evaluate(() => {
   setup(); bot.pos.set(30, 0, 30); bot.updateBox();
-  boom('flash', 5.7, 1.4, 16);   // 玩家正前方 5 米
+  boom('flash', 0, 1.4, 16);   // 玩家正前方 5 米
   const facing = game.hud.flashTimer;
   setup(); bot.pos.set(30, 0, 30); bot.updateBox();
   game.player.yaw = Math.PI; game.player.update(0, game.input); game.camera.updateMatrixWorld();
-  boom('flash', 5.7, 1.4, 16);   // 背对
+  boom('flash', 0, 1.4, 16);   // 背对
   return { facing: +facing.toFixed(2), away: +game.hud.flashTimer.toFixed(2) };
 });
 check(pf.facing > 1.5 && pf.away < pf.facing * 0.4, '玩家正对闪光白屏久，背对短很多', pf);
@@ -77,7 +77,7 @@ check(pf.facing > 1.5 && pf.away < pf.facing * 0.4, '玩家正对闪光白屏久
 // 3. 烟雾挡视线
 const sm = await p.evaluate(() => {
   setup();
-  boom('smoke', 5.7, 0.1, 17);   // 两人中间
+  boom('smoke', 0, 0.1, 17);   // 两人中间
   tick(2);                        // 烟团长起来
   const eye = new THREE.Vector3(bot.pos.x, 1.6, bot.pos.z);
   const during = game.bots.hasLineOfSight(eye, game.camera.position);
@@ -99,10 +99,10 @@ check(sm.after === true, '烟散了视线恢复', sm.after);
 const fr = await p.evaluate(() => {
   const C = Game.Config.grenades.frag;
   setup(); game.player.position.set(-30, 0, -30); game.player.update(0, game.input);
-  boom('frag', 5.7, 0.2, 18);   // NPC (5.7, 13) 南面 5 米，开阔地
+  boom('frag', 0, 0.2, 18);   // NPC (0, 13) 南面 5 米，开阔地
   const far = Game.Config.bots.health - bot.health;
   setup(); game.player.position.set(-30, 0, -30); game.player.update(0, game.input);
-  boom('frag', 5.7, 0.2, 13.5);
+  boom('frag', 0, 0.2, 13.5);
   return { far: +far.toFixed(1), want: +(C.damage * (1 - 5 / C.radius)).toFixed(1), nearDead: !bot.alive };
 });
 check(Math.abs(fr.far - fr.want) < fr.want * 0.25, '手雷 5 米外：伤害按距离衰减', fr);

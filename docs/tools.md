@@ -30,7 +30,7 @@
 | 开发机 | GCP 新加坡，4 核 12G，无 GPU | 写代码、跑 Blender 脚本、部署、GitHub | 直接用 | 固定 |
 | Mac mini | 租的 Apple M4，上海，`ssh macmini` | **日常的 verify、测试、截图**，帧率对比、真 GPU 下的画面、Blender Metal 渲染 | `tools/mac.sh …`（下面"Mac mini"） | 月租 |
 | 阿里云 OSS | 上海的桶 `direct-strike`，开了传输加速 | 开发机 ↔ Mac 的文件中转（`tools/remote.sh` 自动用） | 下面"OSS 中转" | 按量，每月几块钱 |
-| astra | 负责人的新加坡机器，4 核 ARM 24G，无 GPU | 后备执行机：Mac 连不上、或要 Linux 环境时跑 verify 和测试（帧率不可信） | `tools/astra.sh …`（下面"astra"） | 负责人已有 |
+| astra | 负责人的新加坡机器，4 核 ARM 24G，无 GPU | 后备执行机：Mac 连不上、或要 Linux 环境时跑 verify 和测试（帧率不可信）；开发机内存不够时跑不需要烘焙的 Blender（3.3，无 Cycles） | `tools/astra.sh …`（下面"astra"） | 负责人已有 |
 | Colab GPU | Google 机房，NVIDIA T4 / L4 | 图生模型（TripoSG，替代一部分 Tripo）、贴图、Cycles 渲染 | `tools/colab/triposg.sh`、`colab --auth=adc …`（下面"Colab GPU"） | AI Pro 每月 200 单元，T4 每小时 1.24；生成一个模型约 0.03 单元 |
 | Tripo | 云服务 | AI 生成底模，开源模型效果不够时用 | `/tripo`，先报价 | 积分，按次 |
 | 云盘 | 负责人的 Google Drive 5 TB，一个项目文件夹 | 大文件中转、原始文件备份、分享给朋友看 | `tools/drive.sh …`（下面"云盘"） | 负责人的订阅 |
@@ -201,6 +201,13 @@ tools/astra.sh setup                          # 重装工具链；平时不用�
 
 - 每个 worktree 在那边一个目录（`~/direct-strike/<worktree 名>`），不同分支的文件不会互相覆盖；Playwright 的浏览器在 `~/.cache/ms-playwright`，几个目录共用。
   本机删掉的 worktree，那边的目录用 `tools/astra.sh prune` 清掉（Mac 同样，`tools/mac.sh prune`）。
+- **开发机内存不够时把 Blender 挪出去**（#219）：开发机只有 12 GB，几个会话同时开 Blender 处理几百万面的 Tripo 底模（一个约 5.7 GB）会被系统 OOM 杀掉，
+  而且没有任何报错、只是没有输出（`journalctl -k | grep -i oom` 能看到）。挪到哪：
+  - **要烘焙、渲染（Cycles）的去 Mac mini**：Blender 5.2、有 Cycles 和 Metal，16 GB。轮胎的高模烘法线在那边 40 秒（开发机 2 分半）。
+    `raw/` 不进 git、`mac.sh` 不同步，原始文件用 `tools/lib/oss.mjs` 签链接经 OSS 传过去（150 MB 约 2 秒），输出拷到 `tools/out/` 下自动取回。
+  - **只导入、减面、导出的可以用 astra**：负责人装了 Blender 3.3.21（`/usr/bin/blender`，Oracle Linux 的 EPEL 仓库，aarch64），24 GB 内存、离开发机延迟约 6 ms，`rsync` 传原始文件 150 MB 不到 2 秒。
+    但它是精简编译的：**没有 Cycles**（只有 EEVEE / Workbench，烘焙不了，无头也渲染不了预览图），**缺颜色管理配置**（色彩空间只有 Linear / sRGB，没有 Non-Color，脚本里要兼容，见 `tire/build.py`），
+    而且是 3.3，比开发机和 Mac 的 5.2 老，新 API 可能没有。
 - **几个会话同时用会排队**：`tools/remote.sh`（`astra.sh`、`mac.sh` 都调它）在开发机上对每台机器加 `flock` 锁，后来的等前一个跑完，提示"排队等它跑完"。
 - 那台机器上还跑着负责人自己的服务：命令以 `nice 10` 运行，CPU 紧的时候让着它们；不放部署密钥和令牌。
 - **实测**（`verify`，1280x720，#158）：整个 verify（含同步、拷回）约 1 分钟，启动 33 秒；同一时间开发机上跑要 4 分钟（开发机当时还有别的会话在跑测试）。

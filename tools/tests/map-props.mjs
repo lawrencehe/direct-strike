@@ -106,14 +106,16 @@ const paints = new Set(map.objects.filter((q) => q.type === 'barrel').map((q) =>
 const paintMats = new Set(drums.map((q) => q.mats.join()));
 check(drums.every((q) => q.paint) && paintMats.size === paints.size, '油桶按地图的颜色上漆（红 / 蓝 / 灰各一份材质）', [paintMats.size, [...paints]]);
 
-// 弹药箱堆（#98）：每堆 6 + 4 + 1 个箱子，落地，最高约 1 米，不超出占地 1.24 × 1.02
+// 弹药箱堆（#98）：每堆 6 + 4 + 1 个箱子，落地，最高约 1 米，不超出占地 1.24 × 1.02；layers: 2 的只有下面两层 10 个、高 0.68（#224）
 const crates = props.filter((q) => q.type === 'ammoCrate');
-check(crates.length === count('ammoCrates') * 11, '弹药箱堆全部用模型显示', [crates.length, count('ammoCrates') * 11]);
+const nCrates = (o) => [6, 10, 11][(o.layers || 3) - 1];
+const wantCrates = map.objects.filter((q) => q.type === 'ammoCrates').reduce((s, o) => s + nCrates(o), 0);
+check(crates.length === wantCrates, '弹药箱堆全部用模型显示', [crates.length, wantCrates]);
 for (const o of map.objects.filter((q) => q.type === 'ammoCrates')) {
   const mine = crates.filter((q) => Math.abs((q.min[0] + q.max[0]) / 2 - o.x) < 1 && Math.abs((q.min[2] + q.max[2]) / 2 - o.z) < 1);
   const lo = [0, 1, 2].map((i) => Math.min(...mine.map((q) => q.min[i]))), hi = [0, 1, 2].map((i) => Math.max(...mine.map((q) => q.max[i])));
   const [w, d] = o.alongZ ? [1.02, 1.24] : [1.24, 1.02];
-  check(mine.length === 11 && near(lo[1], 0, 0.03) && near(hi[1], 1.02, 0.05) && hi[0] - lo[0] < w + 0.06 && hi[2] - lo[2] < d + 0.06,
+  check(mine.length === nCrates(o) && near(lo[1], 0, 0.03) && near(hi[1], 0.34 * (o.layers || 3), 0.05) && hi[0] - lo[0] < w + 0.06 && hi[2] - lo[2] < d + 0.06,
     `弹药箱堆 (${o.x}, ${o.z}) 位置和大小对得上`, [mine.length, lo.map((v) => +v.toFixed(2)), hi.map((v) => +v.toFixed(2))]);
 }
 
