@@ -31,11 +31,12 @@ argument-hint: "<参考图 | 文字描述>"
 export TRIPO_CLIENT_APP=claude          # 每条命令都带上（CLI 要求如实标注调用方）
 tripo whoami                            # 确认登录和余额
 
-# 1. 报价（不花积分）。底模一般用 H3.1：便宜（20–50 积分），反正要在 Blender 里减面换材质
+# 1. 报价（不花积分）。底模一般用 H3.1。质量优先、成本兼顾（#219）：去光、PBR、4K 贴图必开；
+#    超清几何 -p geometry_quality=detailed（+20）只给要烘法线的细碎凹凸道具，face_limit 放到 50万–100万；规则见 docs/art-sources.md
 NAME=container-40ft
 OUT=assets-src/maps/yard/props/$NAME/raw     # 地图道具；枪、人物放 assets-src/models/<类>/$NAME/raw（规则见 assets-src/README.md）
 tripo make refer/<分类>/<图>.jpg --model H3.1 -p pbr=true -p face_limit=20000 \
-  -p delight=true -p texture_version=v3.5 \
+  -p delight=true -p texture_version=v3.5 -p texture_quality=detailed \
   -o "$OUT" --name "$NAME" --dry-run --json
 #   多视角：tripo make 正面.jpg 侧面.jpg 背面.jpg ...（2–4 张，同一物体）
 #   只有文字：tripo make "a rusty 40ft shipping container, battle damaged" ...

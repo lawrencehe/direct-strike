@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # yard 地图道具：Blender 建模烘焙 → 压缩进 assets/maps/yard/props/（#50）
-# 用法：assets-src/maps/yard/props/build.sh [container jersey ladder sandbag platform crate drum truck]（不写就全做）
+# 用法：assets-src/maps/yard/props/build.sh [container jersey ladder sandbag platform crate drum truck tire]（不写就全做）
 #   container、jersey、ladder（集装箱外挂直梯，#144）是纯 Blender 建模，脚本在本目录
 #   sandbag 是沙袋墙：TripoSG（Colab）出四种袋子，assets-src/maps/yard/props/sandbag/build.py 随手垒成墙、烘贴图（#132）
 #   platform 是中央战术平台：Tripo 底模，修整脚本在 assets-src/maps/yard/props/central-platform/build.py
@@ -13,7 +13,7 @@ cd "$(dirname "$0")/../../../.."
 OUT=tools/out/props
 DST=assets/maps/yard/props
 mkdir -p "$DST"
-for p in ${@:-container jersey ladder sandbag platform crate drum truck}; do
+for p in ${@:-container jersey ladder sandbag platform crate drum truck tire}; do
   if [ "$p" = sandbag ]; then
     blender -b --factory-startup --python assets-src/maps/yard/props/sandbag/build.py 2>&1 | grep -E "BAG|剔除|PART|WROTE|Error|Traceback" || true
     [ -f "$OUT/sandbag-triposg.glb" ] || { echo "✗ sandbag 没有导出"; exit 1; }
@@ -25,6 +25,15 @@ for p in ${@:-container jersey ladder sandbag platform crate drum truck}; do
     blender -b --factory-startup --python assets-src/maps/yard/props/steel-drum/build.py 2>&1 | grep -E "PART|WROTE|Error|Traceback" || true
     rm -f "$DST/steel-drum.glb"
     node tools/glb.mjs optimize assets-src/maps/yard/props/steel-drum/steel-drum.glb "$DST/steel-drum.glb" --texture-size 1024
+    continue
+  fi
+  if [ "$p" = tire ]; then
+    # 轮胎（#219）：Tripo 网页生成的几种单个轮胎，修整脚本 assets-src/maps/yard/props/tire/build.py（高模烘法线到低模）
+    blender -b --factory-startup --python assets-src/maps/yard/props/tire/build.py 2>&1 | grep -E "PART|BAKED|WROTE|Error|Traceback" || true
+    for f in assets-src/maps/yard/props/tire/tire-*.glb; do
+      rm -f "$DST/$(basename "$f")"
+      node tools/glb.mjs optimize "$f" "$DST/$(basename "$f")" --texture-size 1024
+    done
     continue
   fi
   if [ "$p" = truck ]; then

@@ -97,6 +97,16 @@ codex exec --skip-git-repo-check -C <工作目录> --sandbox workspace-write \
 - 充值：`tripo topup` 打开充值页（负责人做）。
 - 文档：`tripo docs --llm`（给 AI 看的完整规则），`tripo docs --topic commands/generate`（模型版本、参数、价格）。
 - 在哪个目录跑 `tripo`，就在那里写一个 `.tripo/context.json`（记上一个任务号，`@last` 用），已 gitignore。
+- **网页（Studio）选项和 API 参数的对应**（负责人在网页生成轮胎时用的组合，#219）：
+  | 网页选项 | API 参数（`-p`） | 说明 |
+  |---|---|---|
+  | 超清几何精度 | `geometry_quality=detailed` | Ultra，+20 积分，只有 H3.1（`--model H3.1`）支持，P2 会被去掉 |
+  | 纹理生成 | `texture=true` | 默认就开 |
+  | 纹理质量 4K | `texture_quality=detailed` | `extreme` 是 8K、更贵；进游戏都要缩到 1K–2K，4K 够用 |
+  | 去光处理 | `delight=true texture_version=v3.5` | 必开（#169） |
+  | PBR | `pbr=true` | CLI 不写就是 false |
+  | AI 补全 & 3D 增强 | 大概是 `enable_image_autofix=true`，或先用生图的 `3d_enhance` 模板处理参考图 | 网页没写明对应哪个，没核实 |
+  超清几何面数很高，修整时照样减面；4K 贴图修整时缩小、转 WebP。
 - 这个 CLI 默认会把用量统计（命令名、任务号、花了多少积分）发给 Tripo，不发提示词、图片和模型；不想发就设 `TRIPO_ANALYTICS_ENABLED=0`。
 
 ## GitHub 账号
