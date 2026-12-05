@@ -147,6 +147,11 @@ def add_anim(a):
             world[b] = base_m @ Matrix.Translation(loc) @ q.to_matrix().to_4x4()
 
     new = tgt.animation_data.action
+    # 关键帧一律线性插值：keyframe_insert 默认是贝塞尔，导出成 glTF 的 CUBICSPLINE，切线算歪时 three.js 在两帧之间会甩出去
+    # （#222：Tripo 绑骨的人物跑步时大腿在两帧之间甩了 171°）。24fps 下线性和曲线看不出区别
+    fcurves = list(getattr(new, 'fcurves', None) or []) or [fc for l in new.layers for s in l.strips for cb in s.channelbags for fc in cb.fcurves]
+    for fc in fcurves:
+        for kp in fc.keyframe_points: kp.interpolation = 'LINEAR'
     new.name = a.name
     new.use_fake_user = True
     track = tgt.animation_data.nla_tracks.new()

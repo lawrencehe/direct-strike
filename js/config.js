@@ -275,7 +275,7 @@ Game.Config = {
     exitMist: 0.3,             // 打中身体：背后出口冒出的血雾大小（米）
     headMist: [0.5, 0.8],      // 爆头：头后面那团血雾的大小（米），几团叠在一起
     headMistLife: 1.0,         // 爆头的血雾停留几秒
-    helmetMeshes: ['Hats', 'vanguard_visor'],   // 爆头打飞的网格名：乌克兰士兵的头盔、特种兵的面罩
+    helmetMeshes: ['Hats', 'vanguard_visor'],   // 爆头打飞的网格名：乌克兰士兵的头盔、特种兵的面罩。野战兵、重装兵、未来战士是一整块网格，没有可打飞的头盔（#222）
     helmetPush: [2.8, 4.2],    // 头盔顺着子弹方向飞出去的速度 m/s
     helmetLift: [2.2, 3.2],    // 向上的速度
     helmetSpin: [8, 14],       // 翻滚的角速度 rad/s
@@ -623,6 +623,10 @@ Game.Config = {
     npc: {
       ukrainian: { name: '乌克兰士兵', model: 'assets/models/human/ukrainian-soldier.glb' },
       soldier: { name: '特种兵', model: 'assets/models/human/init_soldier.glb' },
+      // 下面三个是 Tripo 生成、Tripo 自动绑骨（Mixamo 骨架）的，assets-src/models/human/<名字>/build.sh 加工（#222）
+      field: { name: '野战兵', model: 'assets/models/human/field-soldier.glb' },
+      tactical: { name: '重装兵', model: 'assets/models/human/tactical-soldier.glb' },
+      future: { name: '未来战士', model: 'assets/models/human/future-soldier.glb' },
     },
   },
 

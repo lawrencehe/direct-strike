@@ -278,7 +278,7 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   血腥程度刻意收着：只有血雾、血滴和地上的血，不在人身上、墙上留伤口。
   - 头盔：`model.detachHelmet()` 在 `bots.takeDamage` 建布娃娃**之前**调用（之后骨骼就动了），按此刻的蒙皮姿势逐顶点 `boneTransform` 烘成一个普通网格、原网格藏起来，
     交给 `effects.flyingProp` 做简单刚体（重力、翻滚、落地弹几下、撞箱子侧面弹回），留 `ragdoll.corpseTime` 秒后和尸体一起沉下去移除。
-    打飞哪块网格看 `hitFx.helmetMeshes`：乌克兰士兵是 `Hats`（头盔），特种兵的头盔和身体是一整块网格拆不出来，打飞的是面罩 `vanguard_visor`。
+    打飞哪块网格看 `hitFx.helmetMeshes`：乌克兰士兵是 `Hats`（头盔），特种兵的头盔和身体是一整块网格拆不出来，打飞的是面罩 `vanguard_visor`；野战兵、重装兵、未来战士（Tripo 生成，#222）是一整块网格，爆头不打飞东西，要的话得在 Blender 里把头盔拆成单独网格再加进 `helmetMeshes`。
     以后换人物模型，头盔要做成独立网格，名字加进这个列表。
     烘出来的是不带蒙皮的网格，着色器要另编译：形象下载好后 `Game.Character.precompileHelmets` 先编译，免得第一次爆头卡一下。
 - **音效**（`audio.js`）：Web Audio。枪声、换弹、手雷 / 闪光爆炸放 `assets/sound/` 的录音（#45），其他是实时合成的。

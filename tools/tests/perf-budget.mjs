@@ -15,8 +15,8 @@ import { startServer, GL_ARGS, ROOT } from '../lib/game-page.mjs';
 // 三角面 54 ~ 56 万、绘制 420 ~ 435 次（NPC 形象和枪是随机的，每次略有不同；最多的是出生点朝中央那个机位）；Mac 上 60 帧（无头浏览器封顶 60）
 const BUDGET = {
   homeKB: 1800,       // 打开网页（到首页能点）下载的总量
-  battleKB: 25000,    // 点"进入战斗"（对决）再下载的总量
-  tris: 650000,       // 一帧最多多少个三角面
+  battleKB: 50000,    // 点"进入战斗"（对决）再下载的总量，含开打后后台预载的其余 NPC 形象。负责人定 50 MB：现在的 FPS 动辄几百 MB，不必卡太紧（#222）
+  tris: 700000,       // 一帧最多多少个三角面。量的是最坏情况（NPC 拿 M4、乌克兰士兵、站在镜头前，约 67.4 万）；负责人定 70 万（#225），M4 减面另开 issue
   calls: 500,         // 一帧最多多少次绘制
   macFps: 50,         // Mac mini 上对决里的平均帧率不低于
 };
@@ -58,10 +58,15 @@ check(homeKB <= BUDGET.homeKB, `打开网页下载 ≤ ${BUDGET.homeKB} KB`, hom
 check(battleKB <= BUDGET.battleKB, `进入对决再下载 ≤ ${BUDGET.battleKB} KB`, battleKB);
 
 // 2. 三角面、绘制次数：几个机位各画一帧（和 main.js 一样画两遍：世界、手里的枪）
+//    NPC 拿哪把主武器、是哪个形象、出生在哪都是随机的（M4 2.7 万面、AK 2500 面，加上阴影一帧差五万面），
+//    以前随机到重的组合就偶发超预算（#225）。现在固定成最坏情况：NPC 能拿的每把主武器 × 每个形象都试，
+//    每个机位都把 NPC 摆在镜头前 6 米，取最多的那一帧
 const views = await page.evaluate(() => {
-  game.startMode('duel');
-  game.ui.show(null);
-  game.input.locked = false;
+  const L = Game.Config.loadout;
+  const rifles = Object.keys(L.rifle).filter((k) => L.rifle[k].npc !== false);
+  const pistol = Object.keys(L.pistol)[0];
+  const skins = Object.values(L.npc).map((n) => n.name);
+  const realPick = game.bots.pickGuns;
   const W = game.world, pl = game.player, R = game.renderer, info = R.info;
   const spots = [
     ['出生点朝中央', W.spawns[0].x, W.spawns[0].z, 0],
@@ -69,18 +74,33 @@ const views = await page.evaluate(() => {
     ['北边朝南', 0, -20, Math.PI],
     ['东道朝西', 15, 0, Math.PI / 2],
   ];
-  const out = [];
+  const worst = {};
   info.autoReset = false;
-  for (const [name, x, z, yaw] of spots) {
-    pl.position.set(x, 0, z); pl.yaw = yaw; pl.pitch = -0.05; pl.update(0, game.input);
-    game.camera.updateMatrixWorld();
-    info.reset();
-    R.clear(); R.render(game.scene, game.camera);
-    R.clearDepth(); R.render(game.weaponScene, game.weaponCamera);
-    out.push({ name, tris: info.render.triangles, calls: info.render.calls });
+  for (const rifle of rifles) for (const skin of skins) {
+    game.bots.pickGuns = () => ({ rifle, pistol });
+    let bot = null;
+    for (let i = 0; i < 80; i++) {   // 形象只能随机挑：重开到是这个形象为止
+      game.startMode('duel');
+      bot = game.bots.bots[0];
+      if (bot.model.label === skin) break;
+    }
+    game.ui.show(null);
+    game.input.locked = false;
+    for (const [name, x, z, yaw] of spots) {
+      pl.position.set(x, 0, z); pl.yaw = yaw; pl.pitch = -0.05; pl.update(0, game.input);
+      game.camera.updateMatrixWorld();
+      bot.model.root.position.set(x - Math.sin(yaw) * 6, 0, z - Math.cos(yaw) * 6);   // yaw=0 朝 -z
+      bot.model.root.updateMatrixWorld(true);
+      info.reset();
+      R.clear(); R.render(game.scene, game.camera);
+      R.clearDepth(); R.render(game.weaponScene, game.weaponCamera);
+      const v = { name, tris: info.render.triangles, calls: info.render.calls, npc: rifle + '/' + bot.model.label };
+      if (!worst[name] || v.tris > worst[name].tris) worst[name] = v;
+    }
   }
   info.autoReset = true;
-  return out;
+  game.bots.pickGuns = realPick;
+  return Object.values(worst);
 });
 const maxTris = Math.max(...views.map((v) => v.tris)), maxCalls = Math.max(...views.map((v) => v.calls));
 console.log('机位', JSON.stringify(views));

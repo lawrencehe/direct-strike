@@ -69,6 +69,7 @@ CURL=(curl -fsS --retry 3 --retry-all-errors)
 #   1. 开发机给 git 管的文件（含未提交的改动）算 md5 清单，和上次同步过去的清单（$CACHE）比出改了哪些，打成 tar；
 #      清单本身也放进 tar，在执行机上存成 .ds-manifest。
 #      新 worktree 没有上次的清单：挑一个内容最接近的 worktree 当基准（pick_base），执行机先用 APFS 克隆复制它的目录（连 node_modules），再按它的清单比；
+#      解包后把旧清单里有、新清单里没有的文件删掉（基准带来的别的分支的文件、本机删掉的文件，#222）；
 #   2. 执行机先核对自己的 .ds-manifest 和开发机记的上次清单一致（cksum）。不一致（那边被动过、prune 过、本机缓存没了）
 #      就退出码 213、不执行，开发机退回老办法：rsync -c 逐个比对上传，再重来一次。
 #   3. tar 小的从 SSH 的 stdin 直接送，大的先经加速地址传 OSS、让执行机 curl 下来。
@@ -94,7 +95,16 @@ if [ -n "$base" ] && [ ! -e ~/"$d" ] && [ -f ~/"$base"/.ds-manifest ]; then
 fi
 cd ~/"$d" 2>/dev/null || { mkdir -p ~/"$d" && cd ~/"$d"; } || exit 97
 [ "$expect" = skip ] || [ "$(cksum 2>/dev/null <.ds-manifest)" = "$expect" ] || exit 213
-if [ -n "$get" ]; then eval "$get" || exit 98; fi
+if [ -n "$get" ]; then
+  o=$(mktemp); cp .ds-manifest "$o" 2>/dev/null || :
+  eval "$get" || exit 98
+  # 上次清单里有、这次清单里没有的文件删掉：从基准目录复制来的别的分支的文件、本机已经删掉的文件，
+  # 不删的话会被当成测试跑（#222：别的分支的 tests/cover.mjs 留在新 worktree 里，回归测试假失败）。只删清单里列过的，不碰 tools/out/ 之类的产物
+  if [ -s "$o" ] && ! cmp -s "$o" .ds-manifest; then
+    LC_ALL=C comm -23 <(cut -c35- "$o" | LC_ALL=C sort) <(cut -c35- .ds-manifest | LC_ALL=C sort) | while IFS= read -r p; do rm -f -- "$p"; done
+  fi
+  rm -f "$o"
+fi
 # 依赖按 package-lock.json 判断：和装的时候记下的不一样（新目录、从基准复制来但依赖改过）才重装
 if [ "$mode" = run ] && ! cmp -s tools/package-lock.json tools/node_modules/.ds-lock; then
   bash "$setup" </dev/null || exit; cp tools/package-lock.json tools/node_modules/.ds-lock

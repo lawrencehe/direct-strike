@@ -67,3 +67,16 @@ node tools/glb-view.mjs preview "$OUT"/model.glb --out tools/out/tripo-$NAME.jpg
 5. `assets/LICENSES.md` 照"Tripo 生成的模型"一节登记（模型版本、任务号、改动）。
 
 碰撞盒仍然用地图 json 的尺寸，不用生成的网格。
+
+## 绑骨（没有骨骼的人物，#222）
+
+负责人定：需要绑骨的优先用 Tripo，**先报积分（检查免费、绑骨 25 积分 / 个），同意就直接绑**。CLI 的 `anim rig` 没有 `--dry-run`，按官网价格报。
+流程、坑和加工脚本见 `docs/art-sources.md` 的"给人物绑骨"。
+
+```bash
+D=assets-src/models/human/<名字>; mkdir -p $D/raw && cp 原始.glb $D/raw/inbox-original.glb
+tripo anim check $D/raw/inbox-original.glb -o $D/raw/check --json --yes        # 免费；结果看 tripo task get <任务号> --json 的 output.riggable
+tripo anim rig $D/raw/inbox-original.glb --model v3.0 --rig-type biped --spec mixamo --out-format glb -o $D/raw/rig --json --yes
+# 输出的 model.glb → $D/raw/rigged.glb，task.json → $D/tripo.json，preview.png → $D/ref/tripo-preview.png；马上 tools/drive.sh push models/human/<名字>
+# 加工照 field-soldier/build.sh 写一份（tripo_prep.py → rig.sh add-anim ×3 → glb.mjs optimize）
+```
