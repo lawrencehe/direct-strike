@@ -33,7 +33,7 @@ Game.Settings = (() => {
     crosshair: (v) => C.ui.crosshairColors.includes(v),
     fullscreen: (v) => typeof v === 'boolean',
     winScore: (v) => C.duel.winScoreOptions.includes(v),
-    mode: (v) => ['duel', 'squad', 'waves', 'range'].includes(v),
+    mode: (v) => ['duel', 'squad', 'range'].includes(v),   // 波次首页不显示（#239），以前存的退回对决
     rifle: (v) => Object.prototype.hasOwnProperty.call(L.rifle, v),
     pistol: (v) => Object.prototype.hasOwnProperty.call(L.pistol, v),
     weather: (v) => Object.prototype.hasOwnProperty.call(C.weather.presets, v),
