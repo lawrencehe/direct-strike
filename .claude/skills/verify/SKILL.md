@@ -13,7 +13,7 @@ argument-hint: "[模式…] [线上] [尺寸] [astra|本机]"
 - `线上` → `--url https://game.lightup.host`
 - 尺寸（`1920x1080`）→ `--sizes`
 
-**在哪跑**（#176，见 `docs/tools.md` 的"Mac mini"）：
+**在哪跑**（#176，见 `docs/macmini.md`；Mac 出问题用 `/macmini`）：
 - 默认在 **Mac mini** 上跑：`tools/mac.sh node tools/verify.mjs …`（下面的命令前面都加 `tools/mac.sh`），截图拷回 `tools/out/mac/verify/`。
   真 GPU，整个 verify 连同步约 25 秒；文件经阿里云 OSS 中转，自动的。几个会话同时用会自动排队。
 - `astra` → 在 astra 上跑（`tools/astra.sh …`，截图在 `tools/out/astra/verify/`）。Mac 连不上（`ssh macmini` 超时）时也退到这里，并告诉负责人。

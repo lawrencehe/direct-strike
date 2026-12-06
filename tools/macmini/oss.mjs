@@ -1,8 +1,14 @@
 #!/usr/bin/env node
 // 给阿里云 OSS 的对象签预签名链接（V4 签名），执行机传文件用（#176）。
-//   node tools/lib/oss.mjs <GET|PUT|DELETE> <对象名> [有效秒数=600] [accel]
+//   node tools/macmini/oss.mjs <GET|PUT|DELETE> <对象名> [有效秒数=600] [accel]
 // 带 accel 签传输加速地址（开发机用，走阿里云跨境线路）；不带签上海的普通地址（Mac 在国内，直连最快）。
-// 密钥只在开发机：读 ~/.ossutilconfig 的 [profile direct-strike]（和 ossutil 共用，手动查桶时 ossutil --profile direct-strike）。
+// 密钥只在开发机，不进仓库（docs/macmini.md 的"OSS 密钥"，#233）。按顺序找第一个有 [profile direct-strike] 的文件：
+//   1. $OSS_CONFIG（tools/macmini/oss-key.sh 验证新密钥时用）
+//   2. ~/.config/direct-strike/oss.ini        主文件
+//   3. ~/.local/share/direct-strike/oss.ini   本机备份：主文件丢了或被改坏时照样能用，oss-key.sh restore 再把主文件补回来
+//   4. ~/.ossutilconfig                       旧位置，兼容
+// 不只放 ~/.ossutilconfig：那个文件别的程序也会写（开发机上别的项目的每日备份曾经每天拿别的机器的旧文件盖掉它，密钥隔天就没了，#233）。
+// 手动查桶：ossutil -c ~/.config/direct-strike/oss.ini --profile direct-strike ls oss://direct-strike/tmp/
 // 执行机拿到的只有链接：一条链接只能对一个对象做一种操作，几分钟就过期。
 import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -14,17 +20,24 @@ const PROFILE = process.env.OSS_PROFILE || 'direct-strike';
 
 const [method, key, ttl = '600', accel] = process.argv.slice(2);
 if (!/^(GET|PUT|DELETE)$/.test(method || '') || !key) {
-  console.error('用法：node tools/lib/oss.mjs <GET|PUT|DELETE> <对象名> [有效秒数] [accel]');
+  console.error('用法：node tools/macmini/oss.mjs <GET|PUT|DELETE> <对象名> [有效秒数] [accel]');
   process.exit(2);
 }
 
-function creds() {
+function section(path) {
   let txt;
-  try { txt = readFileSync(homedir() + '/.ossutilconfig', 'utf8'); } catch { txt = ''; }
-  const sec = txt.split(/^\[/m).find((s) => s.startsWith(`profile ${PROFILE}]`) || s.startsWith(`${PROFILE}]`));
+  try { txt = readFileSync(path, 'utf8'); } catch { return; }
+  return txt.split(/^\[/m).find((s) => s.startsWith(`profile ${PROFILE}]`) || s.startsWith(`${PROFILE}]`));
+}
+
+function creds() {
+  const files = process.env.OSS_CONFIG ? [process.env.OSS_CONFIG]
+    : ['/.config/direct-strike/oss.ini', '/.local/share/direct-strike/oss.ini', '/.ossutilconfig'].map((f) => homedir() + f);
+  let sec;
+  for (const f of files) if ((sec = section(f)) && /accessKeySecret/i.test(sec)) break;
   const get = (k) => sec?.match(new RegExp(`^${k}\\s*=\\s*(.+)$`, 'mi'))?.[1].trim();
   const id = get('accessKeyId'), secret = get('accessKeySecret');
-  if (!id || !secret) { console.error(`~/.ossutilconfig 里没有 [profile ${PROFILE}] 的 accessKeyId / accessKeySecret`); process.exit(3); }
+  if (!id || !secret) { console.error(`没有 OSS 密钥：${files.join('、')} 里都没有 [profile ${PROFILE}] 的 accessKeyId / accessKeySecret。修：tools/mac.sh oss-key status（docs/macmini.md）`); process.exit(3); }
   return { id, secret };
 }
 

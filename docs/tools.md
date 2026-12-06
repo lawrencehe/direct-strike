@@ -18,6 +18,7 @@
 | `/rig <模型> [做什么]` | Blender 处理骨骼和动画 | `/rig soldier 加 Jump 动画` |
 | `/analyze [编号 \| 列表] [时刻] [哪里不对]` | 分析开发者模式录下的真机数据和画面，说清楚卡在哪、哪里闪 | `/analyze`、`/analyze c894f9 12.5 换弹手闪一下` |
 | `/tripo <参考图 \| 描述>` | AI 生成 3D 底模（先报价，同意了才花积分） | `/tripo refer/guns/ak.png` |
+| `/macmini [体检 \| 密钥 \| 出了什么问题]` | Mac mini 的一切：体检（连接、资源、OSS）、OSS 密钥恢复和换新、连不上或变慢时排查（`macmini.md`） | `/macmini`、`/macmini 体检`、`/macmini mac.sh 很慢` |
 
 命名的坑（#127）：项目命令不要跟 Claude Code 自带的命令重名，重名时启动会报警告。所以提交部署一条龙叫 `/deploy` 不叫 `/ship`
 （自带的 `/ship` 只建 PR、盯 CI，不合并也不部署）。加新命令时在 `.claude/skills/<名字>/SKILL.md` 里写 `name`、`description`（Claude 靠它判断什么时候自动用）
@@ -28,8 +29,8 @@
 | 资源 | 在哪 | 主要干什么 | 怎么用 | 花费 |
 |---|---|---|---|---|
 | 开发机 | GCP 新加坡，4 核 12G，无 GPU | 写代码、跑 Blender 脚本、部署、GitHub | 直接用 | 固定 |
-| Mac mini | 租的 Apple M4，上海，`ssh macmini` | **日常的 verify、测试、截图**，帧率对比、真 GPU 下的画面、Blender Metal 渲染 | `tools/mac.sh …`（下面"Mac mini"） | 月租 |
-| 阿里云 OSS | 上海的桶 `direct-strike`，开了传输加速 | 开发机 ↔ Mac 的文件中转（`tools/remote.sh` 自动用） | 下面"OSS 中转" | 按量，每月几块钱 |
+| Mac mini | 租的 Apple M4，上海，`ssh macmini` | **日常的 verify、测试、截图**，帧率对比、真 GPU 下的画面、Blender Metal 渲染 | `tools/mac.sh …`，`/macmini`（`macmini.md`） | 月租 |
+| 阿里云 OSS | 上海的桶 `direct-strike`，开了传输加速 | 开发机 ↔ Mac 的文件中转（`tools/remote.sh` 自动用） | `macmini.md` 的"OSS 中转" | 按量，每月几块钱 |
 | astra | 负责人的新加坡机器，4 核 ARM 24G，无 GPU | 后备执行机：Mac 连不上、或要 Linux 环境时跑 verify 和测试（帧率不可信）；开发机内存不够时跑不需要烘焙的 Blender（3.3，无 Cycles） | `tools/astra.sh …`（下面"astra"） | 负责人已有 |
 | Colab GPU | Google 机房，NVIDIA T4 / L4 | 图生模型（TripoSG，替代一部分 Tripo）、贴图、Cycles 渲染 | `tools/colab/triposg.sh`、`colab --auth=adc …`（下面"Colab GPU"） | AI Pro 每月 200 单元，T4 每小时 1.24；生成一个模型约 0.03 单元 |
 | Tripo | 云服务 | AI 生成底模，开源模型效果不够时用 | `/tripo`，先报价 | 积分，按次 |
@@ -204,7 +205,7 @@ tools/astra.sh setup                          # 重装工具链；平时不用�
 - **开发机内存不够时把 Blender 挪出去**（#219）：开发机只有 12 GB，几个会话同时开 Blender 处理几百万面的 Tripo 底模（一个约 5.7 GB）会被系统 OOM 杀掉，
   而且没有任何报错、只是没有输出（`journalctl -k | grep -i oom` 能看到）。挪到哪：
   - **要烘焙、渲染（Cycles）的去 Mac mini**：Blender 5.2、有 Cycles 和 Metal，16 GB。轮胎的高模烘法线在那边 40 秒（开发机 2 分半）。
-    `raw/` 不进 git、`mac.sh` 不同步，原始文件用 `tools/lib/oss.mjs` 签链接经 OSS 传过去（150 MB 约 2 秒），输出拷到 `tools/out/` 下自动取回。
+    `raw/` 不进 git、`mac.sh` 不同步，原始文件用 `tools/macmini/oss.mjs` 签链接经 OSS 传过去（150 MB 约 2 秒），输出拷到 `tools/out/` 下自动取回。
   - **只导入、减面、导出的可以用 astra**：负责人装了 Blender 3.3.21（`/usr/bin/blender`，Oracle Linux 的 EPEL 仓库，aarch64），24 GB 内存、离开发机延迟约 6 ms，`rsync` 传原始文件 150 MB 不到 2 秒。
     但它是精简编译的：**没有 Cycles**（只有 EEVEE / Workbench，烘焙不了，无头也渲染不了预览图），**缺颜色管理配置**（色彩空间只有 Linear / sRGB，没有 Non-Color，脚本里要兼容，见 `tire/build.py`），
     而且是 3.3，比开发机和 Mac 的 5.2 老，新 API 可能没有。
@@ -222,121 +223,13 @@ tools/astra.sh setup                          # 重装工具链；平时不用�
 
 ## Mac mini（日常的执行机，真 GPU）
 
-负责人租的 Mac mini，通过 tailscale 用 `ssh macmini` 登录（开发机的 `~/.ssh/config` 里配好了 IP 和账号 `super-agent`）（#125）。
-**日常的验证和测试默认在这里跑**（#176）：真 GPU，verify 连同步和取回结果约 14 秒，`tools/mac.sh true` 空跑约 1 秒（#192）；也用来发版前比帧率、看真 GPU 下的画面（比如 #133 的沙袋墙残影）、Blender Metal 渲染。
-用 `tools/mac.sh` 把仓库同步过去在那边跑，输出拷回 `tools/out/mac/`；文件经阿里云 OSS 中转（下面"OSS 中转"），命令走 SSH：
+Mac mini、到它的常驻 SSH 连接、OSS 中转和密钥、Tailscale、体检，都在 `macmini.md`（#233），Claude Code 里用 `/macmini`。最常用的几条：
 
 ```bash
-tools/mac.sh setup                        # 首次：同步并安装（tools/setup-mac.sh），可重复执行
-tools/mac.sh node tools/verify.mjs        # verify，WebGL 走 Metal
-tools/mac.sh node tools/tests/sniper.mjs  # 测试脚本
-tools/mac.sh blender -b --version
-tools/mac.sh sync                         # 只同步
-tools/mac.sh prune                        # 删掉本机已经没有的 worktree 在 Mac 上的目录
-SYNC_FULL=1 tools/mac.sh sync             # 不信本机的同步记录，逐个比对一遍（见下面"一条 SSH 做完"）
-tools/mac-link.sh install | status        # 开发机常驻到 Mac 的 SSH 连接（换开发机时装一次，#192）
+tools/mac.sh node tools/verify.mjs        # 在 Mac 上跑 verify（/verify 默认就这样）
+tools/mac.sh doctor                       # 体检：连接、Mac 的 CPU / 内存 / 磁盘、OSS
+tools/mac.sh oss-key status               # OSS 密钥在不在、能不能用
 ```
-
-- 每个 worktree 在 Mac 上一个目录（`~/direct-strike/<worktree 名>`），和 astra 一样；新 worktree 第一次用时从已有的目录复制一份当基准（连 node_modules），只传不一样的文件，约 2 秒（下面"一条 SSH 做完"）。
-  `package-lock.json` 变了才重装 node_modules（约 6 秒，node、Blender、浏览器装过的跳过）。
-- 机器：Apple M4（10 核 CPU / 10 核 GPU，Metal 4），16 GB 内存，macOS 26。无头 Chromium 的 WebGL 渲染器是 `ANGLE Metal Renderer: Apple M4`。
-- **实测对比**（`verify`，1280x720）：开发机 SwiftShader 启动 13 秒、0.3 ~ 0.7 帧、整个 verify 2 分半；Mac 启动 1.2 秒、54 ~ 60 帧、半分钟。
-  `asset-cache` 测试 27 秒。Mac 上的帧率是这台 M4 的数字，用来比较改动前后，不代表玩家的电脑。
-- Blender 能用 Metal GPU（`Apple M4 (GPU - 10 cores)`），Cycles 渲染预览图可以选 METAL。
-- `tools/lib/game-page.mjs` 的 `GL_ARGS` 按平台选 WebGL 参数：macOS 用 `--use-angle=metal`，开发机用 SwiftShader，ARM Linux（astra）用 Mesa llvmpipe。自己起 Chromium 的测试也用它。
-- 装了什么：node、Playwright Chromium（`tools/node_modules` 和 `~/Library/Caches/ms-playwright`）、Blender（`~/Applications/Blender-5.2.3.app`，`~/.local/bin/blender`）。
-  全部在 `super-agent` 自己的目录，不用 sudo，不用机器上的 Homebrew 和 `/usr/local/bin/node`：那是出租方账号装的。
-- Cycles METAL 渲染一个地图场景约 96 秒。出租方账号基本闲着，留给我们约 12 GB 内存。
-  帧率只在同一台机器上比改动前后，测之前看一眼负载（`uptime`），高了就等一会。
-- **看内存用 `memory_pressure` 和 `vm_stat`，不要把 `ps` 的 RSS 加起来**：共享的系统框架内存会被重复计算，Mac mini 上把出租方账号算成 7.3 GB，实际所有用户在用的只有约 3 GB。
-  出租方账号的那些都是系统常驻进程（Spotlight、Tailscale、输入法等），我们的账号在 admin 组但 sudo 要密码，也不去关它们：能省的不到 1 GB。
-- **只同步 git 管的文件**（`git ls-files -co --exclude-standard`，含没提交的改动）。`refer/`、本地母版这些 gitignore 掉的不上传，
-  要用 Blender 处理这些母版的活还是在开发机上做。Mac 上不放部署密钥和 GitHub 令牌：是合租的机器，有别人的账号。
-
-坑：
-
-- **SSH 跨境慢**：开发机 → Mac 走 Tailscale 的旧金山中转，一来一回约 450 ms，带宽只有几十 KB/s（下面"Tailscale 中转"），新建一次 SSH 连接要 4 ~ 10 秒。
-  所以文件走 OSS（下面），命令走一条常驻的 SSH 连接，一次 `mac.sh` 尽量只用一条 SSH（下面"一条 SSH 做完"）。
-  mosh 帮不上：它是给人开交互终端用的，不能跑脚本、走管道，而且也要先 SSH 握手。直连没打通（Mac 那边的 NAT 难打洞），也不打算在 GCP 防火墙上开口子去试（#192）。
-  在 Mac 上直连 GitHub 约 20 KB/s，所以不在 Mac 上 `git clone`。下载 node / Blender / Chromium 走国内镜像（npmmirror、阿里云），
-  校验值仍然从官方取，见 `setup-mac.sh` 开头。
-- **Mac 和 astra 上没有 ImageMagick**：`verify.mjs` 的缩略图用 sharp（tools 的依赖）做，三台机器都能用（#158）。别的工具脚本如果调 `magick`，在执行机上会失败，改用 sharp。
-- **`blender` 是启动脚本，不是软链接。** Blender 按自己的路径找 App 包里的 Python，软链接启动会报 `No module named 'encodings'`。
-- **rsync 要加 `--protocol=29`。** macOS 自带的是 openrsync，和开发机的 rsync 3.x 用默认协议握手会卡死不动。
-- 两个 rsync 同时往 Mac 传，有一个会被断掉；`remote.sh` 的 `flock` 锁让它们排队（#158）。
-- **同步按内容比较**（md5 清单；老办法 `rsync -c`）：各 worktree 签出文件的修改时间不一样，按大小和时间比会把没改的文件也当成改过的整个重传（#176）。
-- **中文文件名**：`git ls-files` 默认把中文路径加引号转义，rsync 认不出来报 `link_stat … failed`；`remote.sh` 用 `-z` / `--from0` 传文件列表（#158）。
-
-### 常驻连接（#192）
-
-开发机上的 systemd 用户服务 `ds-ssh-macmini`（`tools/mac-link.sh install` 装）一直挂着一条到 Mac 的 SSH 主连接，`remote.sh` 的 ssh / rsync 都走它（同一个 `ControlPath`），用的时候不用再握手。
-保活：ssh 一退出 2 秒后重连，不限次数（`StartLimitIntervalSec=0`）；心跳 10 秒一次，3 次没回（约 30 秒）判定断线重连。开发机开了 linger，不登录、重启后也会起来。
-实测强杀主连接后约 7 秒恢复（2 秒等待加一次握手）。服务没在跑时 `remote.sh` 自己临时建连接（空闲 5 分钟断开），只是第一条命令要多等一次握手。
-查看：`tools/mac-link.sh status`；日志：`journalctl --user -u ds-ssh-macmini`。
-
-### 一条 SSH 做完（#192）
-
-跨境一来一回约 0.5 秒，以前一次 `mac.sh` 有十几个来回（`rsync -c` 比对 6 ~ 7 秒、建目录、检查 node_modules、执行、取回前再比对 3 秒），有了常驻连接空跑还要 10 ~ 14 秒。
-现在 `remote.sh` 在开发机把能算的先算好，一条 SSH 把"要更新的文件 + 检查 + 命令 + 回传产物"一起送过去，空跑约 1 秒：
-
-1. 开发机给 git 管的文件算 md5 清单，和上次同步过去的清单（`~/.local/state/direct-strike/sync/<机器>-<worktree>`）比出改了哪些，连同新清单打成 tar；
-   新 worktree 没有上次的清单：从记过的 worktree 里挑文件相同最多的当**基准**，执行机先用 APFS 克隆（`cp -c`，瞬间完成、不占额外空间）复制它的目录，再按基准的清单比，只传不一样的；
-   解包后把基准清单里有、新清单里没有的文件删掉（别的分支的文件、本机删掉的文件），不然别的分支的测试会留在目录里被全跑跑到（#222）；
-2. 执行机先核对自己的 `.ds-manifest` 和开发机记的上次清单一致，不一致（那边被动过、prune 过、本机记录没了）就不执行，开发机退回 `rsync -c` 逐个比对，再重来一次；
-3. tar 小的直接从 SSH 的 stdin 送，超过 256 KB 走 OSS（下面）；
-4. 解包 → `package-lock.json` 和装依赖时记下的（`node_modules/.ds-lock`）不一样才重装 → 跑命令 → 把这次在 `tools/out/` 里**新写的**文件打包，用预签名链接传 OSS，开发机再取回（astra 不走 OSS，跑完用 rsync 取回）。
-
-坑：
-- 执行机上的命令的 stdin 是 `/dev/null`（SSH 的 stdin 用来送 tar），不能交互。
-- 执行机上的命令要是改了 git 管的文件，开发机不知道，下次不会重传它：用 `SYNC_FULL=1 tools/mac.sh sync` 逐个比对一遍。
-- 只取回这次新写的文件；以前没取回来的不会补（以前是整个 `tools/out/` 比对）。
-- `tools/mac.sh prune` 删执行机上的目录时，也删本机对应的清单记录，删掉的目录不会再被挑成基准。
-
-实测（#192，开发机常驻连接、走旧金山中转）：
-
-| | 改前 | 改后 |
-|---|---|---|
-| 空跑 `tools/mac.sh true` | 10 ~ 14 秒 | 约 1 秒 |
-| 改一个文件再跑 | 十几秒 | 1 ~ 2 秒 |
-| 新 worktree 第一次跑 | 约 44 秒 | 约 2 秒（从基准复制）；没有基准时整份经 OSS 上传 43 MB + 装依赖约 6 秒 |
-| verify（连同步、取回截图） | 约 25 秒 | 约 13 秒 |
-
-## OSS 中转（开发机 ↔ Mac mini 的文件，#176）
-
-开发机（新加坡）到 Mac（上海）的跨境线路很窄，走 Tailscale 只有几十 KB/s，换哪种中转都一样（下面"Tailscale 中转"）。
-所以文件改走阿里云 OSS：上海的桶 `direct-strike`（私有），开了**传输加速**，开发机经加速地址走阿里云自己的跨境线路，Mac 从上海的普通地址直接收发。
-`tools/remote.sh` 在 Mac 上自动用，不用手动操作：
-
-1. 开发机比出要传的文件（上面"一条 SSH 做完"）；
-2. 不到 256 KB（`OSS_MIN`）直接塞进 SSH；超过就打成 tar，经加速地址传到 `tmp/`，签一条几分钟有效的下载链接，让 Mac `curl` 下来解开，用完删掉；
-3. 取回 `tools/out/` 反过来：开发机签一条上传链接一起交给 Mac，Mac 跑完打包 `curl -T` 传上来，开发机经加速地址取回（没有新文件就不传）。
-
-**实测**（#176，20 MB 随机文件，两端 MD5 一致）：开发机 → OSS 不加速 205 秒、加速 0.6 秒；OSS → Mac 0.45 秒；Mac → OSS 1.8 秒；OSS → 开发机 0.8 秒。
-首次同步一个 worktree（263 个文件、42 MB）15 秒；没改动时同步不到 1 秒（#192）。以前走 Tailscale 约 33 KB/s，首次同步要十几分钟。
-
-- **密钥只在开发机，Mac 上没有。** `tools/lib/oss.mjs` 用 RAM 子账号的 AccessKey 签 V4 预签名链接，一条链接只能对一个对象做一种操作（GET / PUT / DELETE），10 分钟过期；
-  Mac 是合租的机器，出租方有管理员账号，所以那边只拿链接、用系统自带的 `curl`，不装阿里云工具。
-- 密钥放在 `~/.ossutilconfig` 的 `[profile direct-strike]`（权限 600，不进仓库），和 ossutil 共用：手动看桶用 `ossutil ls oss://direct-strike/tmp/ --profile direct-strike`。
-  没有这一段时 `remote.sh` 提示一声，退回 rsync 直传（能用，就是慢）。新开发者接手：找负责人要一对子账号的 AccessKey，按上面的格式写进去（`region=cn-shanghai`）。
-- RAM 子账号的权限只给这个桶 `tmp/*` 的读写删（`oss:PutObject`、`GetObject`、`DeleteObject`、`AbortMultipartUpload`、`ListParts`）和桶的 `ListObjects`、`GetBucketInfo`。
-  **不要加限制来源 IP 的条件**：Mac 用预签名链接访问时也按这个子账号的权限检查，限了开发机的 IP，Mac 就会被拒。
-- 桶的生命周期规则：`tmp/` 前缀 1 天后删除，清掉中途失败漏删的包。
-- 费用：按量，日常一次几 MB，传输加速、外网流出、存储加起来每月几块钱。
-- **加速地址只给开发机用**：开发机直连上海的普通地址和走 Tailscale 一样慢（20 MB 要 205 秒）；Mac 在国内，用普通地址最快，也不收加速费。
-  一条签名链接只对签它时指定的地址有效，所以 `oss.mjs` 带 `accel` 参数签加速地址、不带签上海地址。
-
-## Tailscale 中转（开发机 ↔ Mac mini，#159）
-
-开发机（新加坡）和 Mac（上海）打不通直连：Mac 那边的 NAT 每连一个新地址换一个端口（`tailscale netcheck` 里 `MappingVariesByDestIP: true`），
-只能走 Tailscale 官方的 DERP 中转。Mac 测出来离它最近的官方中转是**旧金山**，所以流量绕美国一圈，延迟 400 ~ 800 ms，实测约 9 KB/s。
-
-在开发机上开了 Tailscale 的 **Peer Relay**（自建中转，开发机有公网 IP）：`sudo tailscale set --relay-server-port=40000`（UDP 40000）。要生效还要两步，都在负责人那边：
-1. GCP 防火墙放行入站 UDP 40000 到开发机；
-2. tailnet 策略（Tailscale 管理后台 → Access controls）加一条授权，`dst` 是开发机：
-   `{"src": ["autogroup:member"], "dst": ["<开发机的 tailscale IP>"], "app": {"tailscale.com/cap/relay": []}}`（放在 `"grants"` 里）。
-
-验证：`tailscale status` 里 Mac 那一行从 `relay "sfo"` 变成 `peer-relay …`，`tailscale ping` 显示走 peer relay。
-它解决的是绕路；上海出境本身的带宽限制解决不了（开了以后直连约 33 KB/s），所以文件改走上面的 OSS，Tailscale 只走 SSH 的命令和输出。关掉：`sudo tailscale set --relay-server-port=""`。
 
 ## Colab GPU（NVIDIA 的临时执行机）
 
