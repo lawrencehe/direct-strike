@@ -18,7 +18,8 @@ AI 助手（Claude Code）的约定在根目录的 `CLAUDE.md`，它也指向这
 
 | 文档 | 什么时候看 |
 |---|---|
-| [tools.md](tools.md) | 装工具链；处理模型、图片、骨骼动画；这台开发机的限制；算力资源一览：Mac mini 日常执行机（真 GPU，`tools/mac.sh`）、阿里云 OSS 文件中转、astra 后备执行机（`tools/astra.sh`）、Tailscale 中转、Colab GPU（`colab`）；云盘中转和分享（`tools/drive.sh`） |
+| [tools.md](tools.md) | 装工具链；处理模型、图片、骨骼动画；这台开发机的限制；算力资源一览、astra 后备执行机（`tools/astra.sh`）、Colab GPU（`colab`）；云盘中转和分享（`tools/drive.sh`） |
+| [macmini.md](macmini.md) | Mac mini 日常执行机（真 GPU，`tools/mac.sh`，`/macmini`）：常驻 SSH 连接、一条 SSH 做完的同步、阿里云 OSS 文件中转和密钥（本机主文件 + 备份）、Tailscale、体检（`tools/mac.sh doctor`）和出问题对照表 |
 | [Google-Drive文件交换技术方案.md](Google-Drive文件交换技术方案.md) | 云盘中转方案的通用版：为什么用 OAuth 不用服务账号、从零配置、目录约定、坑；可以直接给别的项目参考 |
 | [testing.md](testing.md) | 写无头浏览器测试脚本：逐帧推进游戏、模拟按键、断言和截图 |
 | [devmode.md](devmode.md) | 开发者模式：负责人在真机上录帧数据和画面、上传；开发怎么分析（`tools/devlog/analyze.mjs`）；数据格式；开发接口 `server/api.py` |

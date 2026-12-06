@@ -18,7 +18,8 @@ const state = () => p.evaluate(() => ({
   botOpt: document.getElementById('opt-bot').style.display !== 'none',
   tags: document.getElementById('mode-tags').textContent,
 }));
-const modes = await p.evaluate(() => Object.entries(Game.UI.MODES).map(([key, m]) => ({ key, title: m.title, npc: m.npc })));
+// 首页不显示的模式（hidden，波次 #239）不在列表里，也存不进设置，不查
+const modes = await p.evaluate(() => Object.entries(Game.UI.MODES).filter(([, m]) => !m.hidden).map(([key, m]) => ({ key, title: m.title, npc: m.npc })));
 const good = (s, m) => !s.error && !s.created && s.home && s.on.join() === m.key && s.title === m.title
   && s.duelOpt === ['duel', 'squad'].includes(m.key) && s.botOpt === m.npc && s.tags.length > 0;
 

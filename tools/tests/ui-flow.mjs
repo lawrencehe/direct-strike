@@ -3,8 +3,8 @@
 //   2. 按住 Tab 才显示战绩，松开收起（#118）
 //   3. 解锁鼠标 → 暂停界面写着比分和"先到几杀"；再锁上回到战斗
 //   4. 对决打到杀数：分出胜负 → 结算界面"胜利"、比分；回首页后 NPC 收掉、场景回到训练场
-//   5. 波次：清完一波回满血，休息 wavePause 秒后来下一波、多 perWave 个；阵亡 → 结算"阵亡"
-//   6. 训练场：打中靶子倒下，resetTime 秒后立起来；计命中
+//   5. 波次（首页不显示，#239，规则还在，直接开）：清完一波回满血，休息 wavePause 秒后来下一波、多 perWave 个；阵亡 → 结算"阵亡"
+//   6. 首页没有波次选项，存的模式是波次时退回对决；训练场只有地图，没有靶子、没有 NPC（#239）
 //   7. 设置改视野：立刻生效、存下来
 // 指针锁定在无头浏览器里拿不到真的，用 input.onLockChange 走游戏自己的"锁上 / 解锁"流程（真的锁定在 input-focus.mjs）
 // 用法（在仓库根目录）：node tools/tests/ui-flow.mjs
@@ -67,8 +67,8 @@ await p.waitForFunction(() => game.ui.screen === 'result', null, { timeout: (C.f
 const res = await p.evaluate(() => ({ screen: game.ui.screen, title: document.getElementById('result-title').textContent, score: document.getElementById('result-score').textContent.replace(/\s/g, '') }));
 check(res.screen === 'result' && res.title === '胜利' && res.score === '3:0', '结算界面：胜利 3 : 0', res);
 await p.evaluate(() => game.ui.onQuit());
-const home = await p.evaluate(() => ({ screen: game.ui.screen, active: game.bots.active, targets: game.targets.some((t) => t.root.visible) }));
-check(home.screen === 'home' && !home.active && home.targets, '回首页：NPC 收掉，场景回到训练场', home);
+const home = await p.evaluate(() => ({ screen: game.ui.screen, active: game.bots.active, npcs: game.bots.bots.filter((b) => b.model.root.visible).length }));
+check(home.screen === 'home' && !home.active && home.npcs === 0, '回首页：NPC 收掉，场景回到训练场', home);
 
 // 5. 波次
 const waves = await p.evaluate(() => {
@@ -91,23 +91,21 @@ const dead = await p.evaluate(() => ({ screen: game.ui.screen, title: document.g
 check(dead.screen === 'result' && dead.title === '阵亡' && /第\s*2\s*波/.test(dead.score), '波次里阵亡：结算"阵亡"，坚持到第 2 波', dead);
 await p.evaluate(() => game.ui.onQuit());
 
-// 6. 训练场靶子
-const tg = await p.evaluate(() => {
+// 6. 首页没有波次；训练场只有地图（#239）
+const menu = await p.evaluate(() => {
+  const modes = [...document.querySelectorAll('#mode-list .mode')].map((b) => b.dataset.mode);
+  Game.Settings.set('mode', 'duel');
+  Game.Settings.set('mode', 'waves');   // 存的值不认波次（读存档也是同一个校验），退回 / 保持对决
+  return { modes, mode: Game.Settings.get('mode') };
+});
+check(menu.modes.join() === 'duel,squad,range', '首页模式只有对决、小队对战、训练场', menu.modes);
+check(menu.mode === 'duel', '模式存不进波次（以前存的退回对决）', menu.mode);
+const range = await p.evaluate(() => {
   game.ui.onDeploy('range'); game.input.onLockChange(true);
   tick(0.5);
-  const t = game.targets.find((x) => x.root.visible && !x.move) || game.targets[0];
-  const c = new THREE.Box3().setFromObject(t.body).getCenter(new THREE.Vector3());
-  game.player.position.set(c.x, 0, c.z + 8); game.player.velocity.set(0, 0, 0);
-  aim(c.x, c.y, c.z);
-  const hits0 = game.hud.stats.hits;
-  press('Mouse0'); tick(1 / 60);
-  const hit = t.state;
-  tick(0.4);
-  const down = t.state;
-  tick(Game.Config.targets.resetTime + 0.6);
-  return { hit, down, up: t.state, hits: game.hud.stats.hits - hits0 };
+  return { targets: game.targets.length, shown: game.targets.filter((t) => t.root.visible).length, bots: game.bots.active };
 });
-check(tg.hit === 'falling' && tg.down === 'down' && tg.up === 'up' && tg.hits === 1, '训练场：打中靶子倒下、计一次命中，过 resetTime 秒立起来', tg);
+check(range.targets === 0 && !range.bots, '训练场只有地图：没有靶子、没有 NPC', range);
 await p.evaluate(() => game.ui.onQuit());
 
 // 7. 视野设置

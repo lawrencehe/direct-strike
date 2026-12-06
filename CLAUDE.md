@@ -17,6 +17,7 @@
 | `docs/testing.md` | `/verify` 和写逐帧推进的测试脚本 |
 | `docs/devmode.md` | 开发者模式：真机录帧数据和画面、上传、分析 |
 | `docs/tools.md` | 工具链安装和用法、开发机限制 |
+| `docs/macmini.md` | Mac mini 执行机：常驻连接、OSS 中转和密钥、体检（`tools/mac.sh doctor`）、出问题怎么办 |
 | `docs/ui.md` | 界面流程、全屏规则、玩家设置、视觉规范 |
 | `docs/maps.md` | 地图格式（布局层、玩法实体、编号、网格坐标） |
 | `docs/blender-maps.md` / `docs/blender-lessons.md` | Blender 地图工具（负责人在 Blender 改地图 → 游戏里试玩 → 上传）；给负责人的 Blender 课 |
@@ -32,11 +33,11 @@
 ## 开发工具
 
 - 工具链在 `tools/`，安装用 `tools/setup.sh`。
-- 做负责人指定的 issue 用 `/issue`，验证用 `/verify`，模型用 `/glb`，图片用 `/img`，骨骼动画用 `/rig`，AI 生成底模用 `/tripo`，地图用 `/map`，提交推送部署一条龙用 `/deploy`，回滚和线上排查用 `/rollback`，分析真机录像用 `/analyze`。命令和参数速查见 `docs/tools.md`。
+- 做负责人指定的 issue 用 `/issue`，验证用 `/verify`，模型用 `/glb`，图片用 `/img`，骨骼动画用 `/rig`，AI 生成底模用 `/tripo`，地图用 `/map`，提交推送部署一条龙用 `/deploy`，回滚和线上排查用 `/rollback`，分析真机录像用 `/analyze`，Mac mini 体检、OSS 密钥、连不上或变慢用 `/macmini`。命令和参数速查见 `docs/tools.md`。
 - 改完代码或资源要先跑 `/verify`，玩法逻辑的改动再写针对性测试（`docs/testing.md`）。全套回归测试是 `tools/mac.sh node tools/run-tests.mjs`（含性能预算），`ship.sh` 推送前自动跑，不过不上线。
   **发现新问题就补测试**：修 bug 时判断能不能用脚本自动复现，能就补一条检查（先失败、修好后通过），不能就在 PR 里说明、开 `待确认`（`docs/testing.md` 的"回归测试"，#180）。
 - 这台机器没有 GPU：截图和报错可信，帧率不可信。**浏览器验证和测试默认放到 Mac mini 上跑**（`tools/mac.sh node tools/verify.mjs`，真 GPU，大文件经阿里云 OSS 中转，#176），开发机的 CPU 留给写代码；
-  Mac 连不上时退到 astra（`tools/astra.sh …`，新加坡、没有 GPU，#158），都不行再在本机跑（`docs/tools.md`）；影响性能的改动（模型、贴图、特效、渲染、每帧逻辑）发版前在 Mac mini 上和 `main` 比一次帧率（`docs/workflow.md`）。真机上的帧率、动画和手感问题，让负责人用游戏里的开发者模式录下来上传，
+  Mac 能不能用、慢在哪先 `tools/mac.sh doctor`（`/macmini`，`docs/macmini.md`，#233）；Mac 连不上时退到 astra（`tools/astra.sh …`，新加坡、没有 GPU，#158），都不行再在本机跑（`docs/tools.md`）；影响性能的改动（模型、贴图、特效、渲染、每帧逻辑）发版前在 Mac mini 上和 `main` 比一次帧率（`docs/workflow.md`）。真机上的帧率、动画和手感问题，让负责人用游戏里的开发者模式录下来上传，
   再用 `/analyze <编号>`（`tools/devlog/analyze.mjs`）看报告、曲线和视频帧（`docs/devmode.md`）。
 
 ## 约定

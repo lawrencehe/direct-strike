@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # 安装 Mac mini（Apple Silicon）上的工具链（#125）。可重复执行，已安装的会跳过。
 # 全部装在当前用户的 ~/.local 下，不用 sudo、不用 Homebrew：机器上的 Homebrew 和 /usr/local 是出租方的，不去动。
-# 一般不直接跑，由开发机上的 tools/mac.sh setup 同步仓库后调用。
+# 一般不直接跑，由开发机上的 tools/mac.sh setup 同步仓库后调用（docs/macmini.md）。
 # 这台 Mac 在国内，直连 nodejs.org / blender.org / Playwright CDN 只有几十到几百 KB/s，所以大文件走国内镜像（实测 10 ~ 30 MB/s），
 # 校验值仍从官方站点取（文件小，慢也无所谓），镜像给的包对不上就失败。npm 官方源实测 2 MB/s，不用换。
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."   # tools/：npm ci 装 tools/package.json 的依赖
 NODE=26.13.0       # 和开发机一致
 BLENDER=5.2.3      # 和 tools/setup.sh 一致
 NODE_MIRROR=https://cdn.npmmirror.com/binaries/node

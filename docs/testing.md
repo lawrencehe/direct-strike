@@ -81,7 +81,7 @@ node tools/run-tests.mjs --only ladder,npc-nav   # 只跑几个；--skip 排除�
 
 `tools/run-tests.mjs` 一个一个跑（不并行），每个打一行"通过 / 失败、几项、几秒"，失败的列出 FAIL 那几行；
 完整输出在 `tools/out/tests/logs/<名字>.log`（Mac 上跑的拷回 `tools/out/mac/tests/logs/`），汇总在 `summary.json`。有失败退出码 1。
-`tools/tests/` 里新加的 `.mjs` 自动进全跑，不用登记；只出图不判断的（`sandbag-ghost*`）、特别慢的、只能在某个平台跑的写在脚本开头的 `SUITE` 里。
+`tools/tests/` 里新加的 `.mjs` 自动进全跑，不用登记；只出图不判断的（`sandbag-ghost*`）、要特定环境只能手动跑的（`mac-link`：要从开发机真连 Mac，#199）、特别慢的、只能在某个平台跑的写在脚本开头的 `SUITE` 里。
 
 **上线前自动跑**：`ship.sh`（`/deploy`）合并 `main` 之后、推送之前在 Mac 上跑全套，不过就停下、不推送；只改了文档跳过。
 Mac 连不上时它会停下并提示：在 astra 或本机跑完全套，结果写进提交说明，再加 `--skip-tests` 重跑 `ship.sh`。
@@ -110,7 +110,7 @@ Mac 连不上时它会停下并提示：在 astra 或本机跑完全套，结果
 ## 留在仓库里的测试
 
 需要反复跑的测试放 `tools/tests/`，按主题起名，登记到下表（放进去就自动进全跑），PR 的验证里写上跑过哪个。
-**默认在 Mac mini 上跑**（`tools/mac.sh node tools/tests/xxx.mjs`，#176，见 `tools.md` 的"Mac mini"），开发机的 CPU 留给写代码；Mac 连不上时在 astra 上跑（`tools/astra.sh …`，#158）。
+**默认在 Mac mini 上跑**（`tools/mac.sh node tools/tests/xxx.mjs`，#176，见 `macmini.md`），开发机的 CPU 留给写代码；Mac 连不上时在 astra 上跑（`tools/astra.sh …`，#158）。
 **一个一个跑，不要并行**（`astra.sh` / `mac.sh` 自己会排队）：开发机和 astra 都没有 GPU，软件渲染一张截图在负载高时要上百秒，几个 Chromium 一起跑会互相拖到超时（#90 踩过）；带截图多的测试 `timeout` 给到 600 秒以上。截图写到 `tools/out/tests/`（不入仓库）。
 失败时退出码非 0。
 
@@ -154,7 +154,7 @@ astra 上整套要半小时左右（大多数一个 40 ~ 100 秒），只在 Mac
 | `tools/tests/player-move.mjs` | #180：走、跑（CapsLock）、蹲（Shift）的速度和眼睛高度，跳的高度和落地，撞集装箱停在箱壁外 |
 | `tools/tests/weapon-basics.mjs` | #180：头、身体、腿的命中部位和伤害（步枪、手枪），步枪连发射速和扣子弹、每发的散布和上跳、停火恢复，手枪半自动，AK 和 M4 只换外观。射速现在被帧率拖慢（#184），修好前按"不少于 8 发"查 |
 | `tools/tests/grenade-fx.mjs` | #180：闪光闪 NPC（被闪不开枪、箱子挡着不闪）、闪玩家（正对比背对久），烟雾挡视线、散了恢复，手雷伤害随距离衰减、脚下必死 |
-| `tools/tests/ui-flow.mjs` | #180：首页选杀数 → 简报 → 战斗 → Tab 战绩 → 暂停 → 打满杀数结算"胜利" → 回首页；波次清一波回血、下一波多一个、阵亡结算；训练场靶子倒下再立起；视野设置 |
+| `tools/tests/ui-flow.mjs` | #180：首页选杀数 → 简报 → 战斗 → Tab 战绩 → 暂停 → 打满杀数结算"胜利" → 回首页；波次清一波回血、下一波多一个、阵亡结算（首页不显示，直接开）；首页没有波次、存不进波次；训练场没有靶子和 NPC（#239）；视野设置 |
 | `tools/tests/home-menu.mjs` | #201：停在首页、还没创建游戏时，逐个点模式只有那条亮、右边选项跟着换；每个模式存着刷新网页，首页正常打开、还是那条亮 |
 | `tools/tests/map-layout.mjs` | #180：`maps/` 每张地图跑一遍 `tools/map-check.mjs`（点位不卡、走得到） |
 | `tools/tests/perf-budget.mjs` | #180：性能预算（见上面"性能预算"） |

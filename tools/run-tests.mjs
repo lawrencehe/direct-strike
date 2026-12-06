@@ -8,7 +8,7 @@
 // 每个测试的完整输出在 tools/out/tests/logs/<名字>.log，汇总在 tools/out/tests/summary.json。
 //
 // tools/tests/ 里新加的 .mjs 自动进全跑，不用登记；只有下面这几种要写进 SUITE：
-//   manual：不判断通过与否、只出图出视频的，不进全跑
+//   manual：不进全跑的，写原因：只出图出视频、不判断通过与否的；要特定环境、只能手动跑的
 //   timeout：比默认（DEFAULT_TIMEOUT）慢的
 //   only：只能在某个平台跑（process.platform），别的平台记"跳过"并写原因
 import { spawn } from 'node:child_process';
@@ -24,6 +24,7 @@ const DEFAULT_TIMEOUT = 300;   // 秒
 const SUITE = {
   'sandbag-ghost': { manual: '只出连续截图，人看（#133）' },
   'sandbag-ghost-rec': { manual: '只录视频，人看（#133）' },
+  'mac-link': { manual: '要从开发机真连 Mac mini，改 tools/macmini/link.sh 时手动跑（#199）' },
   'mapkit': { timeout: 600 },
 };
 
@@ -41,7 +42,7 @@ for (const name of all) {
   let why = null;
   if (only && !only.includes(name)) continue;
   if (skip.includes(name)) why = '--skip';
-  else if (s.manual && !only) why = `不判断通过与否：${s.manual}`;
+  else if (s.manual && !only) why = `不进全跑：${s.manual}`;
   else if (s.only && s.only !== process.platform) why = `只在 ${s.only} 上跑：${s.why || ''}`;
   plan.push({ name, timeout: s.timeout || DEFAULT_TIMEOUT, why });
 }
