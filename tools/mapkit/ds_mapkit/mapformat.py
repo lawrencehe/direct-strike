@@ -4,6 +4,8 @@ import json
 import math
 import re
 
+from . import schema
+
 FORMAT = 2
 
 # 顶层和 layout 里字段的顺序（写文件时按这个顺序，没列的排在后面）
@@ -150,9 +152,9 @@ def check(m):
                 errors.append(f'编号重复：{o["id"]}')
             ids[o.get('id')] = True
     for o in m['layout'].get('objects', []):
-        # 高墙只有这几种模型：h 1.5 长 3（#141）、h 2.0 长 5（出生点掩体，#191）
-        if o.get('type') == 'sandbags' and o.get('h', 0.9) != 0.9 and (o.get('len'), o['h']) not in ((3, 1.5), (5, 2.0)):
-            warns.append(f'{o["id"]}：高 {o["h"]} 米、长 {o["len"]} 米的沙袋墙没有模型（只有高 1.5 长 3、高 2 长 5），在游戏里显示成方块')
+        # 沙袋墙的模型只带地图里用到的几种（schema.SANDBAG_MODELS，#224），别的在游戏里是方块
+        if o.get('type') == 'sandbags' and (o.get('len'), o.get('h', 0.9)) not in schema.SANDBAG_MODELS:
+            warns.append(f'{o["id"]}：高 {o.get("h", 0.9)} 米、长 {o["len"]} 米的沙袋墙没有模型（只有高 1.2 长 3 / 4、高 2 长 5），在游戏里显示成方块')
     b = m['bounds']
     for e in ents:
         if e['type'] in ('spawn', 'nav') and not (b['minX'] <= e['x'] <= b['maxX'] and b['minZ'] <= e['z'] <= b['maxZ']):

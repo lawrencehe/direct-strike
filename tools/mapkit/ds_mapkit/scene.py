@@ -96,10 +96,10 @@ def _set_fields(o, kind, d):
     if 'model' in d: p['model'] = d['model']
     if 'text' in d: p.text = d['text']
     if 'note' in d: p.note = d['note']
-    if kind == 'barrel' and 'material' in d: p['paint'] = schema.BARREL_PAINTS.index(d['material']) if d['material'] in schema.BARREL_PAINTS else 0
+    if kind in ('barrel', 'barrelLying') and 'material' in d: p['paint'] = schema.BARREL_PAINTS.index(d['material']) if d['material'] in schema.BARREL_PAINTS else 0
     elif 'material' in d and d['material'] in schema.MATERIALS: p['material'] = list(schema.MATERIALS).index(d['material'])
     if kind == 'sandbags' and 'len' in d: p['length'] = schema.SANDBAG_LENS.index(d['len']) if d['len'] in schema.SANDBAG_LENS else 1
-    if kind == 'sandbags' and d.get('h') in schema.SANDBAG_HEIGHTS: p['height'] = schema.SANDBAG_HEIGHTS.index(d['h'])
+    if kind == 'sandbags' and d.get('h') in schema.SANDBAG_HEIGHTS: p['height'] = schema.SANDBAG_HEIGHT_IDS[d['h']]
     if d.get('start'): p['start'] = True
     if d.get('fallback'): p['fallback'] = True
     if 'collide' in d: p.collide = d['collide']
@@ -125,6 +125,8 @@ def _fields(o):
         f['len'] = int(p.length)
         if float(p.height) != schema.SANDBAG_HEIGHTS[0]: f['h'] = float(p.height)
     if kind == 'barrel': f['material'] = p.paint
+    # 倒着的桶漆色可以不写（红色）：原来写了、或者改成了别的颜色才写，原样打开再导出不多不少（#246）
+    if kind == 'barrelLying' and (o.get('ds_has_material') or p.paint != schema.BARREL_PAINTS[0]): f['material'] = p.paint
     if kind in ('box', 'proxy', 'collider') and (kind == 'box' or o.get('ds_has_material')): f['material'] = p.material
     if kind == 'proxy' and p.model: f['model'] = p.model
     if kind == 'box' and not p.collide: f['collide'] = False
@@ -197,6 +199,8 @@ def create(kind, d, order, parent=None):
     if shape == 'inst':
         o = _empty(name, protos.key_for(kind, d), c)
         _set_fields(o, kind, d)
+        if kind == 'barrelLying' and 'material' in d:
+            o['ds_has_material'] = True
         o.location = to_bl(d.get('x', 0), d.get('y', 0), d.get('z', 0))
         o.rotation_euler.z = _rot_from(spec, d)
         o.lock_rotation = (True, True, spec.get('rot') is None)   # 不管朝向的物体锁住旋转，免得以为转了有用
