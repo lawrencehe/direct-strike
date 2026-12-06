@@ -316,7 +316,8 @@ Game.World = (function () {
           place.compose(new THREE.Vector3(x0 + x, y, z0 + z), q.setFromAxisAngle(up, r), one);
           im.setMatrixAt(i, place.multiply(m.matrixWorld));   // 压缩过的 glb 靠节点的位移和缩放还原顶点，要乘上
         });
-        im.castShadow = im.receiveShadow = true;
+        im.castShadow = false;      // 货在篷布底下，影子本来就落不到外面，不用再画一遍（#238）
+        im.receiveShadow = true;
         im.frustumCulled = false;   // r149 的 InstancedMesh 按单个网格的包围球剔除，会把摆远了的剔掉
         im.userData.prop = 'truckCargo';   // 不记成 ammoCrate / drum：测试按 prop 数地图里的弹药箱、油桶
         scene.add(im);

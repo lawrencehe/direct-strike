@@ -126,13 +126,25 @@ Game.GunModel = (function () {
           undefined,
           (err) => { delete gunAssets[path]; reject(new Error(`枪模加载失败（${path}）：` + (err.message || err))); });
       }));
-      gunAssets[path].then((scene) => { loaded[path] = scene; }, () => {});
+      gunAssets[path].then((scene) => {
+        // 低面数网格 lod（assets-src/models/gun/gunlod.py，#238）摘出来单独放，给 NPC 用；第一人称的枪里不带它
+        const lod = scene.getObjectByName('lod'), muzzle = scene.getObjectByName('muzzle');
+        if (lod && muzzle) {
+          lod.parent.remove(lod);
+          const g = new THREE.Group();
+          g.add(lod, muzzle.clone());
+          loadedLod[path] = g;
+        }
+        loaded[path] = scene;
+      }, () => {});
     }
     return gunAssets[path];
   }
   const loaded = {};
+  const loadedLod = {};   // 文件路径 → 只有 lod 网格和 muzzle 的场景（没有 lod 的枪不在里面）
   const isGunLoaded = (path) => !path || !!loaded[path];
-  const loadedGun = (path) => loaded[path] || null;   // NPC 用：已经下载好的枪模场景，没有就 null
+  // NPC 用：已经下载好的枪模场景，没有就 null。有低面数网格的给低面数的：NPC 离得远、还要再画一遍阴影（#238）
+  const loadedGun = (path) => loadedLod[path] || loaded[path] || null;
 
   // slot：'rifle' | 'pistol'，按 config 里当前选的枪造一把。返回 { group, muzzle, bolt, mag, boltHome, magHome }
   function buildGun(slot) {

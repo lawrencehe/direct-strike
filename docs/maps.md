@@ -252,4 +252,7 @@ S8、S9 往墙边挪了半米，离集装箱留出 1 米：出生点周围 0.6 �
 - **同色集装箱：** 颜色贴图按颜色烘焙，同一地图里同色的集装箱都显示第一个的 `label`。要不同编号就用略微不同的颜色，再跑一次 `build.sh container`。
 - **加新种类的物体：** 在 `js/world.js` 的 `builders` 里加一个函数，更新上表；再在 Blender 地图工具的 `tools/mapkit/ds_mapkit/schema.py` 加一项
   （在 Blender 里长什么样在 `protos.py`），编号前缀加进 `mapformat.py` 的 `PREFIX`，否则 Blender 打开这张地图会报"不认识的类型"（`blender-maps.md`）。
+- **给已有的物体加字段、加新的取值也要同步 Blender 地图工具**（#246）：插件只认 `schema.py` 里列的沙袋墙高度（`SANDBAG_HEIGHTS`）、漆色这类取值，
+  不认的**不报错、导出时直接丢掉**——地图里用上 1.2 米的沙袋墙和倒着的桶的漆色时没同步，负责人在 Blender 里打开再导出就会把它们改回默认值。
+  改完地图格式跑一次 `node tools/tests/mapkit.mjs`（"打开再导出和原文件逐字节相同"），它在全套回归里。
 - **贴图和音效：** 新地图专用的资源放到 `assets/maps/<地图>/`，按需加载（`World.loadMap` 只下载这张图的），不要增加首次下载体积。

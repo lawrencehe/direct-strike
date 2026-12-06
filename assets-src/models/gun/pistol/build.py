@@ -23,7 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, 'raw', 'classic-steel-pistol.glb')
 OUT = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else '/tmp/pistol.glb'
 
-DECIMATE = 0.012      # 减面比例：490 万 → 约 6 万面（第一人称离眼睛近，比 AK、M4 留得多一点）
+DECIMATE = 0.003      # 减面比例：490 万 → 约 1.5 万面（原来留 6 万面，是全项目面数最多的单个模型，#238）
+LOD_FACES = 1500      # NPC 用的低面数网格 lod 的三角面数（#238）
 LENGTH = 0.217        # 全长（米），Beretta 92 / M1911 都是 0.217 左右
 MUZZLE_Z = -0.14      # 枪口（glTF z），和原来代码拼的手枪差不多，手的位置不用动
 BORE_Y = 0.03         # 枪管轴线高度（glTF y）
@@ -41,7 +42,7 @@ MAG_SLOPE = -0.18
 MAG_W, MAG_D = 0.09, 0.14
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=SRC)
+bpy.ops.import_scene.gltf(filepath=SRC, merge_vertices=True)   # 焊上贴图接缝处断开的顶点，不然减面会沿接缝裂开（#238）
 src = next(o for o in bpy.context.scene.objects if o.type == 'MESH')
 bpy.context.view_layer.objects.active = src
 dec = src.modifiers.new('decimate', 'DECIMATE')
@@ -145,6 +146,14 @@ for name, me in meshes.items():
     print(f'RESULT: {name} 面 {len(me.polygons)}  范围(glTF) x {mn.x + loc.x:.3f}~{mx.x + loc.x:.3f}  '
           f'y {mn.z + loc.z:.3f}~{mx.z + loc.z:.3f}  z {-(mx.y + loc.y):.3f}~{-(mn.y + loc.y):.3f}')
 print(f'RESULT: 缩放 {scale:.4f}')
+
+
+# 减面，再加一份 NPC 用的低面数网格（#238，gunlod.py）
+sys.path.insert(0, os.path.dirname(HERE))
+import gunlod
+gunlod.add_lod(col, ['body', 'slide', 'mag'], LOD_FACES)
+for n in ['body', 'slide', 'mag']:
+    print(f'RESULT: {n} 三角面 {gunlod.tris(bpy.data.objects[n].data)}')
 
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_animations=False, export_skins=False,
                           export_yup=True, export_apply=True)

@@ -15,6 +15,7 @@
 | `docs/architecture.md` | 加载顺序、对象关系、游戏循环、两套场景、**已知的坑** |
 | `docs/decisions.md` | 项目方向和做过的决定（为什么是现在这样） |
 | `docs/testing.md` | `/verify` 和写逐帧推进的测试脚本 |
+| `docs/performance.md` | 三角面和阴影的开销、每类资产的面数标准、减面的做法和坑、还没做的优化（`tools/tri-report.mjs`） |
 | `docs/devmode.md` | 开发者模式：真机录帧数据和画面、上传、分析 |
 | `docs/tools.md` | 工具链安装和用法、开发机限制 |
 | `docs/macmini.md` | Mac mini 执行机：常驻连接、OSS 中转和密钥、体检（`tools/mac.sh doctor`）、出问题怎么办 |
