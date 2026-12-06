@@ -146,7 +146,7 @@ Game.UI = class UI {
 
     // 模式列表
     const list = $('mode-list');
-    Object.entries(UI.MODES).forEach(([key, m], i) => {
+    Object.entries(UI.MODES).filter(([, m]) => !m.hidden).forEach(([key, m], i) => {
       const b = document.createElement('button');
       b.className = 'mode';
       b.dataset.mode = key;
@@ -462,16 +462,17 @@ Game.UI.MODES = {
     tags: () => [`${Game.UI.squadSize()}v${Game.UI.squadSize()}`, `对手 · ${Game.UI.levelName()}`, `先到 ${Game.Config.duel.winScore} 杀`, `阵亡 ${Game.Config.squad.respawnDelay} 秒重生`],
     goal: (k) => `我方先拿到 ${Game.Config.duel.winScore} 次击杀（队友的也算）。身上有绿灯、头顶有绿色箭头的是队友，打不到他；敌人身上什么标记都没有；出生在出生点按 ${k('quickBuy')} 一键买主武器。`,
   },
+  // 波次：首页不显示（hidden，#239），规则和界面都还在，game.startMode('waves') 照样能开
   waves: {
-    title: '波次生存', en: 'WAVES', sub: '敌人一波比一波多', npc: true,
+    title: '波次生存', en: 'WAVES', sub: '敌人一波比一波多', npc: true, hidden: true,
     desc: '敌人一波接一波地涌来，人数越来越多。清完一波回满血、补满弹药，只有一条命，看你能撑到第几波。',
     tags: () => [`敌人 · ${Game.UI.levelName()}起步`, '无限波次', '只有一条命', '清波回血补弹'],
     goal: (k) => `消灭每一波敌人。先在出生点按 ${k('quickBuy')} 买主武器。清完一波会回满血、补满弹药，阵亡即结束。`,
   },
   range: {
-    title: '训练场', en: 'RANGE', sub: '打靶、练枪、练投掷', npc: false,
-    desc: '站在高台上打固定靶和移动靶，熟悉后坐力、散布和投掷弧线。在出生点免费买枪，子弹和投掷物不限量，没有敌人。',
-    tags: () => ['固定靶 + 移动靶', '投掷物不限量', '没有敌人'],
+    title: '训练场', en: 'RANGE', sub: '熟悉地图、练枪、练投掷', npc: false,
+    desc: '一个人在地图上随便走、随便打，熟悉地形、后坐力、散布和投掷弧线。在出生点免费买枪，子弹和投掷物不限量，没有敌人。',
+    tags: () => ['只有地图', '投掷物不限量', '没有敌人'],
     goal: (k) => `随便打。在出生点按 ${k('quickBuy')} / ${k('buy')} 免费买枪，按住 ${k('scoreboard')} 看统计、按 ${k('resetStats')} 重置，Esc 暂停或回首页。`,
   },
 };
