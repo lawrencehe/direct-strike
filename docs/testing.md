@@ -81,7 +81,7 @@ node tools/run-tests.mjs --only ladder,npc-nav   # 只跑几个；--skip 排除�
 
 `tools/run-tests.mjs` 一个一个跑（不并行），每个打一行"通过 / 失败、几项、几秒"，失败的列出 FAIL 那几行；
 完整输出在 `tools/out/tests/logs/<名字>.log`（Mac 上跑的拷回 `tools/out/mac/tests/logs/`），汇总在 `summary.json`。有失败退出码 1。
-`tools/tests/` 里新加的 `.mjs` 自动进全跑，不用登记；只出图不判断的（`sandbag-ghost*`）、特别慢的、只能在某个平台跑的写在脚本开头的 `SUITE` 里。
+`tools/tests/` 里新加的 `.mjs` 自动进全跑，不用登记；只出图不判断的（`sandbag-ghost*`）、要特定环境只能手动跑的（`mac-link`：要从开发机真连 Mac，#199）、特别慢的、只能在某个平台跑的写在脚本开头的 `SUITE` 里。
 
 **上线前自动跑**：`ship.sh`（`/deploy`）合并 `main` 之后、推送之前在 Mac 上跑全套，不过就停下、不推送；只改了文档跳过。
 Mac 连不上时它会停下并提示：在 astra 或本机跑完全套，结果写进提交说明，再加 `--skip-tests` 重跑 `ship.sh`。
@@ -110,7 +110,7 @@ Mac 连不上时它会停下并提示：在 astra 或本机跑完全套，结果
 ## 留在仓库里的测试
 
 需要反复跑的测试放 `tools/tests/`，按主题起名，登记到下表（放进去就自动进全跑），PR 的验证里写上跑过哪个。
-**默认在 Mac mini 上跑**（`tools/mac.sh node tools/tests/xxx.mjs`，#176，见 `tools.md` 的"Mac mini"），开发机的 CPU 留给写代码；Mac 连不上时在 astra 上跑（`tools/astra.sh …`，#158）。
+**默认在 Mac mini 上跑**（`tools/mac.sh node tools/tests/xxx.mjs`，#176，见 `macmini.md`），开发机的 CPU 留给写代码；Mac 连不上时在 astra 上跑（`tools/astra.sh …`，#158）。
 **一个一个跑，不要并行**（`astra.sh` / `mac.sh` 自己会排队）：开发机和 astra 都没有 GPU，软件渲染一张截图在负载高时要上百秒，几个 Chromium 一起跑会互相拖到超时（#90 踩过）；带截图多的测试 `timeout` 给到 600 秒以上。截图写到 `tools/out/tests/`（不入仓库）。
 失败时退出码非 0。
 

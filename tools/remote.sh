@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 在执行机上跑工具：把仓库同步过去 → 在那边执行命令 → 把 tools/out/ 拷回本机的 tools/out/<机器>/。
-# 一般不直接用，用 tools/mac.sh（Mac mini，真 GPU，日常首选，#125、#176）或 tools/astra.sh（后备，#158）。
+# 一般不直接用，用 tools/mac.sh（Mac mini，真 GPU，日常首选，#125、#176，docs/macmini.md）或 tools/astra.sh（后备，#158）。
 #   tools/remote.sh <ssh 主机名> setup | sync | prune | <命令…>
 # 只同步 git 管的文件（含未提交的改动），gitignore 掉的不上传：refer/、本地母版、密钥都不会出现在执行机上。
 # 同步、检查、执行、回传尽量在一条 SSH 里做完（#192，见下面"一条 SSH 做完"）。
@@ -16,7 +16,7 @@ DIR=$BASE/$(basename "$PWD")
 case "$HOST" in
   macmini)
     # Mac 在上海，SSH 走 Tailscale 跨境只有几十 KB/s：大块文件改走阿里云 OSS 中转（#176，见 OSS 那段）
-    OUTDIR=mac; SETUP=tools/setup-mac.sh; NICE=; VIA_OSS=1
+    OUTDIR=mac; SETUP=tools/macmini/setup.sh; NICE=; VIA_OSS=1
     # macOS 自带的是 openrsync（协议 29），开发机的 rsync 3.x 默认协议和它握手会卡死，要指定 --protocol=29
     PROTO=(--protocol=29) ;;
   *)
@@ -28,7 +28,7 @@ case "$HOST" in
 esac
 
 # SSH 连接复用：到 Mac 每次新连接握手要 4 ~ 10 秒，复用后一次 0.8 秒（#176）。
-# 开发机上 tools/mac-link.sh 常驻一条主连接（#192），这里直接用它；它没在跑时自己建一条，空闲 5 分钟断开
+# 开发机上 tools/macmini/link.sh 常驻一条主连接（#192、#199），这里直接用它；它没在跑时自己建一条，空闲 5 分钟断开
 SSH=(ssh -o ControlMaster=auto -o "ControlPath=${XDG_RUNTIME_DIR:-/tmp}/ds-ssh-%C" -o ControlPersist=300 -o ServerAliveInterval=10 -o ServerAliveCountMax=3)
 # -8：中文文件名原样输出，不转成 \#ooo
 RSYNC=(rsync -a -8 "${PROTO[@]}" -e "${SSH[*]}")
@@ -49,18 +49,18 @@ if [ "$1" = prune ]; then
 fi
 
 # ---- OSS 中转（#176）----
-# 开发机主导：用 tools/lib/oss.mjs 签几分钟有效的预签名链接，开发机经传输加速地址上传 / 下载，
+# 开发机主导：用 tools/macmini/oss.mjs 签几分钟有效的预签名链接，开发机经传输加速地址上传 / 下载，
 # Mac 只拿到链接、用 curl 从上海的普通地址收发。Mac 上不放任何密钥。
 # 对象都放 tmp/ 下，用完就删；漏删的由桶的生命周期规则 1 天后清掉。
 # 一次要传的不到 OSS_MIN 字节就不走 OSS，直接塞进 SSH：省掉上传、签名、下载几个来回。
 OSS_MIN=${OSS_MIN:-262144}
-if [ -n "$VIA_OSS" ] && ! node tools/lib/oss.mjs GET probe 1 >/dev/null 2>&1; then
-  echo "[$HOST] 没有 OSS 密钥（~/.ossutilconfig 的 [profile direct-strike]），文件改用 rsync 直传，会很慢" >&2
+if [ -n "$VIA_OSS" ] && ! node tools/macmini/oss.mjs GET probe 1 >/dev/null 2>&1; then
+  echo "[$HOST] 没有 OSS 密钥，文件改用 rsync 直传，会很慢。修：tools/mac.sh oss-key status（docs/macmini.md）" >&2
   VIA_OSS=
 fi
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 KEY=tmp/$(hostname -s)-$$-$(date +%s)
-oss() { node tools/lib/oss.mjs "$@"; }
+oss() { node tools/macmini/oss.mjs "$@"; }
 CURL=(curl -fsS --retry 3 --retry-all-errors)
 
 # ---- 一条 SSH 做完（#192）----
