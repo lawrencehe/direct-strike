@@ -22,6 +22,7 @@ AI 助手（Claude Code）的约定在根目录的 `CLAUDE.md`，它也指向这
 | [macmini.md](macmini.md) | Mac mini 日常执行机（真 GPU，`tools/mac.sh`，`/macmini`）：常驻 SSH 连接、一条 SSH 做完的同步、阿里云 OSS 文件中转和密钥（本机主文件 + 备份）、Tailscale、体检（`tools/mac.sh doctor`）和出问题对照表 |
 | [Google-Drive文件交换技术方案.md](Google-Drive文件交换技术方案.md) | 云盘中转方案的通用版：为什么用 OAuth 不用服务账号、从零配置、目录约定、坑；可以直接给别的项目参考 |
 | [testing.md](testing.md) | 写无头浏览器测试脚本：逐帧推进游戏、模拟按键、断言和截图 |
+| [performance.md](performance.md) | 渲染开销：一帧画多少三角面、阴影占多少、每类资产的面数标准、减面的做法和坑、还没做的优化；统计脚本 `tools/tri-report.mjs` |
 | [devmode.md](devmode.md) | 开发者模式：负责人在真机上录帧数据和画面、上传；开发怎么分析（`tools/devlog/analyze.mjs`）；数据格式；开发接口 `server/api.py` |
 | [ui.md](ui.md) | 界面流程（首页 → 简报 → 战斗 → 暂停 / 结算）、全屏规则、玩家设置、视觉规范、地图预览图 |
 | [maps.md](maps.md) | 地图 JSON 格式（布局层、玩法实体、编号、网格坐标）、改地图、加新地图 |

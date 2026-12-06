@@ -27,6 +27,8 @@ OUT = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else '/tmp/m4.glb'
 LENGTH = 0.84         # 全长（枪托拉开）
 MUZZLE_Z = -0.42      # 枪口（glTF 坐标）
 BORE_Y = 0.012        # 枪管轴线高度
+DECIMATE = 0.5        # 第一人称减面比例：2.7 万 → 约 1.4 万面（#238）
+LOD_FACES = 2500      # NPC 用的低面数网格 lod 的三角面数（#238）
 
 PARTS = {             # 原始物体名前缀 → 部件名；不在表里的丢掉
     'Receiver': 'body', 'Stock': 'body', 'Scope': 'body', 'ChargingHandle': 'body',
@@ -35,7 +37,7 @@ PARTS = {             # 原始物体名前缀 → 部件名；不在表里的丢
 }
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=SRC)
+bpy.ops.import_scene.gltf(filepath=SRC, merge_vertices=True)   # 焊上贴图接缝处断开的顶点，不然减面会沿接缝裂开（#238）
 
 # 原始材质都是 HASHED（半透明抖动），改成不透明
 for m in bpy.data.materials:
@@ -127,6 +129,16 @@ for name, me in meshes.items():
     print(f'RESULT: {name} 顶点 {len(me.vertices)}  范围(glTF) x {mn.x + loc.x:.3f}~{mx.x + loc.x:.3f}  '
           f'y {mn.z + loc.z:.3f}~{mx.z + loc.z:.3f}  z {-(mx.y + loc.y):.3f}~{-(mn.y + loc.y):.3f}')
 print(f'RESULT: 缩放 {scale:.6f}')
+
+
+# 减面，再加一份 NPC 用的低面数网格（#238，gunlod.py）
+sys.path.insert(0, os.path.dirname(HERE))
+import gunlod
+for n in ['body', 'mag', 'bolt']:
+    gunlod.decimate(bpy.data.objects[n], DECIMATE)
+gunlod.add_lod(col, ['body', 'mag', 'bolt'], LOD_FACES)
+for n in ['body', 'mag', 'bolt']:
+    print(f'RESULT: {n} 三角面 {gunlod.tris(bpy.data.objects[n].data)}')
 
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_animations=False, export_skins=False,
                           export_yup=True, export_apply=True)

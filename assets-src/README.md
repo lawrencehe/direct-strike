@@ -29,9 +29,9 @@ assets-src/<分类>/<名字>/
 | 成品（`assets/` 下） | 母版目录（`assets-src/` 下） | 加工 | 原始文件（raw/） | 能否重来 |
 |---|---|---|---|---|
 | `models/gun/ak47.glb` | `models/gun/ak47/` | `build.py` → `tools/glb.mjs optimize` | `ak47-sketchfab.glb`（Sketchfab） | 重新下载（链接在 LICENSES.md） |
-| `models/gun/m4.glb` | `models/gun/m4/` | 同上 | `m4-download.glb`（57 MB，同事提供） | 只有云盘这一份 |
-| `models/gun/sg.glb` | `models/gun/sg/` | 同上 | `sg-handgun-download.glb` + `sg-handgun/`（FBX、贴图，共 194 MB，同事提供） | 只有云盘这一份 |
-| `models/gun/pistol.glb` | `models/gun/pistol/` | `build.py`（减面、拆件）→ `tools/glb.mjs optimize --texture-size 2048` | `classic-steel-pistol.glb`（34 MB，负责人购买，Tripo 生成的单网格；云盘 `refer/guns/` 也有一份） | 只有云盘这两份（#106） |
+| `models/gun/m4.glb` | `models/gun/m4/` | 同上，另用 `../gunlod.py` 减面、加 NPC 用的低面数网格 `lod`（#238） | `m4-download.glb`（57 MB，同事提供） | 只有云盘这一份 |
+| `models/gun/sg.glb` | `models/gun/sg/` | 同 M4 | `sg-handgun-download.glb` + `sg-handgun/`（FBX、贴图，共 194 MB，同事提供） | 只有云盘这一份 |
+| `models/gun/pistol.glb` | `models/gun/pistol/` | `build.py`（减面、拆件、`../gunlod.py` 加 `lod`；490 万面开发机内存不够，在 astra 上跑，`docs/performance.md`）→ `tools/glb.mjs optimize --texture-size 2048` | `classic-steel-pistol.glb`（34 MB，负责人购买，Tripo 生成的单网格；云盘 `refer/guns/` 也有一份） | 只有云盘这两份（#106） |
 | `models/gun/sniper.glb` | `models/gun/sniper/` | `build.py` | `model.glb`（Tripo，任务号见 `tripo.json`）；参考图在 `ref/` | Tripo 重新生成要花积分，形状会变 |
 | `models/arm/arm.glb` | `models/arm/arm/` | 直接 `tools/glb.mjs optimize --texture-size 1024` | `arm-sketchfab.glb`（H.John，CC0，没有登记链接） | 只有云盘这一份 |
 | `models/human/init_soldier.glb` | `models/human/init_soldier/` | 删 TPose 动画后压缩（`docs/tools.md` 的"给角色加 Mixamo 动画"）；也是乌克兰士兵的动画来源 | `init_soldier.glb`（three.js 示例） | three.js 仓库里有 |
@@ -43,8 +43,8 @@ assets-src/<分类>/<名字>/
 | `maps/yard/props/container*.glb`、`jersey.glb`、`ladder.glb` | `maps/yard/props/` | `container.py`、`jersey.py`、`ladder.py`（纯脚本建模，直梯 #144），入口 `build.sh` | 用 `maps/yard/raw/` 的 Poly Haven 贴图 | 脚本自动重新下载 |
 | `maps/yard/props/sandbag.glb` | `maps/yard/props/sandbag/` | `prep_triposg.py`（raw → base）→ `build.py`（垒墙、烘贴图），入口 `build.sh sandbag` | TripoSG 原始输出 `reference-*-s*.glb`（每个 20 MB）、抠图结果；底模 `base/`、参考图 `ref/` 在 git | 按同样的图和种子在 Colab 重新生成（#132） |
 | `maps/yard/props/central-platform.glb` | `maps/yard/props/central-platform/` | `build.py`，入口 `build.sh platform` | `model.glb`（Tripo） | 花 Tripo 积分，形状会变 |
-| `maps/yard/props/ammo-crate.glb` | `maps/yard/props/ammo-crate/` | `build.py`，入口 `build.sh crate` | `model.glb`（Tripo） | 同上 |
-| `maps/yard/props/steel-drum.glb` | `maps/yard/props/steel-drum/` | `build.py`，入口 `build.sh drum` | `model.glb`（Tripo，文字生成） | 同上 |
+| `maps/yard/props/ammo-crate.glb` | `maps/yard/props/ammo-crate/` | `build.py`（`../rebake.py`：凸包低模 400 面，贴图从高模烘，#238），入口 `build.sh crate` | `model.glb`（Tripo） | 同上 |
+| `maps/yard/props/steel-drum.glb` | `maps/yard/props/steel-drum/` | `build.py`（`../rebake.py`：体素重建低模 400 面，贴图从高模烘，#238），入口 `build.sh drum` | `model.glb`（Tripo，文字生成） | 同上 |
 | `maps/yard/props/tire-*.glb` | `maps/yard/props/tire/` | `build.py`（几种轮胎一个脚本，高模烘法线），入口 `build.sh tire` | `tire-*.glb`（Tripo Studio 网页生成，几百万面）、`*_normal_bake.png`；codex 参考图在 `ref/`（提示词和记录在 `ref/gen/`，原图在 `raw/ref-gen/`） | 同上（#219） |
 | `maps/yard/props/military-truck.glb` | `maps/yard/props/military-truck/` | `build.py`，入口 `build.sh truck` | `model.glb`（Tripo 四视角，任务号见 `tripo.json`；第一版 `model-v1-54bd7297.glb` / `tripo-v1.json`）；codex 生成的五视图参考图在 `ref/`（提示词和记录在 `ref/gen/`，原图和没选上的在 `raw/ref-gen/`），`sheet.jpeg`、`back-src.jpeg` 是负责人原来的图，`v1-*.png` 是第一版从原图裁的四视角 | 同上（#155、#173） |
 | `maps/yard/textures/`、`env.hdr` | `maps/yard/` | `fetch_textures.py` | Poly Haven 2k 原图 | 脚本自动重新下载 |

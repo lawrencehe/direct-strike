@@ -144,7 +144,8 @@ PBR 材质一般包含 5 张贴图：颜色（Color / Albedo）、法线（Norma
    Tripo 先报价（`--dry-run`，不花积分），负责人同意再生成。看 `preview.png`，不行的话问过负责人再重来（重来也花积分）。
 3. Claude 在 Blender 里修整：
    - 统一比例（按真实尺寸，单位米）、朝向（和同类模型一致）、原点（落地物体放在底面中心）；
-   - 减面到用途需要的面数（近处道具几千面，远景几百面），修掉破面、悬空的碎片；
+   - 减面到用途需要的面数（标准见 `performance.md`：摆很多份的小道具 400 面左右，大件 2 万以内），修掉破面、悬空的碎片；
+     Tripo 底模直接 Decimate 到几百面会沿贴图接缝裂开，用 `assets-src/maps/yard/props/rebake.py` 重建低模、从高模烘贴图（#238）；
    - 材质：生成的贴图常有烘进去的光影和糊的细节，能用就转 WebP 留着，不行就换成 Poly Haven / ambientCG 的 PBR 材质，和地图统一；
      生成时一律开 `delight=true`（去掉参考图光照，CLI 不写时服务器按关处理），生成后还要比一比顶面和侧面的亮度、看粗糙度，
      顶面明显更亮或漆面太光滑就照 `military-truck/build.py` 的 `fix_textures` 修（#169，步骤见 `/tripo` skill）；
