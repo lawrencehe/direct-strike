@@ -23,7 +23,6 @@ QUALITY = 88        # WebP 质量
 # 游戏里的名字 → Poly Haven 资源 id
 TEXTURES = {
     'asphalt': 'tarred_gravel',                   # 场地沥青：深灰、粗糙、有碎石的旧路面
-    'concreteFloor': 'concrete_floor_damaged_01', # 水泥浇筑地块：破损、发黑
     'concrete': 'dirty_concrete',                 # 水泥墩、高台、台阶、隔离墩：脏、有污渍
     'dirt': 'dirt',                               # 围栏外的土地：棕色、纹理均匀，大面积铺开不容易看出重复
 }

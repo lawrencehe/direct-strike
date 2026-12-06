@@ -1,5 +1,5 @@
 // 下蹲掩体的针对性测试（#224）：下蹲掩体高 1.2 米（docs/maps.md 的"掩体和障碍物"）
-// 对每段下蹲掩体（沙袋墙 h=1.2、西道 / 东道油桶堆里码两层的每一小堆，#236）的两面：人站在墙后半米，沿墙取中段几个位置（离墙头 1.15 米以内不算），
+// 对每段下蹲掩体（沙袋墙 h=1.2、西道 / 东道油桶堆里码两层的每一小堆，#236；一格大的弹药箱方堆，#248，四面都查）的两面：人站在墙后半米，沿墙取中段几个位置（离墙头 1.15 米以内不算），
 // 对面平地上的敌人（眼睛 1.6，和 NPC 一样）在 4 / 8 / 15 / 25 米外、正对和斜 25° 看过来（站到场地外面的不算，贴墙那面没有敌人）：
 // - 蹲着（头 1.05）：视线被这段掩体挡住
 // - 站起来（眼睛 1.6、胸口 1.35）：视线不被这段掩体挡住（6 米以外的敌人）
@@ -33,6 +33,10 @@ for (const pile of Object.values(piles)) {
   const [a0, a1] = span(top, axis), [c0, c1] = span(pile, cross);
   covers.push({ id: '油桶堆 ' + pile.map((o) => o.id).join('/'), [axis]: (a0 + a1) / 2, [cross]: (c0 + c1) / 2, axis, len: a1 - a0 + 0.9, dep: c1 - c0 + 0.6 });
 }
+// 弹药箱方堆（#248）：2 × 2 的实心方堆，东西向、南北向各当一段查，四面都要挡得住
+for (const o of map.objects.filter((q) => q.type === 'ammoCrates' && q.cover)) {
+  for (const axis of ['x', 'z']) covers.push({ id: `${o.id} 弹药箱（${axis === 'x' ? '南北面' : '东西面'}）`, x: o.x, z: o.z, axis, len: 2, dep: 2 });
+}
 const B = JSON.parse(fs.readFileSync('maps/yard.json', 'utf8')).bounds;
 const g = await openGame({ width: 1280, height: 720 });
 const p = g.page;
@@ -40,7 +44,7 @@ let fails = 0;
 const check = (ok, name, v) => { if (!ok) fails++; console.log(ok ? 'PASS' : 'FAIL', name, v === undefined ? '' : JSON.stringify(v)); };
 
 await p.evaluate(() => { game.startMode('duel'); game.ui.show(null); game.input.locked = true; for (const b of game.bots.bots) { b.pos.set(0, 0, 0); b.update = () => false; } });
-check(covers.length >= 8, '地图里有下蹲掩体（4 段新沙袋、SB2、SB3、西道 / 东道的油桶堆）', covers.map((c) => c.id));
+check(covers.length >= 12, '地图里有下蹲掩体（4 段新沙袋、SB2、SB3、西道 / 东道的油桶堆、A1 / A2 弹药箱）', covers.map((c) => c.id));
 
 const res = await p.evaluate(([covers, B]) => {
   const ray = new THREE.Raycaster();

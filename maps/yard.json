@@ -6,25 +6,13 @@
   "yard": { "w": 38, "d": 54 },
   "bounds": { "minX": -18, "maxX": 18, "minZ": -26, "maxZ": 26 },
   "shadowRange": 37,
-  "surfaces": { "asphalt": 2.2, "concreteFloor": 5, "concrete": 4, "dirt": 2 },
+  "surfaces": { "asphalt": 2.2, "concrete": 4, "dirt": 2 },
   "environment": "env.hdr",
   "models": { "centralPlatform": "props/central-platform.glb", "container": "props/container.glb", "jersey": "props/jersey.glb", "sandbags": "props/sandbag.glb", "ammoCrate": "props/ammo-crate.glb", "drum": "props/steel-drum.glb", "ladder": "props/ladder.glb", "truck": "props/military-truck.glb", "tireCar": "props/tire-car-worn.glb", "tireRim": "props/tire-steel-rim.glb", "tireTruck": "props/tire-truck-heavy.glb" },
   "layout": {
-    "pads": [
-      { "id": "PAD1", "x": 0, "z": 16.5, "w": 14, "d": 7 },
-      { "id": "PAD2", "x": 0, "z": -16.5, "w": 14, "d": 7 }
-    ],
-    "puddles": [
-      { "id": "PUD1", "x": -3, "z": -20.5, "w": 2.4, "d": 1.4, "rot": 0.4 },
-      { "id": "PUD2", "x": 12.5, "z": 22, "w": 1.8, "d": 1.1, "rot": -0.3 },
-      { "id": "PUD3", "x": -14.5, "z": 13.5, "w": 1.5, "d": 1, "rot": 1 }
-    ],
-    "stains": [
-      { "id": "STN1", "x": 15.5, "z": -13, "r": 1.6 },
-      { "id": "STN2", "x": -15, "z": -18.5, "r": 1.2 },
-      { "id": "STN3", "x": 2, "z": 9.5, "r": 1 },
-      { "id": "STN4", "x": -10, "z": 20.5, "r": 0.8 }
-    ],
+    "pads": [],
+    "puddles": [],
+    "stains": [],
     "debris": 60,
     "fences": [
       { "id": "F1", "len": 38, "x": 0, "z": -26.75, "alongX": true },
@@ -103,9 +91,6 @@
       { "id": "B31", "type": "barrelLying", "x": -13.22, "z": 11.62, "rot": 0.04, "material": "barrelBlue" },
       { "id": "B32", "type": "barrelLying", "x": -13.24, "y": 0.6, "z": 11.31, "rot": 0.02, "material": "barrelGrey" },
       { "id": "B33", "type": "barrelLying", "x": -13.55, "z": 8.7, "rot": 0.7, "material": "barrelGrey" },
-      { "id": "B4", "type": "barrel", "x": 4.2, "z": -22, "material": "barrelGrey" },
-      { "id": "B5", "type": "barrel", "x": 4.9, "z": -22.6, "material": "barrelRed" },
-      { "id": "B6", "type": "barrel", "x": -12.5, "z": -22.5, "material": "barrelBlue" },
       { "id": "B8", "type": "barrelLying", "x": 17.53, "z": -10.36, "rot": 0.03, "material": "barrelRed", "note": "东道 Q7:R8 的油桶堆，和西道那堆按地图中心对称（#236）" },
       { "id": "B9", "type": "barrelLying", "x": 16.63, "z": -10.33, "rot": -0.05, "material": "barrelBlue" },
       { "id": "B10", "type": "barrelLying", "x": 17.54, "z": -10.98, "rot": -0.02, "material": "barrelGrey" },
@@ -130,8 +115,8 @@
       { "id": "B47", "type": "barrelLying", "x": 13.55, "z": -10.7, "rot": 0.7, "material": "barrelRed" },
       { "id": "T1", "type": "tires", "x": -5.6, "z": -3, "note": "中路 P:G12 的轮胎障碍物（#224）：几小堆加散放，不超过 0.7 米；往西让开中央平台，两侧都能过" },
       { "id": "T2", "type": "tires", "x": 7.3, "z": 3, "note": "中路 P:M15 的轮胎障碍物（#224）" },
-      { "id": "A1", "type": "ammoCrates", "x": -15, "z": -19.5, "note": "西北角，原来的电缆盘" },
-      { "id": "A2", "type": "ammoCrates", "x": 15, "z": 15.5, "layers": 2, "note": "东道，原来的木托盘 P1（#224）：弹药箱码两层 0.68 米，是跳得上去的障碍物" },
+      { "id": "A1", "type": "ammoCrates", "x": -15, "z": -19, "cover": true, "note": "西北角 P:B4（#248）：大弹药箱码成一格大、1.2 米高的下蹲掩体" },
+      { "id": "A2", "type": "ammoCrates", "x": 15, "z": 15, "cover": true, "note": "东道 P:Q21（#248）：大弹药箱码成一格大、1.2 米高的下蹲掩体" },
       { "id": "TR1", "type": "truck", "x": 15.5, "z": -4.3, "color": "#2f5d8c" }
     ],
     "backdrop": {
