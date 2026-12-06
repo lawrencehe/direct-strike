@@ -5,16 +5,19 @@
 #
 # Tripo 出的是"碎片汤"：一个箱子拆成 200 多个不相连的小网格共用一张贴图。
 # 这里删掉悬浮碎粒后全部合成一个网格，缩放到真实尺寸（长 0.6 米，宽高约 0.33），
-# 原点放底面中心，Decimate 减面到 3000 左右（近处道具），贴图保留 Tripo 生成的 PBR。
-import bpy, bmesh, os
+# 原点放底面中心，重建成约 400 面的低模、贴图从高模烘过去（../rebake.py，#238）。
+import bpy, bmesh, os, sys
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import rebake
 SRC = os.path.join(HERE, 'raw', 'model.glb')
 OUT = os.path.join(HERE, 'ammo-crate.glb')
 
 SCALE = 0.6          # bbox x 从 1.0 缩到 0.6 米（宽高随之 0.33/0.33）
-TARGET_FACES = 3000   # 近处道具的目标面数
+TARGET_FACES = int(os.environ.get('FACES', 400))   # 地图上摆 31 个（含卡车货斗），还要再画一遍阴影：方盒子 400 面够了，细节靠法线贴图（#238，原来 3000）
+BAKE = int(os.environ.get('BAKE', 2048))   # 烘出来的贴图边长
 MIN_COMP_FACES = 6    # 少于这个面数的连通分量当碎粒删掉
 
 
@@ -60,21 +63,15 @@ def main():
     me = bpy.data.meshes.new('ammo_crate')
     bm.to_mesh(me); bm.free()
     me.materials.append(mat)
-    ob = bpy.data.objects.new('ammo_crate', me)
+    ob = bpy.data.objects.new('ammo_crate_hi', me)
     bpy.context.scene.collection.objects.link(ob)
     bpy.data.objects.remove(src)
 
-    # Decimate 减面（不跨 UV 缝合线塌陷，保贴图不花）
-    ratio = min(1.0, TARGET_FACES / max(1, len(me.polygons)))
-    mod = ob.modifiers.new('dec', 'DECIMATE')
-    mod.ratio = ratio
-    mod.delimit = {'SEAM'}
-    bpy.context.view_layer.objects.active = ob
-    bpy.ops.object.modifier_apply(modifier=mod.name)
+    # 减面：重建一张连续的低模，再把贴图从高模烘过去（rebake.py，#238）。碎片汤直接 Decimate 会沿接缝碎开
+    ob = rebake.lowpoly_bake(ob, 'ammo_crate', TARGET_FACES, BAKE, shape='hull')
 
     bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_yup=True,
                               export_apply=True, export_image_format='AUTO')
-    print('PART ammo_crate', len(ob.data.polygons), 'faces')
     print('WROTE', OUT)
 
 

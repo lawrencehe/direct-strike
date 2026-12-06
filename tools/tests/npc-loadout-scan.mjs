@@ -95,7 +95,7 @@ check(r.rifle.join() === r.all.rifle.join() && r.pistol.join() === r.all.pistol.
 // ---- 2. M4 + SG ----
 r = await p.evaluate(() => {
   const b = respawnWith({ rifle: 'm4', pistol: 'sg' });
-  const glb = (gun) => !!gun.group.getObjectByName('body') && gun.muzzle.name === 'muzzle';
+  const glb = (gun) => !!(gun.group.getObjectByName('lod') || gun.group.getObjectByName('body')) && gun.muzzle.name === 'muzzle';   // NPC 用低面数网格 lod（#238）
   return {
     rifleGlb: glb(b.model.guns.rifle), pistolGlb: glb(b.model.guns.pistol),
     sound: b.gun.rifle.sound, pistolSound: b.gun.pistol.sound, ammo: b.ammo.rifle, mag: Game.Config.loadout.rifle.m4.magSize ?? Game.Config.weapons.rifle.magSize,

@@ -4,16 +4,19 @@
 # 游戏里的碰撞仍是半径 0.3、高 0.9 的圆柱 / 方块（js/world.js 的 barrel、barrelLying），模型只管显示。
 #
 # 底模是一个完整的网格（没有碎片），自带 2048 的颜色 / ORM / 法线贴图。
-# 这里只做：原点放底面中心，等比缩放到高 0.9 米（直径含桶箍约 0.61），Decimate 减面到 2000 左右。
-import bpy, os
+# 这里只做：原点放底面中心，等比缩放到高 0.9 米（直径含桶箍约 0.61），重建成约 400 面的低模、贴图从高模烘过去（../rebake.py，#238）。
+import bpy, os, sys
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import rebake
 SRC = os.path.join(HERE, 'raw', 'model.glb')
 OUT = os.path.join(HERE, 'steel-drum.glb')
 
+BAKE = int(os.environ.get('BAKE', 1024))   # 烘出来的贴图边长
 HEIGHT = 0.9          # 和地图里油桶的碰撞高度一样
-TARGET_FACES = 1200   # 地图上有 15 个（#224 东道加了一堆），面数压低保性能预算；圆柱 1200 面也够圆
+TARGET_FACES = int(os.environ.get('FACES', 400))   # 地图上有 50 个（含卡车货斗），还要再画一遍阴影：面数压低保性能预算（#238，原来 1200）
 
 
 def main():
@@ -38,18 +41,12 @@ def main():
     for v in me.vertices:
         v.co = Vector((v.co.x - cx, v.co.y - cy, v.co.z - lo.z)) * s
 
-    # 减面：不跨 UV 缝塌陷，贴图不花
-    mod = ob.modifiers.new('dec', 'DECIMATE')
-    mod.ratio = min(1.0, TARGET_FACES / max(1, len(me.polygons)))
-    mod.delimit = {'SEAM', 'UV'}
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    for p in me.polygons:
-        p.use_smooth = True
+    # 减面：重建一张连续的低模，再把贴图从高模烘过去（rebake.py，#238）。直接 Decimate 会沿贴图接缝裂开
+    d = ob.dimensions.copy()
+    ob = rebake.lowpoly_bake(ob, 'steel_drum', TARGET_FACES, BAKE)
 
     bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_yup=True,
                               export_apply=True, export_image_format='AUTO')
-    d = ob.dimensions
-    print('PART steel_drum', len(me.polygons), 'faces', 'size', tuple(round(x, 3) for x in d))
     print('WROTE', OUT)
 
 

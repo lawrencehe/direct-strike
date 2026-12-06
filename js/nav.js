@@ -12,6 +12,8 @@
 //   只保留从地面能走到的节点（箱子顶上上不去的不算）。走下平台边缘是允许的（掉下去），爬上去只能走台阶或梯子。
 //   梯子（#144）：格子连不上竖直的梯子，所以每道梯子在"梯子脚下"和"箱顶上梯子那头"两个节点之间加一对边（上、下各一条），
 //   这条边记在 ladderLink 里，算出的路线上经过梯子的那个点带 ladder、climb（1 往上 / -1 往下），NPC 走到那里就切成爬梯子（bots.js）。
+//   跳（#223）：一步跨不上去、但不高于 jumpStep 的东西（轮胎、两层弹药箱这类障碍物）可以跳上去。这种边多算 jumpCost 米，
+//   绕得开就绕；记在 jumpLink 里，路线上跳上去落脚的那个点带 jump，NPC 走到它跟前就起跳（bots.js 的 steer）。跳下来不用跳，和走下平台边一样。
 //
 // A*（A-star）：从起点往外一圈圈试，每次先展开"已走的路 + 到终点的直线估计"最小的那个格子，
 //   碰到终点就停，沿记下的来路倒推回去就是最短路。估计值不会高估真实距离，所以找到的一定是最短的；
@@ -61,9 +63,11 @@ Game.Nav = (function () {
     // colliders：world.colliders（Box3 数组）；opts：{ cell, radius, height, step, support, ladders }
     // radius 是留了余量的半径（离墙远一点），support 是 NPC 真实的半径，脚底下踩着什么按它算（见 standAt）
     // ladders：world.ladders（#144），每道梯子连一对上下的边
-    constructor(colliders, { cell, radius, height, step, support = radius, ladders = [] }) {
+    // jumpStep：跳得上去的最大高度（比脚底高多少，#223），0 = 不会跳；jumpCost：跳一次当成多走几米
+    constructor(colliders, { cell, radius, height, step, support = radius, ladders = [], jumpStep = 0, jumpCost = 0 }) {
       const t0 = performance.now();
-      Object.assign(this, { cell, radius, height, step, support });
+      Object.assign(this, { cell, radius, height, step, support, jumpStep, jumpCost });
+      this.jumpLink = new Set();
       // 地面本身（顶面在 0）不算障碍；范围取其余碰撞盒的外包，限制在 ±150 米内
       this.solid = colliders.filter((c) => c.max.y > 0.001).filter((c) => c.max.x - c.min.x < 300 && c.max.z - c.min.z < 300);
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -95,9 +99,9 @@ Game.Nav = (function () {
       this.layers = new Map();
       this.edges = [];   // edges[id] = [邻居 id, 代价, 邻居 id, 代价, ...]
       const stack = [];
-      const visit = (i, j, y) => {
+      const visit = (i, j, y, jump = false) => {
         if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) return -1;
-        const h = this.standAt(x0 + i * cell, z0 + j * cell, y);
+        const h = this.standAt(x0 + i * cell, z0 + j * cell, y, this.radius, this.support, jump ? this.jumpStep : this.step);
         if (h === null) return -1;
         let id = this.nodeAt(i, j, h);
         if (id < 0) {
@@ -124,9 +128,18 @@ Game.Nav = (function () {
           const [di, dj] = DIRS[d];
           // 斜着走：两个直角方向都要走得通，不切墙角
           if (d >= 4 && !(ok[di > 0 ? 0 : 1] && ok[dj > 0 ? 2 : 3])) continue;
-          const nb = visit(i + di, j + dj, h);
-          ok[d] = nb >= 0;
-          if (nb >= 0) out.push(nb, cell * (d >= 4 ? Math.SQRT2 : 1));
+          let nb = visit(i + di, j + dj, h), jump = false;
+          // 走不上去就试试跳（只试直的四个方向，跳上去的点比脚底高出一步以上才算跳）
+          if (nb < 0 && d < 4 && this.jumpStep > this.step) {
+            nb = visit(i + di, j + dj, h, true);
+            jump = nb >= 0 && this.nh[nb] > h + this.step + 0.01;
+            if (nb >= 0 && !jump) nb = -1;
+          }
+          ok[d] = nb >= 0 && !jump;
+          if (nb >= 0) {
+            out.push(nb, cell * (d >= 4 ? Math.SQRT2 : 1) + (jump ? this.jumpCost : 0));
+            if (jump) this.jumpLink.add(id * 1e6 + nb);
+          }
         }
         this.edges[id] = out;
       }
@@ -149,6 +162,7 @@ Game.Nav = (function () {
         this.ladderLink.set(b * 1e6 + a, { ladder: l, climb: -1 });
       }
       this.count = this.ni.length;
+      this.covers = this.findCovers();
       this.g = new Float32Array(this.count);
       this.from = new Int32Array(this.count);
       this.stamp = new Uint32Array(this.count);   // 第几次搜索碰过这个节点，省得每次清空数组
@@ -163,7 +177,7 @@ Game.Nav = (function () {
     // 以前按加了余量的半径算，窄台阶（以前集装箱的钢楼梯，每级深 0.35，#141）上会以为站在高一级上，
     // 算出一步跨不上去的路（NPC 在第 4 级，路线却从"第 5 级"往箱顶走，走下台阶撞墙）。
     // 挡路的只算踩不上去的东西（比脚底高出 step 以上）；踩得上去的矮台阶不挡，走过去会自动上台阶，也和 physics.js 一样
-    standAt(x, z, y, radius = this.radius, support = radius === this.radius ? this.support : radius) {
+    standAt(x, z, y, radius = this.radius, support = radius === this.radius ? this.support : radius, step = this.step) {
       const i = Math.round((x - this.x0) / this.cell), j = Math.round((z - this.z0) / this.cell);
       if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) return null;
       const list = this.near[j * this.nx + i];
@@ -173,18 +187,45 @@ Game.Nav = (function () {
       for (const k of list) {
         const b = S[k];
         if (x + support > b.min.x && x - support < b.max.x && z + support > b.min.z && z - support < b.max.z &&
-            b.max.y <= y + this.step + 0.01 && b.max.y > top) top = b.max.y;
+            b.max.y <= y + step + 0.01 && b.max.y > top) top = b.max.y;
       }
       for (const k of list) {
         const b = S[k];
         if (x + radius > b.min.x && x - radius < b.max.x && z + radius > b.min.z && z - radius < b.max.z &&
             b.max.y > top + 0.01 && b.min.y < top + this.height) {
           // 比脚底高、但在 step 以内又不在脚底下的（离得近的台阶）：踩得上去，不算挡路
-          if (b.max.y <= top + this.step + 0.01 && b.min.y <= top + 0.01) continue;
+          if (b.max.y <= top + step + 0.01 && b.min.y <= top + 0.01) continue;
           return null;
         }
       }
       return top;
+    }
+
+    // 贴着掩体的点（#223，bots.js 的 findCover 用）：每 0.5 米取一个能站的点，离它 radius + 0.25 米以内有个东西
+    //   顶面比脚底高 1.0 ~ 1.45 米 → 下蹲掩体（kind 'crouch'），高 1.8 米以上 → 站立掩体（'stand'）。
+    // 这里只看"旁边有没有这么高的东西"，挡不挡得住某个方向的敌人交战时再用视线检查（mgr.coverTest）
+    findCovers() {
+      const out = [], S = this.solid, reach = this.radius + 0.25;
+      for (let id = 0; id < this.ni.length; id++) {
+        const i = this.ni[id], j = this.nj[id], h = this.nh[id];
+        if (i % 2 || j % 2) continue;
+        const list = this.near[j * this.nx + i];
+        if (!list) continue;
+        const x = this.x0 + i * this.cell, z = this.z0 + j * this.cell;
+        const lows = [], talls = [];
+        for (const k of list) {
+          const b = S[k];
+          const dx = Math.max(b.min.x - x, 0, x - b.max.x), dz = Math.max(b.min.z - z, 0, z - b.max.z);
+          if (Math.hypot(dx, dz) > reach) continue;
+          const top = b.max.y - h;
+          if (top >= 1.0 && top <= 1.45 && b.min.y < h + 1.0) lows.push(b.max.y);
+          else if (top >= 1.8 && b.min.y < h + 1.5) talls.push(b);
+        }
+        // 低的那块上面还叠着高的（地图边上的围墙分成上下两段碰撞盒），是墙不是下蹲掩体
+        if (lows.some((y) => !talls.some((b) => b.min.y <= y + 0.05))) out.push({ x, y: h, z, kind: 'crouch' });
+        if (talls.length) out.push({ x, y: h, z, kind: 'stand' });
+      }
+      return out;
     }
 
     nodeAt(i, j, h) {
@@ -277,7 +318,7 @@ Game.Nav = (function () {
       for (let n = e; n >= 0; n = prev[n]) raw.push(n);
       raw.reverse();
       const pt = (n) => ({ x: this.x0 + ni[n] * cell, y: nh[n], z: this.z0 + nj[n] * cell });
-      const link = (a, b) => this.ladderLink.get(a * 1e6 + b);
+      const link = (a, b) => this.ladderLink.get(a * 1e6 + b) || (this.jumpLink.has(a * 1e6 + b) ? { jump: true } : null);
       const corners = [raw[0]];
       for (let k = 1; k < raw.length - 1; k++) {
         const a = raw[k - 1], b = raw[k], c = raw[k + 1];
@@ -288,7 +329,8 @@ Game.Nav = (function () {
       // 经过梯子的点（梯子另一头）带上 ladder、climb
       const pts = corners.map((n, k) => {
         const q = pt(n), L = k > 0 && link(corners[k - 1], n);
-        if (L) { q.ladder = L.ladder; q.climb = L.climb; }
+        if (L && L.ladder) { q.ladder = L.ladder; q.climb = L.climb; }
+        if (L && L.jump) q.jump = true;
         return q;
       });
       // 拉直：从当前点往后找直线走得通的最远拐角；不能越过梯子，也不能越过梯子前面那个点（梯子脚下 / 箱顶上梯子那头）

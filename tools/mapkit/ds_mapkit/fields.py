@@ -36,7 +36,7 @@ def _fallback(self, context):
 MATERIAL_ITEMS = [(k, k, '') for k in schema.MATERIALS]
 PAINT_ITEMS = [('barrelRed', '红', ''), ('barrelBlue', '蓝', ''), ('barrelGrey', '灰', '')]
 LEN_ITEMS = [(str(n), f'{n} 米', '') for n in schema.SANDBAG_LENS]
-HEIGHT_ITEMS = [(str(h), f'高 {h} 米', '') for h in schema.SANDBAG_HEIGHTS]
+HEIGHT_ITEMS = [(str(h), f'高 {h} 米', '', schema.SANDBAG_HEIGHT_IDS[h]) for h in schema.SANDBAG_HEIGHTS]
 
 
 class DSProps(bpy.types.PropertyGroup):

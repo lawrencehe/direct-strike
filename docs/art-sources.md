@@ -9,7 +9,7 @@
 
 | 类别 | 成品 | 来源 |
 |---|---|---|
-| 人物 | `models/human/ukrainian-soldier.glb`（默认 NPC）、`init_soldier.glb`（"特种兵"，也是动画来源） | H.John CC0 / three.js 示例（Mixamo） |
+| 人物 | `models/human/ukrainian-soldier.glb`（默认 NPC）、`init_soldier.glb`（"特种兵"，也是动画来源） | H.John CC0 / three.js 示例（Mixamo）；下蹲、蹲走、跳三段动作是负责人账号从 Mixamo 下的（#223，`tools/mixamo.mjs`） |
 | 人物 | `models/human/field-soldier.glb`（野战兵）、`tactical-soldier.glb`（重装兵）、`future-soldier.glb`（未来战士） | 负责人用 Tripo 生成，Tripo 自动绑骨（Mixamo 骨架），动画从 init_soldier 移植（#222，下面"给人物绑骨"） |
 | 第一人称手臂 | `models/arm/arm.glb` | H.John CC0（问题见 #35） |
 | 枪 | `models/gun/ak47.glb`、`m4.glb`、`sg.glb` | Sketchfab / H.John，CC0 |
@@ -144,7 +144,8 @@ PBR 材质一般包含 5 张贴图：颜色（Color / Albedo）、法线（Norma
    Tripo 先报价（`--dry-run`，不花积分），负责人同意再生成。看 `preview.png`，不行的话问过负责人再重来（重来也花积分）。
 3. Claude 在 Blender 里修整：
    - 统一比例（按真实尺寸，单位米）、朝向（和同类模型一致）、原点（落地物体放在底面中心）；
-   - 减面到用途需要的面数（近处道具几千面，远景几百面），修掉破面、悬空的碎片；
+   - 减面到用途需要的面数（标准见 `performance.md`：摆很多份的小道具 400 面左右，大件 2 万以内），修掉破面、悬空的碎片；
+     Tripo 底模直接 Decimate 到几百面会沿贴图接缝裂开，用 `assets-src/maps/yard/props/rebake.py` 重建低模、从高模烘贴图（#238）；
    - 材质：生成的贴图常有烘进去的光影和糊的细节，能用就转 WebP 留着，不行就换成 Poly Haven / ambientCG 的 PBR 材质，和地图统一；
      生成时一律开 `delight=true`（去掉参考图光照，CLI 不写时服务器按关处理），生成后还要比一比顶面和侧面的亮度、看粗糙度，
      顶面明显更亮或漆面太光滑就照 `military-truck/build.py` 的 `fix_textures` 修（#169，步骤见 `/tripo` skill）；
@@ -162,7 +163,7 @@ PBR 材质一般包含 5 张贴图：颜色（Color / Albedo）、法线（Norma
 没有骨骼的人物（Tripo 生成的、下载的雕像）优先用 Tripo 自动绑骨，报积分、负责人同意就绑（决定见 `decisions.md`，命令见 `/tripo` skill 的"绑骨"）：
 1. `tripo anim check`（免费）看能不能绑；面数上百万的先在 Blender 里减到约 2 万面再检查（例：`assets-src/models/human/future-soldier/prep.py`）。
 2. `tripo anim rig --model v3.0 --rig-type biped --spec mixamo --out-format glb`，25 积分。出来的骨骼名是 `mixamorig:…`，和 `init_soldier` 一样（多了指尖末端骨，不影响）。
-3. `assets-src/models/human/tripo_prep.py` 转成游戏要的样子，再 `tools/rig.sh add-anim` 从 `init_soldier` 移植 Idle / Walk / Run，`glb.mjs optimize` 压缩（每个人物一个 `build.sh`，例：`field-soldier/build.sh`）。
+3. `assets-src/models/human/tripo_prep.py` 转成游戏要的样子，再 `tools/rig.sh add-anim` 从 `init_soldier`（`tools/out/init_soldier/full.glb`）移植 Idle / Walk / Run / CrouchIdle / CrouchWalk / Jump，`glb.mjs optimize` 压缩（每个人物一个 `build.sh`，例：`field-soldier/build.sh`）。
 
 坑：
 - Tripo 把模型**归一到约 1 米高、正面朝 glTF +Z**，游戏要真人尺寸（约 1.78 米）、正面朝 -Z：`tripo_prep.py` 转 180°、按网格最高点缩放。

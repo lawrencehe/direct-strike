@@ -29,6 +29,14 @@
 // "看见"的判断（感知）有三个条件，全部满足才算看见：
 //   1. 距离够近   2. 在视野角度内（背后看不见）   3. 中间没有墙挡着（射线检测）
 //
+// 下蹲、跳、掩体（#223，config.bots.crouch / jump / cover）：
+//   身高、眼睛高度跟着蹲下的程度（crouchT）变：碰撞盒、别人瞄准的高度、看见别人 / 被别人看见都按蹲下的算，判定盒挂在骨骼上跟着动作变矮。
+//   跳：寻路（nav.js）把矮障碍物当成跳得上去的格子，路线上落脚的点带 jump，走到跟前起跳，落到上面再走下来。
+//   掩体：寻路格子建好时记下所有"贴着下蹲掩体 / 站立掩体"的点（nav.covers），交战中按战术能力隔一会儿考虑一次，
+//   挑附近对目标藏得住、又打得出去的点跑过去（findCover），然后 躲 → 打 → 躲 来回几次（coverStep）：
+//   下蹲掩体蹲下躲、站起来打；站立掩体贴墙躲、往旁边挪一步探身打。躲着看不见目标时不算丢了目标（不转去搜索），
+//   探出来一阵还看不见、目标绕到侧面掩体挡不住了、目标太近，就离开掩体。
+//
 // 外观（模型、动画、判定盒）在 character.js 里，这里只管"脑子"和位置。
 // ============================================================
 Game.Bots = (function () {
@@ -135,6 +143,12 @@ Game.Bots = (function () {
       this.pathGoal = new THREE.Vector3();
       this.repathT = 0;
       this.climb = null;               // 正在爬梯子（#144）：{ l 梯子, up, phase: 'align' | 'climb' | 'mount' }
+      this.crouchT = 0;                // 蹲下的程度 0 站 ~ 1 蹲（#223），按 crouch.time 平滑过渡
+      this.onGround = true;
+      this.airT = 0;                   // 离地多久了（走下台阶的一瞬间不算跳）
+      this.jumped = false;             // 这次离地是自己跳的
+      this.cover = null;               // 正在用的掩体（#223）：{ x, y, z, kind: 'crouch' | 'stand', peek, side, phase: 'go' | 'hide' | 'peek', t, cycles, max }
+      this.coverThink = rand(0.5, 1.5); // 多久后考虑一次要不要找掩体
 
       this.deathTimer = 0;
       this.aimPoint = new THREE.Vector3();
@@ -183,7 +197,8 @@ Game.Bots = (function () {
     // 和玩家同一套读法（#187）：别的 NPC 拿它当目标时，瞄准、推算位置、判断跑多快都不用分是玩家还是 NPC
     get position() { return this.pos; }
     get velocity() { return this.vel; }
-    get height() { return HEIGHT; }
+    get height() { return HEIGHT + (Game.Config.bots.crouch.height - HEIGHT) * this.crouchT; }
+    eyeHeight() { return EYE + (Game.Config.bots.crouch.eye - EYE) * this.crouchT; }
     horizontalSpeed() { return Math.hypot(this.vel.x, this.vel.z); }
     getBox() { return this.box; }
 
@@ -201,7 +216,7 @@ Game.Bots = (function () {
 
     updateBox() {
       this.box.min.set(this.pos.x - RADIUS, this.pos.y, this.pos.z - RADIUS);
-      this.box.max.set(this.pos.x + RADIUS, this.pos.y + HEIGHT, this.pos.z + RADIUS);
+      this.box.max.set(this.pos.x + RADIUS, this.pos.y + this.height, this.pos.z + RADIUS);
     }
 
     // 被打中。返回 null 表示已经死了（打尸体不算）
@@ -306,6 +321,7 @@ Game.Bots = (function () {
       this.repathT -= dt;
       // 爬梯子（#144）：爬完再说，爬的时候不走路线、不开枪、不丢雷（还在看，看见了爬完就打）
       if (this.climb) {
+        this.cover = null; this.crouchT = 0;
         this.updateClimb(dt);
         this.syncModel(dt);
         return false;
@@ -361,6 +377,12 @@ Game.Bots = (function () {
         // 两把枪都打空了，又买不了：背离目标跑开，不再交战（还能丢雷的话 considerGrenade 照样会丢）
         mx = -dx; mz = -dz;
         speed = cfg.runSpeed;
+      } else if (this.state === 'combat' && this.coverStep(dt, foe, dist)) {
+        // 用掩体（#223）：躲着时朝最后看见目标的方向，探出来看得见就打
+        const c = this.cover;
+        faceYaw = this.seesPlayer ? yawTo(dx, dz) : yawTo(this.lastSeen.x - this.pos.x, this.lastSeen.z - this.pos.z);
+        [mx, mz, speed] = c.move;
+        if (c.phase !== 'hide' && this.seesPlayer) this.updateFiring(dt, faceYaw);
       } else if (this.state === 'combat') {
         faceYaw = yawTo(dx, dz);
         const [near, far] = cfg.preferredRange;
@@ -411,6 +433,11 @@ Game.Bots = (function () {
       }
 
       if (!this.steered) this.path = null;
+      if (this.state !== 'combat') this.cover = null;
+      // 蹲下（#223）：躲在下蹲掩体后面、快到下蹲掩体时蹲着走。蹲着走得慢
+      const C = cfg.crouch, want = this.wantsCrouch();
+      this.crouchT = want ? Math.min(1, this.crouchT + dt / C.time) : Math.max(0, this.crouchT - dt / C.time);
+      if (this.crouchT > 0.5) speed = Math.min(speed, C.speed);
       const mlen = Math.hypot(mx, mz);
       if (mlen > 0.001) {
         mx /= mlen; mz /= mlen;
@@ -474,7 +501,8 @@ Game.Bots = (function () {
       if (seen) {
         if (!this.seesPlayer || seen !== this.foe) {
           // 刚发现敌人（或换了个目标）：需要一点反应时间才开枪，这是 NPC 显得"像人"的关键
-          this.reaction = rand(ab.reactionTime[0], ab.reactionTime[1]);
+          // 从掩体后面探出来又看见同一个人：心里有数，反应快一半（#223）
+          this.reaction = rand(ab.reactionTime[0], ab.reactionTime[1]) * (this.cover && seen === this.foe ? 0.5 : 1);
         }
         this.foe = this.intelOf = seen;
         this.seesPlayer = true;
@@ -484,6 +512,10 @@ Game.Bots = (function () {
         this.lastSeen.copy(seen.position);
         this.lastSeenVel.set(seen.velocity.x, 0, seen.velocity.z);
         this.sinceSeen = 0;
+      } else if (this.seesPlayer && this.cover && this.foe && this.foe.alive) {
+        // 躲在掩体后面看不见目标是故意的（#223）：还算交战，什么时候出去由 coverStep 决定
+        this.seesPlayer = false;
+        this.burstLeft = 0;
       } else if (this.seesPlayer) {
         this.seesPlayer = false;
         this.burstLeft = 0;
@@ -507,7 +539,7 @@ Game.Bots = (function () {
         const cosAngle = (fx * (f.position.x - this.pos.x) + fz * (f.position.z - this.pos.z)) / (d || 1);
         if (cosAngle <= Math.cos(THREE.MathUtils.degToRad(ab.viewAngle / 2))) return false;
       }
-      const eye = new THREE.Vector3(this.pos.x, this.pos.y + EYE, this.pos.z);
+      const eye = new THREE.Vector3(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z);
       if (f.body) return this.mgr.hasLineOfSight(eye, new THREE.Vector3(f.position.x, f.position.y + 0.4, f.position.z));   // 躺着的尸体
       return this.mgr.hasLineOfSight(eye, this.mgr.eyeOf(f));
     }
@@ -698,6 +730,8 @@ Game.Bots = (function () {
              Math.abs(P[this.pathIdx].y - this.pos.y) < 0.3) this.pathIdx++;
       if (this.pathIdx >= P.length) return straight;   // 走完了（最后一个点是离目标最近的可走点），剩下一点直线过去
       const q = P[this.pathIdx];
+      // 下一个点要跳上去（#223）：走到跟前起跳，物理把人带上去
+      if (q.jump && this.onGround && q.y > this.pos.y + 0.2 && Math.hypot(q.x - this.pos.x, q.z - this.pos.z) < Game.Config.bots.jump.near) this.jump();
       if (q.ladder) {
         // 下一个点要爬梯子才到（#144）：先走到梯子脚下（往上爬）/ 箱顶上梯子那头（往下爬），到了就切成爬梯子
         const l = q.ladder, up = q.climb > 0, off = up ? RADIUS + 0.3 : -0.45;
@@ -743,13 +777,109 @@ Game.Bots = (function () {
       this.updateBox();
     }
 
+    // 起跳（#223）：和玩家一样的初速度，落地由 move() 的物理判断
+    jump() {
+      this.vel.y = Game.Config.bots.jump.speed;
+      this.onGround = false;
+      this.jumped = true;
+    }
+
+    // 想不想蹲（#223）：躲在下蹲掩体后面，或者快跑到下蹲掩体时蹲着走过去
+    wantsCrouch() {
+      const c = this.cover;
+      if (!c || c.kind !== 'crouch' || this.climb) return false;
+      if (c.phase === 'hide') return true;
+      return c.phase === 'go' && Math.hypot(c.x - this.pos.x, c.z - this.pos.z) < Game.Config.bots.cover.crouchNear;
+    }
+
+    // 目标（最后看见的位置）的眼睛：掩体挡不挡得住按它算
+    threatEye(out) { return out.set(this.lastSeen.x, this.lastSeen.y + 1.6, this.lastSeen.z); }
+
+    // 在附近找一个掩体（#223）：nav.covers 里离自己 cover.radius 以内、离目标不太近的点，从近到远（往目标那边去的多算一点路），
+    // 检查前 cover.candidates 个，第一个对目标藏得住、又打得出去的就用它（mgr.coverTest）。别的 NPC 占了的点不要
+    findCover() {
+      const nav = this.mgr.nav, C = Game.Config.bots.cover;
+      if (!nav || !nav.covers) return null;
+      const T = this.threatEye(this._threat || (this._threat = new THREE.Vector3()));
+      const high = this.lastSeen.y > this.pos.y + 0.8;   // 目标在高处：下蹲掩体挡不住
+      const fd = Math.hypot(T.x - this.pos.x, T.z - this.pos.z);
+      const taken = this.mgr.bots.filter((b) => b !== this && b.alive && b.cover).map((b) => b.cover);
+      const list = [];
+      for (const p of nav.covers) {
+        if (Math.abs(p.y - this.pos.y) > 0.3 || (high && p.kind === 'crouch')) continue;
+        const d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
+        if (d > C.radius) continue;
+        const pf = Math.hypot(p.x - T.x, p.z - T.z);
+        if (pf < C.minFoeDist || taken.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 1.2)) continue;
+        list.push({ p, score: d + Math.max(0, fd - pf) });
+      }
+      list.sort((a, b) => a.score - b.score);
+      for (const { p } of list.slice(0, C.candidates)) {
+        const r = this.mgr.coverTest(p, T);
+        if (!r) continue;
+        return { x: p.x, y: p.y, z: p.z, kind: p.kind, peek: r.peek || null, side: r.side || 0,
+          phase: 'go', t: 4, cycles: 0, max: randInt(C.cycles[0], C.cycles[1]), check: C.check, move: [0, 0, 0] };
+      }
+      return null;
+    }
+
+    // 交战中用掩体（#223）。返回 true 表示这一帧按掩体走（往哪走、多快放在 cover.move），false 就按原来的横移打法
+    coverStep(dt, foe, dist) {
+      const cfg = Game.Config.bots, C = cfg.cover;
+      if (!this.cover) {
+        this.coverThink -= dt;
+        if (this.coverThink > 0 || !foe) return false;
+        this.coverThink = rand(C.think[0], C.think[1]);
+        const chance = this.ab.coverChance * (this.reloadT > 0 || this.health < 50 ? 2 : 1);
+        if (Math.random() >= chance || !(this.cover = this.findCover())) return false;
+      }
+      const c = this.cover;
+      const leave = () => { this.cover = null; this.coverThink = rand(C.think[0], C.think[1]); return false; };
+      if (!foe || !foe.alive || dist < C.minFoeDist * 0.6) return leave();
+      // 掩体还挡不挡得住：目标挪了位置（绕到侧面、上了高处）就不挡了
+      c.check -= dt;
+      if (c.check <= 0 && c.phase !== 'go') {
+        c.check = C.check;
+        if (!this.mgr.coverTest(c, this.threatEye(this._threat || (this._threat = new THREE.Vector3())), c.kind === 'crouch' ? null : c)) return leave();
+      }
+      const to = (x, z, speed) => {
+        const ex = x - this.pos.x, ez = z - this.pos.z, d = Math.hypot(ex, ez);
+        c.move = d < 0.12 ? [0, 0, 0] : d < 1 ? [ex, ez, Math.min(speed, cfg.walkSpeed)] : [...this.steer(x, z, c.y), speed];
+        return d;
+      };
+      c.t -= dt;
+      if (c.phase === 'go') {
+        // 跑过去（看得见目标就边跑边打）；跑太久（被挡住、路太绕）就算了
+        if (to(c.x, c.z, cfg.runSpeed) < 0.3) { c.phase = 'hide'; c.t = rand(C.hide[0], C.hide[1]); }
+        else if (c.t <= 0) return leave();
+      } else if (c.phase === 'hide') {
+        // 躲：下蹲掩体蹲着（wantsCrouch），站立掩体贴着墙；换弹、切枪要躲到弄完。
+        // 原地不动：蹲着挪步是蹲着走的动作，头比蹲着不动高，会从墙头露出来
+        c.move = [0, 0, 0];
+        if (c.t <= 0 && this.reloadT <= 0 && this.switchT <= 0) {
+          if (c.cycles >= c.max) return leave();
+          c.phase = 'peek'; c.t = rand(C.peek[0], C.peek[1]); c.cycles++;
+        }
+      } else {
+        // 打：下蹲掩体站起来，站立掩体往旁边挪一步、身子歪出去。一直看不见目标就出去找
+        if (c.peek) to(c.peek.x, c.peek.z, cfg.walkSpeed); else to(c.x, c.z, cfg.walkSpeed);
+        if (!this.seesPlayer && this.sinceSeen > C.lostTime) {
+          this.cover = null;
+          this.startSearch(this.guessPlayer(this.ab.predictTime));
+          return false;
+        }
+        if (c.t <= 0 || this.ammo[this.weapon] <= 0) { c.phase = 'hide'; c.t = rand(C.hide[0], C.hide[1]); }
+      }
+      return true;
+    }
+
     // 搜索点算不算查看过了：走到 2 米内，或者 5 米内已经能看清那里（点贴着箱子时走不到正上方）
     reachedSpot(d) {
       if (d < 2 && Math.abs(this.pos.y - this.searchPos.y) < 1) return true;   // 搜索点在箱顶、自己在箱子脚下不算到了（#141）
       if (d > 5) return false;
       this._eye = this._eye || new THREE.Vector3();
       this._spot = this._spot || new THREE.Vector3();
-      this._eye.set(this.pos.x, this.pos.y + EYE, this.pos.z);
+      this._eye.set(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z);
       this._spot.set(this.searchPos.x, this.searchPos.y + 1.2, this.searchPos.z);
       return this.mgr.hasLineOfSight(this._eye, this._spot);
     }
@@ -758,7 +888,7 @@ Game.Bots = (function () {
     // 这次还没去过的巡逻点里，离出发点最近的（带一点随机）。没有就返回 null，原地张望到搜索结束
     nextSearchSpot() {
       const cfg = Game.Config.bots;
-      const eye = new THREE.Vector3(this.pos.x, this.pos.y + EYE, this.pos.z);
+      const eye = new THREE.Vector3(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z);
       const p = new THREE.Vector3();
       let best = null, bestScore = Infinity;
       for (const n of this.mgr.world.navPoints) {
@@ -1085,9 +1215,14 @@ Game.Bots = (function () {
 
       const lists = [this.mgr.colliders, [this.mgr.player.getBox()]];
       const P = Game.Physics;
-      if (P.moveAxis(this.pos, 'x', this.vel.x * dt, RADIUS, HEIGHT, lists, cfg.stepHeight)) this.vel.x = 0;
-      if (P.moveAxis(this.pos, 'z', this.vel.z * dt, RADIUS, HEIGHT, lists, cfg.stepHeight)) this.vel.z = 0;
-      if (P.moveAxis(this.pos, 'y', this.vel.y * dt, RADIUS, HEIGHT, lists)) this.vel.y = 0;
+      const H = this.height;
+      if (P.moveAxis(this.pos, 'x', this.vel.x * dt, RADIUS, H, lists, cfg.stepHeight)) this.vel.x = 0;
+      if (P.moveAxis(this.pos, 'z', this.vel.z * dt, RADIUS, H, lists, cfg.stepHeight)) this.vel.z = 0;
+      const falling = this.vel.y <= 0;
+      if (P.moveAxis(this.pos, 'y', this.vel.y * dt, RADIUS, H, lists)) { this.onGround = falling; this.vel.y = 0; }
+      else this.onGround = false;
+      this.airT = this.onGround ? 0 : this.airT + dt;
+      if (this.onGround) this.jumped = false;
       this.updateBox();
     }
 
@@ -1097,6 +1232,9 @@ Game.Bots = (function () {
       // 朝向和速度一起交给模型：它自己决定腿朝哪、上半身扭多少、动画播到哪
       // 爬梯子（#144，简版动作）：腿按朝箱壁走的样子原地倒腾，枪口朝上
       const cl = this.climb && this.climb.phase === 'climb' ? this.climb.l : null;
+      const c = this.cover;
+      this.model.setStance(this.crouchT, !this.climb && (this.jumped || this.airT > 0.15),
+        c && c.kind === 'stand' && c.phase === 'peek' ? c.side : 0);
       if (cl) this.model.setMotion(-cl.nx * 1.4, -cl.nz * 1.4, this.yaw, dt);
       else this.model.setMotion(this.vel.x, this.vel.z, this.yaw, dt);
 
@@ -1183,7 +1321,8 @@ Game.Bots = (function () {
       this.colliders = world.colliders;
       // 寻路格子（#92）：按地图的碰撞盒建一次，NPC 共用。半径比 NPC 实际的大一点，路线离墙留余量
       const N = Game.Config.bots.nav;
-      this.nav = new Game.Nav.Grid(world.colliders, { cell: N.cell, radius: RADIUS + N.margin, height: HEIGHT, step: Game.Config.bots.stepHeight, support: RADIUS, ladders: world.ladders || [] });
+      this.nav = new Game.Nav.Grid(world.colliders, { cell: N.cell, radius: RADIUS + N.margin, height: HEIGHT, step: Game.Config.bots.stepHeight, support: RADIUS, ladders: world.ladders || [],
+        jumpStep: Game.Config.bots.jump.maxStep, jumpCost: Game.Config.bots.jump.cost });
       this.obstacles = world.shootables;  // 挡视线、挡子弹的静态物体
       this.bots = [];
       this.raycaster = new THREE.Raycaster();
@@ -1332,7 +1471,7 @@ Game.Bots = (function () {
     // 眼睛的位置：玩家是镜头，NPC 是脚底往上 EYE
     eyeOf(a) {
       if (a === this.player) return this.camera.position;
-      return (a._eyeV || (a._eyeV = new THREE.Vector3())).set(a.pos.x, a.pos.y + EYE, a.pos.z);
+      return (a._eyeV || (a._eyeV = new THREE.Vector3())).set(a.pos.x, a.pos.y + a.eyeHeight(), a.pos.z);
     }
 
     // 队友跟着谁：小队对战里和玩家同队的 NPC 跟着活着的玩家，别的都不跟
@@ -1450,7 +1589,7 @@ Game.Bots = (function () {
         for (const b of this.bots) if (b.alive && b.team !== a.team) b.hearStep(a.position, a, radius);
       };
       walk(P, P.onGround && P.crouchT < 0.5);
-      for (const b of this.bots) walk(b, !b.climb);
+      for (const b of this.bots) walk(b, !b.climb && b.onGround && b.crouchT < 0.5);   // 蹲着走没有脚步声（#223）
     }
 
     // ---- 出生点、巡逻点 ----
@@ -1620,6 +1759,28 @@ Game.Bots = (function () {
       return !(this.grenades && this.grenades.blocksSight(from, to));   // 烟雾也挡视线
     }
 
+    // 掩体对从 T（敌人的眼睛）看过来挡不挡得住（#223）。p 是 nav.covers 里的点 { x, y, z, kind }
+    //   下蹲掩体：蹲着的头顶（1.12 米，蹲下时头的判定盒顶在 1.05 ~ 1.09）和腰（0.6 米）都看不到，站起来的胸口（1.45 米）看得到（打得出去）
+    //   站立掩体：站着的头（1.6 米）和腰（1.0 米）都看不到，往左或右挪 cover.lean 米的地方站得下、看得到胸口（探身打）。
+    //     返回 { peek: {x, z}, side: 1 右 / -1 左 }（相对面朝敌人）；keep 是已经在用的掩体，只检查它原来那一侧
+    // 挡不住返回 null
+    coverTest(p, T, keep = null) {
+      const v = this._cv || (this._cv = new THREE.Vector3());
+      const sees = (x, h, z) => this.hasLineOfSight(T, v.set(x, p.y + h, z));
+      if (p.kind === 'crouch') return !sees(p.x, 1.12, p.z) && !sees(p.x, 0.6, p.z) && sees(p.x, 1.45, p.z) ? {} : null;
+      if (sees(p.x, 1.6, p.z) || sees(p.x, 1.0, p.z)) return null;
+      let fx = p.x - T.x, fz = p.z - T.z;
+      const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+      const lean = Game.Config.bots.cover.lean;
+      for (const s of keep ? [keep.side] : [1, -1]) {
+        // 面朝敌人（-fx, -fz）时的右手方向是 (fz, -fx)
+        const x = p.x + fz * s * lean, z = p.z - fx * s * lean;
+        if (this.nav.standAt(x, z, p.y, RADIUS) === null || !sees(x, 1.45, z)) continue;
+        return { peek: { x, z }, side: s };
+      }
+      return null;
+    }
+
     // NPC 开枪：先看射线有没有被墙挡住，再看先打到哪个敌人——玩家（一个碰撞盒）或对方的 NPC（判定盒，#187）。
     // 自己人打不到：子弹从队友身上穿过去
     fireRay(origin, dir, bot) {
@@ -1776,11 +1937,11 @@ Game.Bots = (function () {
         const R = Game.Config.spawnProtect.squad.radius;
         const out = (a, h) => !!h && (Math.hypot(a.position.x - h.x, a.position.z - h.z) > R || Math.abs(a.position.y - (h.y || 0)) > 1.5);
         if (this.player.protect > 0 && out(this.player, this.player.spawn)) this.player.protect = 0;
-        // 跳起来也结束（#191）：跳起来眼睛变高，能从出生点掩体顶上看出去。NPC 不会跳，只管玩家
+        // 跳起来也结束（#191）：跳起来眼睛变高，能从出生点掩体顶上看出去。NPC 自己跳（#223，jumped）也一样
         if (this.player.protect > 0 && !this.player.onGround && this.player.velocity.y > 1) this.player.protect = 0;
         let ghosts = 0;
         for (const b of this.bots) {
-          if (b.protect > 0 && b.alive && out(b, b.home)) b.protect = 0;
+          if (b.protect > 0 && b.alive && (out(b, b.home) || b.jumped)) b.protect = 0;
           if (this.ghost(b)) ghosts++;
         }
         if (ghosts !== this.ghosts) { this.ghosts = ghosts; if (this.onChange) this.onChange(); }

@@ -72,8 +72,12 @@ MATERIALS = {
 BARREL_PAINTS = ['barrelRed', 'barrelBlue', 'barrelGrey']
 SANDBAG_LENS = [2, 3, 4, 5]
 # 沙袋墙高度（#141）：0.9 是默认的齐腰墙（不写进文件），1.5 是站着能看过去、蹲下挡住的高墙，游戏里是 len_<长>_h15 模型
-# 2.0 是单边收坡的出生点掩体（len_5_h20，陡面朝南、flip 朝北，#191）
-SANDBAG_HEIGHTS = [0.9, 1.5, 2.0]
+# 2.0 是单边收坡的出生点掩体（len_5_h20，陡面朝南、flip 朝北，#191），1.2 是下蹲掩体（len_3_h12、len_4_h12，#224）
+SANDBAG_HEIGHTS = [0.9, 1.2, 1.5, 2.0]
+# 存在 Blender 文件里的编号：只往后加、不重排，以前存的 .blend 打开后高度不变（1.2 是后加的，#246）
+SANDBAG_HEIGHT_IDS = {0.9: 0, 1.5: 1, 2.0: 2, 1.2: 3}
+# 有模型的墙（长, 高）：别的组合游戏里退回方块（docs/maps.md 的 sandbags，#224）
+SANDBAG_MODELS = [(3, 1.2), (4, 1.2), (5, 2.0)]
 
 # 物体类型的显示顺序（Blender 面板上"添加"按钮）
 ADD_OBJECTS = ['container', 'jersey', 'sandbags', 'barrel', 'barrelLying', 'ammoCrates', 'tires', 'palletStack', 'truck', 'lampPost', 'box', 'blocker']
