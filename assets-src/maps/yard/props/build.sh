@@ -22,7 +22,7 @@ for p in ${@:-container jersey ladder sandbag platform crate drum truck tire}; d
     continue
   fi
   if [ "$p" = drum ]; then
-    blender -b --factory-startup --python assets-src/maps/yard/props/steel-drum/build.py 2>&1 | grep -E "PART|WROTE|Error|Traceback" || true
+    blender -b --factory-startup --python assets-src/maps/yard/props/steel-drum/build.py 2>&1 | grep -E "PART|BAKED|WROTE|Error|Traceback" || true
     rm -f "$DST/steel-drum.glb"
     node tools/glb.mjs optimize assets-src/maps/yard/props/steel-drum/steel-drum.glb "$DST/steel-drum.glb" --texture-size 1024
     continue
@@ -49,7 +49,7 @@ for p in ${@:-container jersey ladder sandbag platform crate drum truck tire}; d
     continue
   fi
   if [ "$p" = crate ]; then
-    blender -b --factory-startup --python assets-src/maps/yard/props/ammo-crate/build.py 2>&1 | grep -E "PART|DROP|WROTE|Error|Traceback" || true
+    blender -b --factory-startup --python assets-src/maps/yard/props/ammo-crate/build.py 2>&1 | grep -E "PART|DROP|BAKED|WROTE|Error|Traceback" || true
     rm -f "$DST/ammo-crate.glb"
     node tools/glb.mjs optimize assets-src/maps/yard/props/ammo-crate/ammo-crate.glb "$DST/ammo-crate.glb" --texture-size 2048
     continue
