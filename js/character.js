@@ -153,9 +153,9 @@ Game.Character = (function () {
     const mixer = new THREE.AnimationMixer(gltf.scene);
     const out = {};
     const fp = new THREE.Vector3(), hp = new THREE.Vector3();
-    for (const name of ['Walk', 'Run']) {
+    for (const name of ['Walk', 'Run', 'CrouchWalk']) {
       const clip = THREE.AnimationClip.findByName(gltf.animations, name);
-      if (!clip) return fallback;
+      if (!clip) { if (name === 'CrouchWalk') continue; return fallback; }   // 没有下蹲动作的模型（#223）照样能用
       const action = mixer.clipAction(clip);
       action.play();
       const N = 90, dt = clip.duration / N;
@@ -295,7 +295,7 @@ Game.Character = (function () {
 
   // 让骨头的方向（骨头的局部 Y 轴）指向世界坐标里的 dir
   const _pq = new THREE.Quaternion(), _q = new THREE.Quaternion(), _qt = new THREE.Quaternion();
-  const _Y = new THREE.Vector3(0, 1, 0);
+  const _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);
   function aimBone(bone, dir, twist = 0) {
     bone.parent.getWorldQuaternion(_pq);
     _q.setFromUnitVectors(_Y, dir.normalize());
@@ -359,20 +359,31 @@ Game.Character = (function () {
         console.warn('NPC 模型里找不到这些骨骼，持枪姿势和判定盒会不完整：', missing.join(', '));
       }
 
-      // 动画：三个动作同时播放，用权重混合。走/跑的时间不让 mixer 推进（timeScale 0），
-      // 而是每帧按走过的距离算出相位，直接设置 action.time
+      // 动画：所有动作同时播放，用权重混合。走/跑/蹲着走的时间不让 mixer 推进（timeScale 0），
+      // 而是每帧按走过的距离算出相位，直接设置 action.time。跳也是按离地的时间直接设置。
+      // 下蹲、跳（#223）：CrouchIdle / CrouchWalk / Jump 三段，模型里没有就不蹲不跳（判定盒不变矮）
       this.mixer = new THREE.AnimationMixer(model);
       this.actions = {};
-      for (const name of ['Idle', 'Walk', 'Run']) {
+      this.weights = {};
+      for (const name of ['Idle', 'Walk', 'Run', 'CrouchIdle', 'CrouchWalk', 'Jump']) {
         const clip = THREE.AnimationClip.findByName(gltf.animations, name);
+        if (!clip) continue;
         const a = this.mixer.clipAction(clip);
         a.play();
         a.setEffectiveWeight(name === 'Idle' ? 1 : 0);
-        if (name !== 'Idle') a.timeScale = 0;
-        this.actions[name.toLowerCase()] = a;
+        if (name !== 'Idle' && name !== 'CrouchIdle') a.timeScale = 0;
+        const key = name[0].toLowerCase() + name.slice(1);
+        this.actions[key] = a;
+        this.weights[key] = name === 'Idle' ? 1 : 0;
       }
-      this.weights = { idle: 1, walk: 0, run: 0 };
+      this.canCrouch = !!(this.actions.crouchIdle && this.actions.crouchWalk);
+      this.canJump = !!this.actions.jump;
+      this.stance = { crouch: 0, air: false, lean: 0 };   // bots.js 每帧给：蹲下的程度 0 ~ 1、离没离地、探身 -1 ~ 1
+      this.jumpTime = -1;             // 跳的动作播到哪（秒），-1 = 没在跳
+      this.jumpW = 0;                 // 跳的动作的权重
+      this.lean = 0;
       this.phase = Math.random();     // 步行相位 0 ~ 1（一个完整循环 = 左右各迈一步）
+      this.crPhase = Math.random();   // 蹲着走的相位
       this.legsYaw = 0;               // 腿（整个模型）朝向
       this.twist = 0;                 // 上半身相对腿的扭转
       this.initialized = false;
@@ -382,6 +393,14 @@ Game.Character = (function () {
       this.root.add(this.torso);
       this.guns = buildGuns(this.torso, RIFLE_POS, PISTOL_POS, guns);
       equip(this, 'rifle');
+      // 蹲下、跳起时枪跟着胸口走（#223）：记下站着待机时胸口在模型里的位置，之后按胸口偏离它多少挪躯干组
+      this.chest = findBone(model, 'Spine2') || this.bones.spine;
+      this.chestRef = new THREE.Vector3();
+      if (this.chest) {
+        this.mixer.update(0);
+        this.root.updateMatrixWorld(true);
+        this.root.worldToLocal(this.chest.getWorldPosition(this.chestRef));
+      }
 
       // 判定盒
       const hitMat = cfg().showHitboxes
@@ -439,17 +458,23 @@ Game.Character = (function () {
       this.root.rotation.y = this.legsYaw;
       this.torso.rotation.y = twist;
 
-      // ---- 走/跑/待机权重 ----
+      // ---- 走/跑/待机/蹲权重 ----
       const turnShuffle = dt > 0 ? Math.min(1.0, Math.abs(step) / dt * 0.3) : 0;  // 原地转身时腿也倒腾一下
       const animSpeed = Math.max(speed, turnShuffle);
       const move = smoothstep(0.15, 0.8, animSpeed);
       const runMix = dir < 0 ? 0 : smoothstep(c.walkRunBlend[0], c.walkRunBlend[1], speed);
-      const target = { idle: 1 - move, walk: move * (1 - runMix), run: move * runMix };
+      const cr = this.canCrouch ? this.stance.crouch : 0, st = 1 - cr;
+      const target = { idle: (1 - move) * st, walk: move * (1 - runMix) * st, run: move * runMix * st,
+        crouchIdle: (1 - move) * cr, crouchWalk: move * cr };
+      this.updateJump(dt);
       const k = Math.min(1, dt * 10);
-      for (const n of ['idle', 'walk', 'run']) {
+      for (const n of Object.keys(target)) {
+        if (!this.actions[n]) continue;
         this.weights[n] += (target[n] - this.weights[n]) * k;
-        this.actions[n].setEffectiveWeight(this.weights[n]);
+        this.actions[n].setEffectiveWeight(this.weights[n] * (1 - this.jumpW));
       }
+      if (this.actions.jump) this.actions.jump.setEffectiveWeight(this.jumpW);
+      this.lean += (this.stance.lean - this.lean) * Math.min(1, dt * 8);
 
       // ---- 相位：走了多远就播到哪，脚踩地时的速度 = 位移速度 ----
       const g = this.gait;
@@ -460,6 +485,35 @@ Game.Character = (function () {
       walk.time = this.phase * walk.getClip().duration;
       const runPhase = this.phase + (g.run.footPhase - g.walk.footPhase);
       run.time = (runPhase - Math.floor(runPhase)) * run.getClip().duration;
+      if (this.canCrouch) {
+        this.crPhase += dir * animSpeed * dt / ((g.crouchwalk && g.crouchwalk.stride) || 0.9);
+        this.crPhase -= Math.floor(this.crPhase);
+        this.actions.crouchWalk.time = this.crPhase * this.actions.crouchWalk.getClip().duration;
+      }
+    }
+
+    // bots.js 每帧给姿态（#223）：crouch 蹲下的程度 0 ~ 1，air 离没离地，lean 探身（-1 往左 ~ 1 往右，站立掩体侧面打）
+    setStance(crouch, air, lean = 0) {
+      this.stance.crouch = crouch; this.stance.air = air; this.stance.lean = lean;
+    }
+
+    // 跳的动作（Mixamo 的 Rifle Jump，0.6 秒：起跳、腾空、落地）。离地时从起跳之后播起，腾空的部分放慢、停在落地前；
+    // 落地后把落地那段播完再淡出。动作本身不带位移，高度由 bots.js 的物理算
+    updateJump(dt) {
+      const a = this.actions.jump;
+      if (!a) return;
+      const dur = a.getClip().duration;
+      if (this.stance.air) {
+        if (this.jumpTime < 0) this.jumpTime = dur * 0.2;
+        this.jumpTime = Math.min(dur * 0.72, this.jumpTime + dt * 0.8);
+        this.jumpW = Math.min(1, this.jumpW + dt * 12);
+      } else if (this.jumpTime >= 0) {
+        this.jumpTime += dt;
+        if (this.jumpTime >= dur) this.jumpTime = dur;
+        if (this.jumpTime >= dur * 0.85) this.jumpW = Math.max(0, this.jumpW - dt * 8);
+        if (this.jumpW <= 0) this.jumpTime = -1;
+      }
+      if (this.jumpTime >= 0) a.time = this.jumpTime;
     }
 
     // 枪口上下抬：point 是世界坐标里的目标点，null 表示平举
@@ -638,11 +692,31 @@ Game.Character = (function () {
       // 扭腰：脊柱的局部 Y 轴就是身体竖直方向，绕它转就是转上半身
       const per = this.twist / (this.spine.length || 1);
       for (const b of this.spine) b.quaternion.multiply(_qt.setFromAxisAngle(_Y, per));
+      // 探身（#223）：脊柱绕身体前后的轴往一侧歪，枪跟着歪出去
+      const lean = this.lean * THREE.MathUtils.degToRad(Game.Config.bots.cover.leanAngle);
+      if (Math.abs(lean) > 1e-3) for (const b of this.spine) b.quaternion.multiply(_qt.setFromAxisAngle(_Z, lean / this.spine.length));
       this.root.updateMatrixWorld(true);
+      this.followChest();
       this.applyFlinch(dt);
       this.poseArms();
 
       applyFlash(this, dt);
+    }
+
+    // 躯干组（枪）跟着胸口挪（#223）：蹲下、跳起时胸口离站着的位置多远就挪多远，探身时往外歪。
+    // 站着走、跑时不挪（以前就是这样，枪不跟着步子上下颠）
+    followChest() {
+      const k = Math.min(1, (this.weights.crouchIdle || 0) + (this.weights.crouchWalk || 0) + this.jumpW);
+      if (!this.chest || (k < 1e-3 && Math.abs(this.lean) < 1e-3)) {
+        if (this.torso.position.lengthSq() || this.torso.rotation.z) { this.torso.position.set(0, 0, 0); this.torso.rotation.z = 0; this.torso.updateMatrixWorld(true); }
+        return;
+      }
+      this.root.worldToLocal(this.chest.getWorldPosition(_v1)).sub(this.chestRef).multiplyScalar(k);
+      const side = this.lean * Game.Config.bots.cover.lean * 0.4;   // 探身时枪往外挪一点（上半身歪出去的量）
+      _v1.x += Math.cos(this.twist) * side; _v1.z -= Math.sin(this.twist) * side;
+      this.torso.position.copy(_v1);
+      this.torso.rotation.z = -this.lean * THREE.MathUtils.degToRad(Game.Config.bots.cover.leanAngle);
+      this.torso.updateMatrixWorld(true);
     }
 
     // 把两条手臂掰到枪上：右手握把，左手托护木
@@ -731,6 +805,9 @@ Game.Character = (function () {
       this.speed = Math.hypot(vx, vz);
       this.root.rotation.y = aimYaw;
     }
+
+    // 方块小人没有下蹲动作（#223）：整个压扁一点，判定盒跟着变矮
+    setStance(crouch) { this.root.scale.y = 1 - 0.36 * crouch; }
 
     // 方块小人没有骨骼：整个往后仰一下
     flinch(dir, amount) { this.flinchT = 0; this.flinchAmt = amount; }

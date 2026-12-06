@@ -150,6 +150,7 @@ node tools/glb.mjs optimize 输入.glb 输出.glb --drop TPose
 node tools/glb.mjs attach 模型.glb 枪.glb 输出.glb --bone RightHand
 node tools/glb-view.mjs compare 原始.glb 新.glb        # 压缩前后对比
 tools/rig.sh add-anim 模型.glb 动画.fbx --name Jump -o 输出.glb
+node tools/mixamo.mjs search 关键词 / get 编号 -o 动作.fbx   # Mixamo 下动作，令牌找负责人要（见"给角色加 Mixamo 动画"）
 tools/img.sh png 输入.png 输出.png
 blender -b --python assets-src/sound/build.py         # 重新剪音效（切点在脚本的 CLIPS 里），输出到 assets/sound/
 ```
@@ -169,8 +170,21 @@ node tools/devlog/analyze.mjs [编号]     # 报告 + 曲线图 + 标记前后�
 
 ## 给角色加 Mixamo 动画
 
-1. 在 Mixamo 下载 **FBX + With Skin**。Without Skin 的文件静止姿态不对，会被工具拒绝。
-2. 把 FBX 放到本机，运行：
+**要用 Mixamo（mixamo.com）时，向负责人要登录令牌，由 Claude 搜索、下载、接进游戏**，不让负责人手动下载（#223）。
+Mixamo 没有官方 API、CLI 或 MCP，`tools/mixamo.mjs` 调它网页背后的接口：
+
+```bash
+node tools/mixamo.mjs search "crouch idle"            # 编号 | 名字 | 说明
+node tools/mixamo.mjs get <编号> -o 动作.fbx           # 自动 With Skin、FBX、30 帧、不减帧，能原地播放的勾 In Place
+```
+
+- 令牌：负责人在 mixamo.com 登录后，浏览器开发者工具的控制台运行 `localStorage.access_token`，把结果给 Claude；
+  存进开发机的 `~/.config/mixamo/token`（`chmod 600`，不进仓库、不放 Mac mini）。约一天过期，返回 401 就再要一次。
+- 下载用的是账号的默认人物 X Bot，它和我们的模型朝向相反，`rig.sh add-anim` 会自动绕竖直轴转正；
+  它的肩膀、手掌静止姿态和 init_soldier 差 15°～25°（体型不同），要加 `--force`，看预览图确认（手臂在游戏里由代码掰成握枪姿势）。
+- 挑动作时先多下几个候选，移植到 init_soldier 上出预览图，让负责人选。下载的 FBX 放对应资产的 `raw/`（云盘），编号记进 `build.sh` 的注释。
+
+手动下载时选 **FBX + With Skin**。Without Skin 的文件静止姿态不对，会被工具拒绝。把 FBX 放到本机，运行：
 
 ```bash
 tools/drive.sh pull models/human/init_soldier
