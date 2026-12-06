@@ -89,7 +89,7 @@ for (const o of map.objects.filter((q) => q.type === 'sandbags' && !sbUpper(q)))
   check(ok, `沙袋墙 (${o.x}, ${y}, ${o.z}) 落地，长、高、厚对得上`, size || '没找到');
 }
 
-// 油桶（#98）：每个桶一个模型，立着的落地、高 0.9、直径约 0.6（转了角度的包围盒最大 0.62 × √2），和碰撞圆柱对得上；倒着的那个躺在地上
+// 油桶（#98）：每个桶一个模型，立着的落地、高 0.9、直径约 0.6（转了角度的包围盒最大 0.62 × √2），和碰撞圆柱对得上；倒着的躺在地上，码第二层的（y: 0.6）躺在下层上面（#236）
 const drums = props.filter((q) => q.type === 'drum');
 check(drums.length === count('barrel') + count('barrelLying'), '油桶全部用模型显示', [drums.length, count('barrel') + count('barrelLying')]);
 for (const o of map.objects.filter((q) => q.type === 'barrel')) {
@@ -98,11 +98,12 @@ for (const o of map.objects.filter((q) => q.type === 'barrel')) {
   check(m && near(m.min[1], 0, 0.03) && near(size[1], 0.9, 0.03) && size[0] < 0.9 && size[2] < 0.9, `油桶 (${o.x}, ${o.z}) 位置和大小对得上`, size || '没找到');
 }
 for (const o of map.objects.filter((q) => q.type === 'barrelLying')) {
-  const m = drums.find((q) => near((q.min[0] + q.max[0]) / 2, o.x, 0.15) && near((q.min[2] + q.max[2]) / 2, o.z, 0.15));
-  check(m && near(m.min[1], 0, 0.04) && near(m.max[1], 0.62, 0.05), `倒着的油桶 (${o.x}, ${o.z}) 躺在地上`, m ? [m.min, m.max] : '没找到');
+  const y = o.y || 0;
+  const m = drums.find((q) => near((q.min[0] + q.max[0]) / 2, o.x, 0.15) && near((q.min[2] + q.max[2]) / 2, o.z, 0.15) && near(q.min[1], y, 0.1));
+  check(m && near(m.min[1], y, 0.04) && near(m.max[1], y + 0.62, 0.05), `倒着的油桶 (${o.x}, ${y}, ${o.z}) 躺在${y ? '下层上面' : '地上'}`, m ? [m.min, m.max] : '没找到');
 }
 // 油桶漆色（#100）：每种颜色一份材质，同色的桶共用
-const paints = new Set(map.objects.filter((q) => q.type === 'barrel').map((q) => q.material).concat(count('barrelLying') ? ['barrelRed'] : []));
+const paints = new Set(map.objects.filter((q) => q.type === 'barrel' || q.type === 'barrelLying').map((q) => q.material || 'barrelRed'));
 const paintMats = new Set(drums.map((q) => q.mats.join()));
 check(drums.every((q) => q.paint) && paintMats.size === paints.size, '油桶按地图的颜色上漆（红 / 蓝 / 灰各一份材质）', [paintMats.size, [...paints]]);
 
