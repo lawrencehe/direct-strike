@@ -229,5 +229,8 @@ tools/mac.sh oss-key backup     # 手动改过主文件、验证能用后，更�
    `{"src": ["autogroup:member"], "dst": ["<开发机的 tailscale IP>"], "app": {"tailscale.com/cap/relay": []}}`（放在 `"grants"` 里）。
 
 验证：`tailscale status` 里 Mac 那一行从 `relay "sfo"` 变成 `peer-relay …`，`tailscale ping` 显示走 peer relay。
-体检的"Tailscale 路线"显示现在实际走哪条（直连、自建中转还是官方中转）；#233 体检时测到的是直连（约 76 ms），路线会随两边网络变，以体检为准。
+体检的"Tailscale 路线"显示现在实际走哪条（直连、自建中转还是官方中转），路线会随两边网络变，以体检为准。
+#233 时已经打通直连：`tailscale status --json` 里 Mac 的 `CurAddr` 是它的公网地址加端口 41641，`tailscale ping` 77 ~ 182 ms（以前绕旧金山 400 ~ 800 ms）。
+直连不是一个开关：Tailscale 每次都会自动先试打洞直连，打不通才退到中转（官方 DERP，或开发机上的自建中转 peer relay）。以前 Mac 那边的 NAT 难打洞（`MappingVariesByDestIP: true`，现在仍是），开发机这边是好打洞的（`false`，GCP 公网地址），这次打通了，但我们没改任何设置，说不准哪天又退回中转。
+直连只在 tailnet 里，开发机没有对公网开端口。**直连改善的只是延迟，带宽没变**：经 SSH 直接传 1 MB 用了 50 秒（约 21 KB/s），瓶颈是上海的出境带宽，所以命令仍走 SSH、文件仍走 OSS。
 它解决的是绕路；上海出境本身的带宽限制解决不了（开了以后直连约 33 KB/s），所以文件改走上面的 OSS，Tailscale 只走 SSH 的命令和输出。关掉：`sudo tailscale set --relay-server-port=""`。
