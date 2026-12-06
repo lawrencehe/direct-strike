@@ -464,8 +464,10 @@ Game.Character = (function () {
       const move = smoothstep(0.15, 0.8, animSpeed);
       const runMix = dir < 0 ? 0 : smoothstep(c.walkRunBlend[0], c.walkRunBlend[1], speed);
       const cr = this.canCrouch ? this.stance.crouch : 0, st = 1 - cr;
+      // 蹲着原地转身不混蹲着走：蹲着走的姿势头高（约 1.45 米），会从下蹲掩体上冒出来（#223）
+      const crMove = smoothstep(0.15, 0.8, speed);
       const target = { idle: (1 - move) * st, walk: move * (1 - runMix) * st, run: move * runMix * st,
-        crouchIdle: (1 - move) * cr, crouchWalk: move * cr };
+        crouchIdle: (1 - crMove) * cr, crouchWalk: crMove * cr };
       this.updateJump(dt);
       const k = Math.min(1, dt * 10);
       for (const n of Object.keys(target)) {
@@ -486,7 +488,7 @@ Game.Character = (function () {
       const runPhase = this.phase + (g.run.footPhase - g.walk.footPhase);
       run.time = (runPhase - Math.floor(runPhase)) * run.getClip().duration;
       if (this.canCrouch) {
-        this.crPhase += dir * animSpeed * dt / ((g.crouchwalk && g.crouchwalk.stride) || 0.9);
+        this.crPhase += dir * speed * dt / ((g.crouchwalk && g.crouchwalk.stride) || 0.9);
         this.crPhase -= Math.floor(this.crPhase);
         this.actions.crouchWalk.time = this.crPhase * this.actions.crouchWalk.getClip().duration;
       }

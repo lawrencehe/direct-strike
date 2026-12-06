@@ -136,6 +136,7 @@ const crouch = await p.evaluate(() => {
       const top = headTop(b), head = top.getCenter(new THREE.Vector3()); head.y = top.max.y - 0.03;
       log.hiddenChecks++;
       if (!game.bots.hasLineOfSight(eye, head) && !game.bots.hasLineOfSight(eye, game.bots.eyeOf(b))) log.hiddenOk++;
+      else if ((log.seen = log.seen || []).length < 4) log.seen.push({ hideT: +log.hideT.toFixed(2), pos: [+b.pos.x.toFixed(2), +b.pos.z.toFixed(2)], head: +top.max.y.toFixed(2), eye: +game.bots.eyeOf(b).y.toFixed(2), yaw: +b.yaw.toFixed(2), cover: [+c.x.toFixed(2), +c.z.toFixed(2)] });
       if (!log.at) log.at = { pos: [+b.pos.x.toFixed(2), +b.pos.z.toFixed(2)], head: +top.max.y.toFixed(2) };
     }
     if (b.shotAt !== shotAt) { shotAt = b.shotAt; log.shots++; if (c && c.phase === 'peek' && b.crouchT < 0.2) log.standShots++; }
@@ -143,7 +144,7 @@ const crouch = await p.evaluate(() => {
   return log;
 });
 check(crouch.phases.includes('crouch:hide') && crouch.hiddenChecks > 30, 'NPC 跑到 SB2 后面蹲下躲', crouch);
-check(crouch.hiddenOk === crouch.hiddenChecks, '蹲着时玩家看不到它的头顶和眼睛', [crouch.hiddenOk, crouch.hiddenChecks]);
+check(crouch.hiddenOk === crouch.hiddenChecks, '蹲着时玩家看不到它的头顶和眼睛', [crouch.hiddenOk, crouch.hiddenChecks, crouch.at, crouch.seen]);
 check(crouch.phases.includes('crouch:peek') && crouch.standShots > 0, '站起来开枪', { phases: crouch.phases, shots: crouch.shots, standShots: crouch.standShots });
 check(crouch.phases.filter((x) => x === 'crouch:hide').length >= 2, '打完又蹲回去', crouch.phases);
 // 截图：再跑到蹲好的时候
