@@ -57,7 +57,6 @@ O['S2'].ds.start = True                    # 开局点换成 S2（S1 自动取�
 O['SB2'].ds.length = '4'                   # 长 3 高 1.2 的下蹲掩体（#224）改成长 4
 O['SB2'].ds.height = '1.5'
 O['B1'].ds.paint = 'barrelGrey'            # 倒着的桶
-O['B4'].ds.paint = 'barrelBlue'            # 立着的桶
 bpy.context.scene.cursor.location = (3, -5, 0)
 bpy.ops.ds.add(kind='spawn')
 spawn_new = bpy.context.active_object
@@ -85,7 +84,7 @@ check(O.get('C9') is not None, 'Blender 里的名字也改成了 C9')
 m1 = objs['M1']
 check(m1['x'] == 1.75 and m1['colliders'] == json.loads(text)['layout']['objects'][4]['colliders'], '平台挪了，碰撞的相对坐标不变', m1['colliders'][0])
 check(ents['S2'].get('start') is True and 'start' not in ents['S1'], '开局点换成 S2', (ents['S1'], ents['S2']))
-check(objs['SB2']['len'] == 4 and objs['B1']['material'] == 'barrelGrey' and objs['B4']['material'] == 'barrelBlue', '沙袋长度、油桶漆色（倒着的、立着的）', (objs['SB2'], objs['B1'], objs['B4']))
+check(objs['SB2']['len'] == 4 and objs['B1']['material'] == 'barrelGrey', '沙袋长度、倒着的油桶的漆色', (objs['SB2'], objs['B1']))
 check(objs['SB2'].get('h') == 1.5 and objs['SB4'].get('h') == 2 and 'flip' not in objs['SB4'] and objs['SB6'].get('flip') is True,
       '沙袋高度：改成 1.5 写进文件；出生点掩体的高 2、朝北的 flip 原样导出（#191）', (objs['SB2'], objs['SB4'], objs['SB6']))
 check(objs['SB3'].get('h') == 1.2 and objs['B2'].get('material') == 'barrelGrey', '没动过的下蹲掩体高 1.2、倒着的桶的漆色原样导出（#246）', (objs['SB3'], objs['B2']))
@@ -96,6 +95,11 @@ nb = bpy.context.active_object
 check('material' not in scene._fields(nb), '新加的倒着的桶不写漆色')
 nb.ds.paint = 'barrelBlue'
 check(scene._fields(nb).get('material') == 'barrelBlue', '倒着的桶改了漆色就写进文件')
+bpy.data.objects.remove(nb)
+bpy.ops.ds.add(kind='barrel')              # 立着的桶：漆色一定写（地图里现在没有立着的桶，测试自己加一个）
+nb = bpy.context.active_object
+nb.ds.paint = 'barrelBlue'
+check(scene._fields(nb).get('material') == 'barrelBlue', '立着的桶的漆色写进文件')
 bpy.data.objects.remove(nb)
 check(ents['N30'].get('y') == 2.6 and 'y' not in ents['N1'], '箱顶巡逻点的高度原样导出', ents['N30'])
 check(ents.get(sid) == {'id': sid, 'type': 'spawn', 'x': 3, 'z': 5, 'yaw': -1.5708}, f'新加的出生点 {sid} 在 (3, 5)、朝东', ents.get(sid))
