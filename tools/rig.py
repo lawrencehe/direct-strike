@@ -53,6 +53,22 @@ def strip_name(name):
 def world_rot(m): return m.decompose()[1]
 
 
+def align_facing(tgt, src, src_bones):
+    # 来源人物和模型朝向不同时（Mixamo 网页上的 X Bot 和 init_soldier 正好反着，#223），
+    # 绕竖直轴把来源骨架转到和模型同一个朝向，后面的静止姿态比较和世界空间重定向才对得上
+    tb = {strip_name(b.name): b for b in tgt.data.bones}
+    if not all(k in tb and k in src_bones for k in ('LeftArm', 'RightArm')): return
+    def side(arm, l, r):
+        v = arm.matrix_world @ l.head_local - arm.matrix_world @ r.head_local
+        return math.atan2(v.y, v.x)
+    d = side(tgt, tb['LeftArm'], tb['RightArm']) - side(src, src_bones['LeftArm'].bone, src_bones['RightArm'].bone)
+    d = (d + math.pi) % (2 * math.pi) - math.pi
+    if abs(d) < math.radians(5): return
+    src.matrix_world = Matrix.Rotation(d, 4, 'Z') @ src.matrix_world
+    bpy.context.view_layer.update()
+    result(f'来源骨架朝向和模型差 {math.degrees(d):.0f}°，已绕竖直轴转正')
+
+
 def add_anim(a):
     base = load_base(a.model)
     tgt = main_armature(base)
@@ -74,23 +90,27 @@ def add_anim(a):
 
     src_bones = {strip_name(b.name): b for b in src.pose.bones}
     matched = [b for b in tgt.pose.bones if strip_name(b.name) in src_bones]
+    align_facing(tgt, src, src_bones)
     if len(matched) < len(tgt.pose.bones) * 0.5:
         fail(f'骨骼名匹配太少（{len(matched)}/{len(tgt.pose.bones)}），不是同一套骨架')
 
     # 重定向的前提是两边的静止姿态一致。这里比较每根骨骼在世界空间里的朝向。
-    worst, worst_name = 0.0, ''
+    worst, worst_name, off = 0.0, '', []
     for tb in matched:
         sb = src_bones[strip_name(tb.name)]
         # 用“到同名子骨骼的方向”比较。骨骼自身的轴向在不同导入器下本来就不同，不能拿来比。
         sc = {strip_name(c.name): c for c in sb.bone.children}
-        pair = next(((c, sc[strip_name(c.name)]) for c in tb.bone.children if strip_name(c.name) in sc), None)
+        # 有几个子骨骼时比主干那根（子孙最多的，Hips 就是 Spine），不按子骨骼的顺序取：Blender 重新导出会打乱顺序（#223）
+        kids = sorted((c for c in tb.bone.children if strip_name(c.name) in sc), key=lambda c: -len(c.children_recursive))
+        pair = (kids[0], sc[strip_name(kids[0].name)]) if kids else None
         if not pair: continue
         vt = (tgt.matrix_world.to_3x3() @ (pair[0].head_local - tb.bone.head_local)).normalized()
         vs = (src.matrix_world.to_3x3() @ (pair[1].head_local - sb.bone.head_local)).normalized()
         d = math.degrees(vt.angle(vs, 0.0))
+        if d > 10: off.append(f'{strip_name(tb.name)} {d:.0f}°')
         if d > worst: worst, worst_name = d, tb.name
     if worst > 10:
-        msg = f'两边静止姿态不一致：{worst_name} 相差 {worst:.1f}°。常见原因是 Mixamo 选了 Without Skin，请改下载 With Skin'
+        msg = f'两边静止姿态不一致：{worst_name} 相差 {worst:.1f}°（超过 10° 的：{", ".join(off)}）。常见原因是 Mixamo 选了 Without Skin，请改下载 With Skin'
         if not a.force: fail(msg + '（确认没问题可加 --force）')
         warn(msg)
 

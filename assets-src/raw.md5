@@ -156,6 +156,9 @@ ea3f82840a3d58a73c1e888be24dc0d2  models/human/future-soldier/raw/inbox-original
 ef393a22986507d84e112045419d7e37  models/human/future-soldier/raw/rig/tripo-out/future-soldier-rig-91946392/task.json
 3ceff6860ee63a9fc65f3b2c84ba73fc  models/human/future-soldier/raw/rigged.glb
 0998e2b4baf1dfd2e0877805fe1f5f5b  models/human/init_soldier/raw/init_soldier.glb
+b043a90e88048d60e015b8811b09c90c  models/human/init_soldier/raw/mixamo/crouch-idle.fbx
+23a911c244aa4151c171168304c1d346  models/human/init_soldier/raw/mixamo/crouch-walk.fbx
+0a38fd3b5ca6e304a0279460ed5d1cd5  models/human/init_soldier/raw/mixamo/jump.fbx
 315eda0a85aa718e272ed74b56edef86  models/human/russian_soldier/raw/russian_soldier.glb
 e07c09b052c7f04f6ff47558157e494f  models/human/tactical-soldier/raw/check/tripo-out/rig-check-2-8244b2f9/task.json
 b0f35daff5476484d916c8ee367f81f3  models/human/tactical-soldier/raw/check/tripo-out/rig-check-3-9c78d122/task.json
