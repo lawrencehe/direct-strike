@@ -260,7 +260,7 @@ def _platform_fallback(c, v, ctx):
 
 
 def _sandbags(c, variant, ctx):
-    # variant：'3'（长 3 米、默认高 0.9）或 '3:1.5'（高 1.5，模型节点 len_3_h15，#141）
+    # variant：'3'（长 3 米、默认高 0.9）或 '3:1.2'（高 1.2，模型节点 len_3_h12，#224）；模型里没有的长高组合显示成方块，和游戏一样
     length, _, h = variant.partition(':')
     node = f'len_{length}' + (f'_h{round(float(h) * 10)}' if h else '')
     objs = _model_obj(ctx['map_id'], ctx['models'], 'sandbags')
@@ -430,7 +430,7 @@ BUILDERS = {
     'ladder': _simple_model('ladder', _ladder_fallback),
     'sandbags': _sandbags,
     'barrel': _drum,
-    'barrelLying': lambda c, v, ctx: _drum(c, 'barrelRed', ctx, lying=True),
+    'barrelLying': lambda c, v, ctx: _drum(c, v or 'barrelRed', ctx, lying=True),
     'ammoCrates': _ammo_crates,
     'tires': _tires,
     'palletStack': _pallets,
@@ -453,8 +453,8 @@ def key_for(kind, f):
         return f'container:{(f.get("color") or "#888888").lower()}'
     if kind == 'sandbags':
         return f'sandbags:{f.get("len", 3)}' + (f':{f["h"]}' if f.get('h') else '')
-    if kind == 'barrel':
-        return f'barrel:{f.get("material", "barrelRed")}'
+    if kind in ('barrel', 'barrelLying'):
+        return f'{kind}:{f.get("material", "barrelRed")}'
     if kind == 'truck':
         return f'truck:{(f.get("color") or "#2f5d8c").lower()}'
     if kind == 'model':
