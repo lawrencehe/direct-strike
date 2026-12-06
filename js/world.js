@@ -563,7 +563,7 @@ Game.World = (function () {
     scene.add(yard);
     shootables.push(yard);
 
-    // 两块水泥浇筑区
+    // 水泥浇筑区（地图的 pads；yard 现在没有，#248）
     const padMat = pbr('concreteFloor', null);
     for (const { x, z, w, d } of L.pads) {
       let pad;
@@ -580,7 +580,7 @@ Game.World = (function () {
       shootables.push(pad);
     }
 
-    // 水洼和油渍
+    // 水洼和油渍（地图的 puddles / stains；yard 现在没有，#248，只剩雨天撒的水洼）
     const puddleGeo = new THREE.CircleGeometry(1, 24);
     const puddle = (x, z, w, d, rot, parent = scene) => {
       const m = new THREE.Mesh(puddleGeo, mats.puddle);
@@ -791,9 +791,32 @@ Game.World = (function () {
       },
       // 一堆弹药箱（Tripo 模型，#98）：三层台阶，底层 2 × 3、中层 2 × 2、顶上 1 个，占地约 1.24 × 1.02、高约 1 米。
       // alongZ 时整堆转 90°。碰撞是每层一个看不见的方块（挡人挡子弹），没加载上模型就把这些方块用木头材质画出来
-      // layers 只码几层（#224：P1 码两层 0.68 米，是跳得上去的障碍物）
+      // layers 只码几层（#224：码两层 0.68 米，是跳得上去的障碍物）
+      // cover: true 是下蹲掩体（#248）：同一个箱子模型拉成长条大木箱（像步枪箱），码成一格大（Config.props.crateCover）的实心方堆，
+      // 两层各 3 个并排、上层转 90° 压着下层的缝；每堆只有 6 个箱子，比原来 11 个小箱子面数还少。碰撞是整堆一个方块
       ammoCrates(o) {
         const L = 0.6, D = 0.33, H = 0.34, gap = 0.02;
+        if (o.cover) {
+          const { size: S, height: CH } = Game.Config.props.crateCover;
+          if (!loaded.models.ammoCrate) return addBox(S, CH, S, o.x, 0, o.z, mats.wood);
+          addProxy(S, CH, S, o.x, 0, o.z);
+          const cols = 1, rows = 3, cl = (S - gap * (cols - 1)) / cols, cd = (S - gap * (rows - 1)) / rows, ch = CH / 2;
+          let n = 0;
+          for (let k = 0; k < 2; k++) {
+            const turn = (k === 1) !== !!o.alongZ;
+            for (let c = 0; c < cols; c++) {
+              for (let r = 0; r < rows; r++) {
+                const lx = (c - (cols - 1) / 2) * (cl + gap), lz = (r - (rows - 1) / 2) * (cd + gap);
+                const [x, z] = turn ? [o.x + lz, o.z - lx] : [o.x + lx, o.z + lz];
+                const jit = ((n * 7919) % 13 - 6) * 0.004;
+                const m = placeModel('ammoCrate', x, k * ch, z, (turn ? Math.PI / 2 : 0) + ((n * 5) % 3 === 0 ? Math.PI : 0) + jit);
+                m.scale.multiply(new THREE.Vector3(cl / L, ch / H, cd / D));
+                n++;
+              }
+            }
+          }
+          return;
+        }
         const layers = [
           { cols: 2, rows: 3 },
           { cols: 2, rows: 2 },

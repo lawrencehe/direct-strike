@@ -40,7 +40,7 @@ const info = await p.evaluate(() => {
     env: all.filter((m) => m.envMap).length,
   };
 });
-check(info.pbr >= 4, 'PBR 材质（沥青、水泥、水泥地块、场外地面、碎块）都建出来了', info.pbr);
+check(info.pbr >= 4, 'PBR 材质（沥青、水泥、场外地面、碎块）都建出来了', info.pbr);
 check(info.loadedOk, '贴图都是真的图片（≥1K）');
 check(info.env > 0, '地图材质用上了环境光 HDRI', info.env);
 const [su, sv, tile] = info.yardSpan || [];
@@ -49,7 +49,7 @@ check(info.yardSpan && Math.abs(su - info.yard[0] / tile) < 1e-3 && Math.abs(sv 
 // 固定机位截图：[名字, x, z, yaw, pitch]
 const shots = [
   ['ground-near', 0, 20, 0, -0.55],          // 南边出生区，低头看沥青
-  ['center-pad', 0, 6, 0, -0.25],            // 看中央高台和水泥地块
+  ['center-pad', 0, 6, 0, -0.25],            // 看中央高台和它南边的地面
   ['fence', -15, 3, 1.2, -0.3],              // 西侧围栏的水泥墩和场外地面
 ];
 for (const [name, x, z, yaw, pitch] of shots) {

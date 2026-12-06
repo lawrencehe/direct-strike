@@ -26,7 +26,7 @@ OBJECTS = {
     'sandbags':    dict(label='沙袋墙', shape='inst', rot=('alongZ', 1, 'flip'), fields=['len', 'h?', 'x', 'y?', 'z', 'alongZ?', 'flip?'], size=(3, 0.9, 0.6)),
     'barrel':      dict(label='油桶', shape='inst', rot=None, fields=['x', 'z', 'material'], size=(0.6, 0.9, 0.6)),
     'barrelLying': dict(label='倒着的油桶', shape='inst', rot='rot', fields=['x', 'y?', 'z', 'rot?', 'material?'], size=(0.9, 0.6, 0.6)),
-    'ammoCrates':  dict(label='弹药箱堆', shape='inst', rot=('alongZ', 1), fields=['x', 'z', 'alongZ?', 'layers?'], size=(1.24, 1.02, 1.02)),
+    'ammoCrates':  dict(label='弹药箱堆', shape='inst', rot=('alongZ', 1), fields=['x', 'z', 'alongZ?', 'layers?', 'cover?'], size=(1.24, 1.02, 1.02)),
     'tires':       dict(label='轮胎障碍物', shape='inst', rot=None, fields=['x', 'z'], size=(2.2, 0.7, 2.2)),
     'palletStack': dict(label='木托盘堆', shape='inst', rot=None, fields=['x', 'z'], size=(1.2, 1.6, 1.0)),
     'cableReel':   dict(label='电缆盘', shape='inst', rot=None, fields=['x', 'z'], size=(1.5, 1.1, 1.5)),
