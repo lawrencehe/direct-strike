@@ -54,9 +54,10 @@ c1.users_collection[0].objects.link(dup)
 dup.location.y -= 4                         # 往南 4 米（Blender 的 -Y 是游戏的 +z）
 O['M1'].location.x += 1                    # 平台往东 1 米，碰撞跟着走
 O['S2'].ds.start = True                    # 开局点换成 S2（S1 自动取消）
-O['SB1'].ds.length = '4'
-O['SB1'].ds.height = '1.5'                 # 高墙（#141）
-O['B1'].ds.paint = 'barrelGrey'
+O['SB2'].ds.length = '4'                   # 长 3 高 1.2 的下蹲掩体（#224）改成长 4
+O['SB2'].ds.height = '1.5'
+O['B1'].ds.paint = 'barrelGrey'            # 倒着的桶
+O['B4'].ds.paint = 'barrelBlue'            # 立着的桶
 bpy.context.scene.cursor.location = (3, -5, 0)
 bpy.ops.ds.add(kind='spawn')
 spawn_new = bpy.context.active_object
@@ -84,10 +85,19 @@ check(O.get('C9') is not None, 'Blender 里的名字也改成了 C9')
 m1 = objs['M1']
 check(m1['x'] == 1.75 and m1['colliders'] == json.loads(text)['layout']['objects'][4]['colliders'], '平台挪了，碰撞的相对坐标不变', m1['colliders'][0])
 check(ents['S2'].get('start') is True and 'start' not in ents['S1'], '开局点换成 S2', (ents['S1'], ents['S2']))
-check(objs['SB1']['len'] == 4 and objs['B1']['material'] == 'barrelGrey', '沙袋长度、油桶漆色', (objs['SB1'], objs['B1']))
-check(objs['SB1'].get('h') == 1.5 and objs['SB4'].get('h') == 2 and 'flip' not in objs['SB4'] and objs['SB6'].get('flip') is True,
-      '沙袋高度：改成 1.5 写进文件；出生点掩体的高 2、朝北的 flip 原样导出（#191）', (objs['SB1'], objs['SB4'], objs['SB6']))
-check(objs['SB2'].get('h') == 1.5 and ents['N30'].get('y') == 2.6 and 'y' not in ents['N1'], '高沙袋墙、箱顶巡逻点的高度原样导出', (objs['SB2'], ents['N30']))
+check(objs['SB2']['len'] == 4 and objs['B1']['material'] == 'barrelGrey' and objs['B4']['material'] == 'barrelBlue', '沙袋长度、油桶漆色（倒着的、立着的）', (objs['SB2'], objs['B1'], objs['B4']))
+check(objs['SB2'].get('h') == 1.5 and objs['SB4'].get('h') == 2 and 'flip' not in objs['SB4'] and objs['SB6'].get('flip') is True,
+      '沙袋高度：改成 1.5 写进文件；出生点掩体的高 2、朝北的 flip 原样导出（#191）', (objs['SB2'], objs['SB4'], objs['SB6']))
+check(objs['SB3'].get('h') == 1.2 and objs['B2'].get('material') == 'barrelGrey', '没动过的下蹲掩体高 1.2、倒着的桶的漆色原样导出（#246）', (objs['SB3'], objs['B2']))
+# 新加的倒着的桶不写漆色（默认红），改了颜色才写
+bpy.context.scene.cursor.location = (-6, -8, 0)
+bpy.ops.ds.add(kind='barrelLying')
+nb = bpy.context.active_object
+check('material' not in scene._fields(nb), '新加的倒着的桶不写漆色')
+nb.ds.paint = 'barrelBlue'
+check(scene._fields(nb).get('material') == 'barrelBlue', '倒着的桶改了漆色就写进文件')
+bpy.data.objects.remove(nb)
+check(ents['N30'].get('y') == 2.6 and 'y' not in ents['N1'], '箱顶巡逻点的高度原样导出', ents['N30'])
 check(ents.get(sid) == {'id': sid, 'type': 'spawn', 'x': 3, 'z': 5, 'yaw': -1.5708}, f'新加的出生点 {sid} 在 (3, 5)、朝东', ents.get(sid))
 check(ents['NOTE1']['text'] == '这里想放一堆轮胎', '备注', ents['NOTE1'])
 check(objs['X1']['size'] == [2, 1.5, 1] and objs['X1']['pos'] == [-3, 0, 5], '新方块 X1 的尺寸和位置', objs['X1'])

@@ -26,7 +26,8 @@ const user = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-blender-'));
 const env = { ...process.env, BLENDER_USER_RESOURCES: user };
 const inst = spawnSync('blender', ['-b', '--factory-startup', '--command', 'extension', 'install-file', '-r', 'user_default', '--enable', zip], { env, encoding: 'utf8' });
 check(inst.status === 0 && /Installed/.test(inst.stdout), 'Blender 里安装插件 zip', inst.stdout.trim().split('\n').at(-1));
-const args = ['-b', '--python', 'tools/mapkit/test_blender.py', '--', dir];
+// --python-exit-code：脚本中途报错（比如地图改了、测试里用的编号没了）Blender 默认照样退出 0，会被当成通过（#246）
+const args = ['-b', '--python-exit-code', '1', '--python', 'tools/mapkit/test_blender.py', '--', dir];
 if (process.argv.includes('--render')) args.push('--render');
 const bl = spawnSync('blender', args, { env, encoding: 'utf8', maxBuffer: 64 << 20 });
 const lines = bl.stdout.split('\n').filter((l) => /^(PASS|FAIL|RENDER|Traceback)|Error:/.test(l));
