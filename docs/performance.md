@@ -54,6 +54,8 @@ node tools/glb.mjs info 文件.glb           # 单个模型的面数、贴图、
   - 枪：导入时 `merge_vertices=True` 把接缝焊上再 Decimate（`assets-src/models/gun/gunlod.py`），贴图沿用原来的。
 - **NPC 的枪**：各把枪的 `build.py` 调 `gunlod.add_lod`，把零件合成一个网格 `lod` 再减面，和第一人称的零件放同一个 glb、共用贴图，不多下载贴图。
   `gunmodel.js` 的 `loadGun` 加载后把 `lod` 摘出来，`loadedGun`（NPC 用）优先给它；第一人称的枪里没有它。
+- **一次性的小特效合批**（#259）：弹孔全部在一个 InstancedMesh 里（80 个 = 1 次绘制、160 个三角面，原来一个弹孔一个网格，最多 80 次绘制），碎屑和血滴各用一个 Points。
+  这类东西数量随开枪变多，不合批的话绘制次数会跟着涨。
 - **看不见的地方别投阴影**：卡车货斗里的货在篷布底下，`castShadow` 关了（`world.js` 的 `instanced`）。
 - **490 万面的原始模型开发机减不动**（12 GB 内存，被 OOM 杀掉、没有报错）：手枪在 astra 上跑（24 GB）。astra 的 Blender 3.3 读不了 meshopt 压缩的 glb，
   先在开发机用 gltf-transform 解开再传过去（`tools.md` 的"开发机内存不够时把 Blender 挪出去"）。

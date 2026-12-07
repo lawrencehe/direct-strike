@@ -1,6 +1,8 @@
 // ============================================================
 // 武器：切枪、射线检测（hitscan）射击、散布、后坐力、换弹、枪口火焰、弹孔、投掷动作
 //
+// 打中墙和道具：弹孔、尘土、碎屑由 effects.js 画（#259），这里算法线、分静止物体和靶子。
+//
 // hitscan 的意思是：子弹没有飞行时间，开枪的瞬间从眼睛发出一条射线，
 // 射线第一个碰到的物体就是被打中的物体。CS 的步枪就是这么做的。
 //
@@ -20,6 +22,8 @@
 // 按住左键 = 拔掉拉环（hold），只要还攥着握片就不会开始计时，攥多久都不会炸；
 // 松开 = 挥臂（swing），出手的瞬间握片弹开，引信才开始倒计时。
 // ============================================================
+const _world = new THREE.Matrix4(), _inst = new THREE.Matrix4(), _ray = new THREE.Raycaster(), _n = new THREE.Vector3();
+
 Game.Weapon = class Weapon {
   constructor({ scene, camera, weaponCamera, player, audio, hud, effects, shootables, grenades }) {
     this.scene = scene;
@@ -50,10 +54,11 @@ Game.Weapon = class Weapon {
     this.raycaster = new THREE.Raycaster();
     this.raycaster.far = Game.Config.weapons.maxRange;
 
-    this.decals = [];
-    this.decalGeo = new THREE.CircleGeometry(0.035, 10);
+    this.decals = [];   // 挂在会动的物体（训练场靶子）上的弹孔；静止物体上的弹孔在 effects.holes 里（#259）
+    this.decalGeo = new THREE.PlaneGeometry(1, 1);
     this.decalMat = new THREE.MeshBasicMaterial({
-      color: 0x151515, polygonOffset: true, polygonOffsetFactor: -4,
+      map: Game.Effects.holeTexture(), transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
 
     this.buildModels();
@@ -408,6 +413,7 @@ Game.Weapon = class Weapon {
     this.bloom = 0;
     this.decals.forEach((d) => d.removeFromParent());
     this.decals = [];
+    this.effects.clearHoles();
   }
 
   // 重生：主武器跟上一条命一起没了，又只有手枪（#90）；子弹和投掷物回到开局的样子
@@ -605,7 +611,7 @@ Game.Weapon = class Weapon {
           }
         }
       }
-      if (!info.bot) this.addDecal(hit);   // 打中人冒血，打中别的留弹孔
+      if (!info.bot) this.addDecal(hit, dir);   // 打中人冒血，打中别的留弹孔、冒尘土
     }
 
     // 3. 后坐力和效果
@@ -617,16 +623,44 @@ Game.Weapon = class Weapon {
     this.refreshHud();
   }
 
-  // 弹孔：一个小黑圆片，贴在被打中的表面上，朝向表面法线
-  addDecal(hit) {
+  // 打中墙、道具、地面（#259）：贴弹孔，冒一小团表面颜色的尘土和几粒碎屑（金属是火星）。
+  // 静止物体的弹孔进 effects.holes（一个 InstancedMesh，一次绘制）；靶子会倒，弹孔挂在靶子上跟着走
+  addDecal(hit, dir) {
     if (!hit.face) return;
-    const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    const visual = hit.object.userData.visual;
+    if (visual) {
+      // 打中的是看不见的代理方块：沿同一条射线在它前后 1.5 米内找模型真正的表面（只测这一个模型，每发一次）。
+      // 找不到（从沙袋缝、车底空当穿进代理）就在代理上冒一团尘土，不留弹孔
+      _ray.ray.copy(this.raycaster.ray);
+      _ray.near = Math.max(0, hit.distance - 1.5); _ray.far = hit.distance + 1.5;
+      const real = _ray.intersectObjects(visual, true).find((h) => h.face && h.object.visible && h.object.material.visible !== false);
+      if (!real) {
+        this.effects.impact(hit.point, _n.copy(dir).negate(), dir, Game.Effects.surfaceInfo(null).color, false);
+        return;
+      }
+      hit = real;
+    }
+    const obj = hit.object;
+    _world.copy(obj.matrixWorld);
+    if (obj.isInstancedMesh && hit.instanceId !== undefined) {   // 摆了很多份的模型：法线还要乘上这一份的摆放矩阵
+      obj.getMatrixAt(hit.instanceId, _inst);
+      _world.multiply(_inst);
+    }
+    const normal = hit.face.normal.clone().transformDirection(_world);
+    if (normal.dot(dir) > 0) normal.negate();   // 双面的面片（篷布）从背面打中：朝向开枪的这边
+    const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    const fx = Game.Config.impactFx;
+    const surf = Game.Effects.surfaceInfo(mat);
+    this.effects.impact(hit.point, normal, dir, surf.color, surf.metal > fx.metalness);
+    if (mat && (mat.alphaTest > 0 || mat.transparent)) return;   // 伪装网这种镂空的：只冒尘土，不留弹孔
+
+    if (!obj.userData.target) { this.effects.addHole(hit.point, normal); return; }
     const decal = new THREE.Mesh(this.decalGeo, this.decalMat);
-    decal.position.copy(hit.point).addScaledVector(normal, 0.005);
-    decal.lookAt(decal.position.clone().add(normal));
+    Game.Effects.holeMatrix(decal.matrix, hit.point, normal, fx.holeSize[0] + Math.random() * (fx.holeSize[1] - fx.holeSize[0]));
+    decal.matrix.decompose(decal.position, decal.quaternion, decal.scale);
     decal.userData.isDecal = true;
     this.scene.add(decal);
-    hit.object.attach(decal);  // 挂到被打中的物体上，靶子倒下时弹孔跟着走
+    obj.attach(decal);  // 挂到被打中的物体上，靶子倒下时弹孔跟着走
 
     this.decals.push(decal);
     if (this.decals.length > 80) this.decals.shift().removeFromParent();
