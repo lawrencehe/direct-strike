@@ -644,7 +644,7 @@ Game.Config = {
       ak: { name: 'AK', model: 'assets/models/gun/ak47.glb', sound: 'ak' },   // assets-src/models/gun/ak47/build.py 加工
       m4: { name: 'M4', model: 'assets/models/gun/m4.glb', sound: 'm4' },     // assets-src/models/gun/m4/build.py 加工
       // 狙击枪（#110）：栓动，右键开镜。模型是负责人用 Tripo 生成的，assets-src/models/gun/sniper/build.py 加工。
-      // 枪声是 Tikka T3 栓动步枪（.30-06）的近距录音（assets-src/sound/build.py 的 sniper-1 / sniper-2）
+      // 枪声是 Barrett M98B .338 Lapua 栓动狙击枪的录音（assets-src/sound/build.py 的 sniper-1 / sniper-2，#264）
       sniper: {
         name: '狙击枪', model: 'assets/models/gun/sniper.glb', sound: 'sniper',
         npc: false,            // NPC 不拿（NPC 没有开镜的逻辑，栓动枪在它手里没法用）
@@ -714,23 +714,36 @@ Game.Config = {
   audio: {
     volume: 0.5,           // 默认音量 0 ~ 1（玩家在设置里改过的存在浏览器里，优先于这里）
 
-    // 真实录音的音效（#45）：枪声、换弹、手雷 / 闪光爆炸。点开始后后台下载，下完之前用合成声顶着。
+    // 录音音效（#45）：Sonniss #GameAudioGDC 合集里专业音效公司的成品（#264），点开始后后台下载，下完之前用合成声顶着。
     // 命中、击杀、购买这类提示音、烟雾嘶声仍是合成的（js/audio.js）。
-    // 文件由 assets-src/sound/build.py 从原始录音剪出来再做"游戏化"设计（叠低频冲击、脆响、压缩、回声，立体声，#260），
-    // 都归一化到同样的峰值，相对音量在 gain 里调。
+    // 文件由 assets-src/sound/build.py 从原始录音剪出来，只剪切、去次声、压尖峰、归一化，不叠合成层（v0.97 的合成层是杂音的来源，#264）。
+    // 枪声起音后的响度在 build.py 里拉齐了，谁更响在下面 gain / soundGain 里调。名字带 -1 / -2… 的是同一种声音的几个版本，每次随机挑一个。
     samples: {
       dir: 'assets/sound/',
       files: ['ak-1', 'ak-2', 'ak-far', 'm4-1', 'm4-2', 'm4-far', 'pistol-1', 'pistol-2', 'pistol-far', 'sniper-1', 'sniper-2',
-        'mag-out', 'mag-in', 'rack-back', 'rack-forward', 'frag', 'flash'],
+        'mag-out', 'mag-in', 'rack-back', 'rack-forward', 'frag', 'frag-2', 'frag-far', 'flash',
+        'impact-1', 'impact-2', 'impact-metal', 'whiz-1', 'whiz-2', 'body-hit', 'casing-1', 'casing-2', 'fall-1', 'fall-2',
+        'step-1', 'step-2', 'step-3', 'step-4'],
       gain: {
         shot: 0.9,         // 自己开枪（每把枪两发随机挑），再乘下面 soundGain 里这把枪的倍数
-        botShot: 1.0,      // NPC 开枪（中距录音），再按距离衰减：× 1 / (1 + 距离 / botRolloff)
-        reload: 0.4,       // 换弹的四个动作
+        botShot: 1.0,      // NPC 开枪（50 米外的录音），再按距离衰减：× 1 / (1 + 距离 / botRolloff)
+        reload: 0.5,       // 换弹的四个动作、狙击拉栓
         explosion: 1.8,    // 手雷，按距离衰减：× 1 / (1 + 距离 / 10)。手雷要有震撼感，比枪声响（#260）
         flash: 1.2,        // 闪光弹，按距离衰减：× 1 / (1 + 距离 / 12)
+        impact: 0.45,      // 子弹打中墙、地面、道具（#264）：自己打的和 NPC 打在你附近的，按距离衰减：× 1 / (1 + 距离 / 6)
+        whiz: 0.7,         // NPC 的子弹从你耳边擦过（#264），越近越响
+        bodyHit: 0.7,      // 你中弹的"噗"（#264），叠在原来的提示音上
+        casing: 0.25,      // 弹壳落地（#264）
+        fall: 0.8,         // 有人阵亡倒地（#264），按距离衰减：× 1 / (1 + 距离 / 8)
+        step: 1.6,         // 脚步录音（#264）：再乘 footstep.volume / ownVolume 和距离衰减
       },
-      // 每把枪自己开枪的音量倍数（按 loadout 里的 sound 前缀），没写的是 1。狙击做成"重炮"，比步枪响（#260）
+      // 每把枪自己开枪的音量倍数（按 loadout 里的 sound 前缀），没写的是 1。狙击是"重炮"，比步枪响（#260）
       soundGain: { ak: 1, m4: 1, pistol: 0.9, sniper: 1.3 },
+      fragFar: 25,         // 手雷离你超过这么远（米）换成远处的爆炸录音（滚雷一样的回声），近处两种随机挑（#264）
+      impactHear: 14,      // NPC 的子弹打在离你多近（米）的墙上 / 地上听得到（#264）
+      whizRadius: 1.6,     // NPC 的子弹离你的头多近（米）算擦过耳边，响一声"咻"（#264）；打中你不响
+      casingDelay: [0.35, 0.55],   // 开枪后多久听到弹壳落地（秒，随机）；狙击是拉栓退壳时（#264）
+      fallDelay: 0.45,     // 阵亡后多久听到倒地（秒，布娃娃落地大概这么久）
       botRolloff: 8,       // NPC 枪声的距离衰减（米），越小远处越轻
       pitchJitter: 0.04,   // 每发音高随机抖动 ±4%，连发不机械
       muffle: [16000, 1500, 50],  // 远处变闷：低通截止频率从 0 米的 16000Hz 降到 50 米的 1500Hz（中间按指数过渡）

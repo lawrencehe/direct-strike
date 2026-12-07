@@ -1,7 +1,8 @@
 // ============================================================
 // 音效：Web Audio API。
-// 枪声、换弹、手雷 / 闪光爆炸用真实录音（assets/sound/，配置在 config.js 的 audio.samples，#45），枪声和爆炸是在录音上做过"游戏化"设计的立体声（#260），
-// 点开始后后台下载；没下完或下载失败时用下面的合成声顶着（每个方法里 sample() 返回 false 就走合成）。
+// 枪声、换弹、手雷 / 闪光爆炸、弹着点、子弹擦耳、弹壳、倒地、脚步用录音（assets/sound/，配置在 config.js 的 audio.samples，#45）：
+// 来自 Sonniss #GameAudioGDC 合集，专业音效公司录好、设计好的成品（#264），build.py 只剪切、调音量。
+// 点开始后后台下载；没下完或下载失败时用下面的合成声顶着（每个方法里 sample() 返回 false 就走合成；新加的几种没有合成声，没下完就不响）。
 // 命中、击杀、购买这类提示音和烟雾嘶声一直是合成的：提示音要"干净"，合成的够用。
 // 合成的枪声 = 一段白噪声（"嘭"的嘶声）+ 一个快速下降的低音（"咚"的冲击感）
 // ============================================================
@@ -61,9 +62,9 @@ Game.Audio = class Audio {
     }
   }
 
-  // 播放一段录音。vol 音量，pan 左右（-1 ~ 1），cutoff 低通截止频率（0 = 不滤），rate 播放速度（也改音高）。
+  // 播放一段录音。vol 音量，pan 左右（-1 ~ 1），cutoff 低通截止频率（0 = 不滤），rate 播放速度（也改音高），delay 几秒后再响。
   // 还没下载好就返回 false，调用方改用合成声
-  sample(name, { vol = 1, pan = 0, cutoff = 0, rate = 1 } = {}) {
+  sample(name, { vol = 1, pan = 0, cutoff = 0, rate = 1, delay = 0 } = {}) {
     const ctx = this.ctx, buf = ctx && this.buffers[name];
     if (!buf) return false;
     const src = ctx.createBufferSource();
@@ -85,8 +86,14 @@ Game.Audio = class Audio {
       node = node.connect(p);
     }
     node.connect(this.master);
-    src.start();
+    src.start(delay > 0 ? ctx.currentTime + delay : 0);
     return true;
+  }
+
+  // 同一种声音的几个版本（name-1、name-2…）里随机挑一个已经下载好的；没有带编号的就用 name 本身
+  variant(name) {
+    const l = Object.keys(this.buffers).filter((k) => k === name || (k.startsWith(name + '-') && /^\d+$/.test(k.slice(name.length + 1))));
+    return l.length ? l[Math.floor(Math.random() * l.length)] : name;
   }
 
   // 距离 → 低通截止频率：越远越闷（远处的高频被空气吃掉）
@@ -167,10 +174,12 @@ Game.Audio = class Audio {
     src.stop(t + 0.18);
   }
 
-  // 脚步（#216，合成）：鞋底落地的闷响 + 一点沙砾摩擦。pan 左右，distance 越远越闷
+  // 脚步（#216）：军靴踩柏油路的录音，四步随机挑（#264）。pan 左右，distance 越远越闷。
+  // 录音没下完时用合成声：鞋底落地的闷响 + 一点沙砾摩擦
   step(vol, pan, distance) {
     const ctx = this.ctx;
     if (!ctx || vol < 0.005) return;
+    if (this.sample(this.variant('step'), { vol: vol * this.gain('step'), pan, cutoff: distance ? this.muffle(distance) : 0, rate: this.jitter() })) return;
     const t = ctx.currentTime, far = this.muffle(distance) / 16000;
     const out = ctx.createStereoPanner();
     out.pan.value = Math.max(-1, Math.min(1, pan));
@@ -227,8 +236,28 @@ Game.Audio = class Audio {
   // 波次开始：三声鼓点；清空：两声上扬的亮音
   waveStart() { this.thump(0, 0.7); this.thump(0.18, 0.7); this.thump(0.36, 0.9); this.noiseBurst(900, 120, 0.25, 0.25); }
   waveClear() { this.tone(880, 0.12, 'triangle', 0.2); this.tone(1320, 0.3, 'triangle', 0.2, 0.1); }
-  hurt()     { this.tone(180, 0.12, 'sawtooth', 0.25); }
-  death()    { this.tone(300, 0.6, 'sawtooth', 0.3); this.tone(150, 0.9, 'sine', 0.3, 0.1); }
+  hurt()     { this.tone(180, 0.12, 'sawtooth', 0.25); this.sample('body-hit', { vol: this.gain('bodyHit'), rate: this.jitter() }); }   // 中弹的"噗"（#264）
+  death()    { this.tone(300, 0.6, 'sawtooth', 0.3); this.tone(150, 0.9, 'sine', 0.3, 0.1); this.bodyFall(0, 0); }
+
+  // ---- 子弹和身体（#264，录音，没下完就不响） ----
+  // 子弹打中墙、地面、道具：metal 金属表面换成"当"的一声。越远越轻越闷
+  impact(metal, distance, pan = 0) {
+    const name = metal ? 'impact-metal' : this.variant('impact');
+    this.sample(name, { vol: this.gain('impact') / (1 + distance / 6), pan, cutoff: this.muffle(distance), rate: this.jitter() });
+  }
+  // 子弹从耳边擦过："咻"。near 0 ~ 1：越贴着头越响
+  whiz(pan, near = 1) {
+    this.sample(this.variant('whiz'), { vol: this.gain('whiz') * (0.4 + 0.6 * near), pan, rate: 0.9 + Math.random() * 0.25 });
+  }
+  // 弹壳落地：开枪后过一会儿（狙击是拉栓退壳时）
+  casing(delay) {
+    const [a, b] = Game.Config.audio.samples.casingDelay;
+    this.sample(this.variant('casing'), { vol: this.gain('casing'), pan: (Math.random() - 0.5) * 0.6, delay: delay ?? a + Math.random() * (b - a), rate: this.jitter() });
+  }
+  // 有人阵亡倒地（布娃娃落地的时候）
+  bodyFall(distance, pan = 0) {
+    this.sample(this.variant('fall'), { vol: this.gain('fall') / (1 + distance / 8), pan, cutoff: this.muffle(distance), delay: Game.Config.audio.samples.fallDelay, rate: this.jitter() });
+  }
   hit()      { this.tone(900, 0.05, 'square', 0.12); }
   headshot() { this.tone(1400, 0.08, 'sine', 0.35); this.tone(2100, 0.14, 'sine', 0.3, 0.05); }
   empty()    { this.click(0, 0.25); }
@@ -248,8 +277,10 @@ Game.Audio = class Audio {
   cash()     { this.tone(1700, 0.05, 'sine', 0.15); this.tone(2550, 0.1, 'sine', 0.13, 0.05); }   // 买到东西 / 拿到赏金
   bounce(v)  { this.click(0, Math.min(0.35, 0.05 + v * 0.03)); }
 
+  // 手雷：近处两种爆炸随机挑，远了换成远处的爆炸录音（#264）
   explosion(distance) {
-    if (this.sample('frag', { vol: this.gain('explosion') / (1 + distance / 10), cutoff: this.muffle(distance), rate: this.jitter() })) return;
+    const name = distance > Game.Config.audio.samples.fragFar && this.buffers['frag-far'] ? 'frag-far' : this.variant('frag');
+    if (this.sample(name, { vol: this.gain('explosion') / (1 + distance / 10), cutoff: this.muffle(distance), rate: this.jitter() })) return;
     const vol = 1.4 / (1 + distance / 10);
     this.noiseBurst(1200, 80, 0.9, vol);
     this.tone(90, 0.7, 'sine', vol * 0.8);

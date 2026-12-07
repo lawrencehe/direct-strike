@@ -56,6 +56,7 @@ Game.Bots = (function () {
 
   // 朝向 (dx, dz) 方向所需的 yaw（和玩家用同一套约定：yaw=0 朝 -z）
   const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
+  const _eye = new THREE.Vector3(), _seg = new THREE.Vector3(), _toEye = new THREE.Vector3();   // bulletSounds 用
 
   // NPC 能力（#154）：六项能力（0 ~ 100）→ 这个 NPC 实际用的数值（config.bots.skill.effects）。
   // 范围是 [最小, 最大] 的（反应时间、点射发数…）两端各自插值，用的时候再在里面随机
@@ -254,6 +255,7 @@ Game.Bots = (function () {
         const helmet = head && hit.dir && this.model.detachHelmet ? this.model.detachHelmet() : null;
         if (helmet) this.mgr.effects.flyingProp(helmet.mesh, helmet.center, hit.dir, this.vel);
         this.model.die({ ...hit, vel: this.vel, colliders: this.mgr.colliders });
+        this.mgr.deathSound(this.pos);
         if (hit.point && hit.dir) this.mgr.effects.bloodBurst(hit.point, hit.dir, head);
         this.bleedTime = head ? 2.2 : 1.4;
         this.bleedRate = head ? 26 : 12;
@@ -1838,6 +1840,7 @@ Game.Bots = (function () {
         end = wall ? wall.point : origin.clone().addScaledVector(dir, maxDist);
       }
 
+      if (end !== hitPlayer) this.bulletSounds(origin, end, !other && !!wall && end === wall.point);
       this.effects.tracer(origin, end);
       this.effects.muzzleFlash(origin);
       this.bulletPassed(origin, dir, origin.distanceTo(end), bot);
@@ -1848,6 +1851,31 @@ Game.Bots = (function () {
       const dx = origin.x - this.player.position.x, dz = origin.z - this.player.position.z;
       const rel = yawTo(dx, dz) - this.player.yaw;
       this.audio.botShot(-Math.sin(rel), Math.hypot(dx, dz), bot.gun[bot.weapon].sound);
+    }
+
+    // NPC 子弹的声音（#264）：打在你附近的墙上 / 地上听得到"噗"，从你耳边擦过"咻"一声（打中你的不响，有中弹声）
+    bulletSounds(origin, end, wallHit) {
+      const S = Game.Config.audio.samples, P = this.player;
+      if (!P.alive) return;
+      const eye = _eye.set(P.position.x, P.position.y + P.eye, P.position.z);
+      const pan = (p) => -Math.sin(yawTo(p.x - P.position.x, p.z - P.position.z) - P.yaw);
+      if (wallHit) {
+        const d = eye.distanceTo(end);
+        if (d < S.impactHear) this.audio.impact(false, d, pan(end));
+      }
+      // 弹道上离眼睛最近的点：在起点和终点之间（子弹飞过了你身边），离开枪的人 3 米以上（不是自己队友贴脸开枪）
+      const seg = _seg.subVectors(end, origin), len = seg.length();
+      if (len < 3) return;
+      const t = _toEye.subVectors(eye, origin).dot(seg) / (len * len);
+      if (t <= 3 / len || t >= 1) return;
+      const dist = _toEye.copy(origin).addScaledVector(seg, t).distanceTo(eye);
+      if (dist < S.whizRadius) this.audio.whiz(pan(_toEye), 1 - dist / S.whizRadius);
+    }
+
+    // 有人阵亡倒地的声音（#264）：按离玩家的距离和方向
+    deathSound(pos) {
+      const P = this.player, dx = pos.x - P.position.x, dz = pos.z - P.position.z;
+      this.audio.bodyFall(Math.hypot(dx, dz), -Math.sin(yawTo(dx, dz) - P.yaw));
     }
 
     // ---- 击杀和回合 ----
