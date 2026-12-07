@@ -1,239 +1,186 @@
 # ============================================================
-# 音效成品生成：从原始录音里切出要用的片段，再做"游戏化"的音效设计（#260），压成 mp3 放到 assets/sound/。
-# 用 Blender 自带的 aud（读写音频、mp3 编码）和 numpy（剪切、滤波、混音），开发机不用另装 ffmpeg：
+# 音效成品生成：从 Sonniss #GameAudioGDC 合集的原始录音里切出要用的片段，压成 mp3 放到 assets/sound/（#264）。
+# 用 Blender 自带的 aud（读写音频、mp3 编码）和 numpy（剪切、滤波），开发机不用另装 ffmpeg：
 #   blender -b --python assets-src/sound/build.py            全部重做
 #   blender -b --python assets-src/sound/build.py -- 名字…   只做这几段（例如 sniper-1 sniper-2）
-# 听着哪段不对，改下面 CLIPS 里的切点 / 配方参数再跑一遍。来源和授权见 assets/LICENSES.md（#45）。
+# 听着哪段不对，改下面 CLIPS 里的切点再跑一遍。来源和授权见 assets/LICENSES.md。
 #
-# 为什么要设计（#260）：真实枪声录音偏薄——能量集中在 250 Hz ~ 4 kHz，没有"咚"的低频冲击，只有开头约 10 ms 很响，
-# 游戏里听着闷、不刺激。游戏要的是夸张的效果，所以每发枪声 / 爆炸在录音上叠几层合成的声音再压响：
-#   低频冲击（正弦从高往低扫，"咚"）+ 轰鸣（低通噪声，手机外放也听得到的 50 ~ 400 Hz）+ 高频脆响（极短的高通噪声，"啪"）
-#   + 中高频提亮 + 压缩（让响的部分持续更久）+ 饱和失真（更"脏"更狠）+ 立体声的室外回声（早反射 + 噪声尾巴）。
-# 素材库是一对左右分开很远的麦克风，两个声道几乎不相关，平均成单声道会让起音变糊、损失 3 ~ 4 dB；
-# 狙击（Tikka）的左声道几乎全是 20 Hz 以下的气浪冲麦声。所以只用一个声道：自动挑超低频占比少的那个。
+# 只剪、不合成（#264）：v0.97 在录音上叠白噪声做的脆响、回声尾巴、碎片声，再加饱和失真（#260），负责人听着全是"沙沙、嘶嘶"的杂音。
+# 现在全部换成专业音效公司做好的成品（真枪多麦克风录音 + 设计好的游戏爆炸），这里只做：
+#   切出一发（或一步、一个动作）→ 高通去掉听不见的次声（气浪冲麦）→ 轻度压缩（只压峰值、不加失真）→ 淡入淡出 → 峰值归一化。
+# 立体声的素材保留立体声，单声道的保持单声道。
+# 原始录音 raw/sonniss/（约 160 MB）不进 git，在云盘 assets-raw/（tools/drive.sh pull sound），文件夹名是"年份 厂商 - 音效库"。
 # ============================================================
 import os
 import sys
-import zlib
 import aud
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LIB = os.path.join(HERE, 'raw', 'Prepared SFX Library')   # The Free Firearm Sound Library 的 Prepared 版（CC0，329 MB，不入仓库，在云盘）
-SRC = os.path.join(HERE, 'source')                  # 其他小素材（CC0，入仓库）
+LIB = os.path.join(HERE, 'raw', 'sonniss')
 OUT = os.path.join(HERE, '..', '..', 'assets', 'sound')
 RATE = 44100
-BITRATE = 96000          # 换弹这种单声道的小段
-BITRATE_STEREO = 128000  # 设计过的立体声枪声 / 爆炸
-PEAK_DB = -3.0           # 设计过的段峰值归一化到这里：压缩过的声音转 mp3 后峰值会冒出 2 dB 左右，留余量免得解码后削波
+BITRATE = 96000          # 单声道
+BITRATE_STEREO = 128000  # 立体声
+PEAK_DB = -1.0           # 峰值归一化到这里（各段之间的相对音量在 config.js 的 audio.samples 里调）
 
+PP = '2016 Pole Position Production - '   # 真枪录音：每把枪同一次射击，近处和 50 米外各放一支麦克风
+GM = '2017 Gamemaster Audio -  '          # 游戏用的设计好的音效
 def lib(p): return os.path.join(LIB, p)
-def src(p): return os.path.join(SRC, p)
 
-# 设计配方（参数含义见下面 gun() / heavy() / frag() / flash()）。负责人从样音里选定的版本（#260）：
-GUN = dict(kick=(180, 65, 0.02, 0.06), kick_gain=0.35, crack=0.9, drive=3.0, tail=0.35, tail_decay=0.35, slap=0.12, presence=1.2)   # AK 选的 A 版"干脆有劲"，M4 同样
-PISTOL = dict(GUN, kick=(220, 75, 0.015, 0.05), kick_gain=0.3, drive=3.5, tail=0.3, tail_decay=0.3, slap=0.1)
-SNIPER = dict(kick=(110, 42, 0.04, 0.16), kick_gain=0.7, boom=0.5, drive=6.0, thresh=0.2, tail=0.7, tail_decay=0.8, slap=0.22)        # 第二版 C"重炮感"
-FAR = dict(kick=(150, 60, 0.02, 0.05), kick_gain=0.2, crack=0.4, drive=2.0, tail=0.3, tail_decay=0.5, slap=0.15, presence=0.8)    # NPC 的中距枪声：轻一点处理，远近感靠游戏里按距离衰减和低通
-
-# 每段：src 文件，at 在这个时间之后找起音（第一个超过 trigger × 这 dur 秒内峰值的采样），dur 保留多长，
-# fade 结尾淡出多长，pre 起音前留多少（秒）。design 是设计配方的种类和参数；没有 design 的（换弹）照旧剪成单声道。
-# 枪声文件里每个都录了好几发，at 选的是其中一发（近距 = near distance，中距 = mid distance，见素材库的 Prepared Master Sheet.csv）。
+# 每段：src 文件；at 在这个时间之后找起音（第一个超过 trigger × 之后 dur 秒内峰值的采样）；dur 保留多长；fade 结尾淡出多长；
+# pre 起音前留多少；peak 峰值归一化到多少 dBFS（默认 PEAK_DB）；hp 高通（Hz）；comp 峰值压缩 (阈值, 压缩比)，不写不压；rate 变速（也变调）。
+# loud：起音后 300ms 的响度目标（dBFS）。有的近处录音只有开头几毫秒的"啪"特别尖，归一化后整体很轻；用快速恢复的限幅把尖峰压下去、整体抬到这个响度。
+# head：连发录音里只有最后一发后面没被下一发盖住，别的发只取开头 head 秒，接上 tail_at 那一发的尾巴（交叉淡化）。
+GUN = dict(hp=40, loud=-16, fade=0.25)   # 几把枪起音后的响度拉齐，谁更响在 config.js 的 soundGain 里调
 CLIPS = {
-    # 自己开枪：近距录音，每把枪两发，播放时随机挑
-    'ak-1':      dict(src=lib('AK-47/C_28P.wav'), at=0.5, dur=0.9, fade=0.15, design=('gun', GUN)),
-    'ak-2':      dict(src=lib('AK-47/C_28P.wav'), at=3.1, dur=0.9, fade=0.15, design=('gun', GUN)),
-    'm4-1':      dict(src=lib('AR-15/D_32P.wav'), at=0.6, dur=0.9, fade=0.15, design=('gun', GUN)),
-    'm4-2':      dict(src=lib('AR-15/D_32P.wav'), at=5.5, dur=0.9, fade=0.15, design=('gun', GUN)),
-    # 狙击枪（#110）：Tikka T3 栓动步枪 .30-06，比 AK 重得多，做成"重炮"：更厚的低频、更狠的压缩失真、更长的回声
-    'sniper-1':  dict(src=lib('Tikka/W_29P.wav'), at=0.4, dur=1.9, fade=0.2, design=('heavy', SNIPER)),
-    'sniper-2':  dict(src=lib('Tikka/W_29P.wav'), at=5.5, dur=1.9, fade=0.2, design=('heavy', SNIPER)),
-    'pistol-1':  dict(src=lib('Walther PPQ/X_39P.wav'), at=1.3, dur=0.8, fade=0.15, design=('gun', PISTOL)),
-    'pistol-2':  dict(src=lib('Walther PPQ/X_39P.wav'), at=6.3, dur=0.8, fade=0.15, design=('gun', PISTOL)),
-    # NPC 开枪：中距录音（自带远处的回声尾巴）
-    'ak-far':     dict(src=lib('AK-47/C_31P.wav'), at=0.2, dur=1.4, fade=0.4, design=('gun', FAR)),
-    'm4-far':     dict(src=lib('AR-15/D_24P.wav'), at=3.8, dur=1.4, fade=0.4, design=('gun', FAR)),
-    'pistol-far': dict(src=lib('Walther PPQ/X_31P.wav'), at=1.0, dur=1.2, fade=0.4, design=('gun', FAR)),
-    # 换弹：气枪录的换弹声（Gun reload sounds）切成四个动作，不做设计
-    'mag-out':      dict(src=src('oga-assaultriflereload1.wav'), at=0.1, dur=0.42, fade=0.12, trigger=0.15),
-    'mag-in':       dict(src=src('oga-assaultriflereload1.wav'), at=0.95, dur=0.55, fade=0.2, trigger=0.15),
-    'rack-back':    dict(src=src('oga-gunreload1.wav'), at=0.75, dur=0.32, fade=0.1, trigger=0.15),
-    'rack-forward': dict(src=src('oga-gunreload1.wav'), at=1.2, dur=0.4, fade=0.15, trigger=0.15),
-    # 手雷：礼炮的爆响 + Kenney 的低频轰鸣 + 合成的低频冲击、轰鸣、爆裂、碎片落地、第二下滚雷、长回声（负责人选的第二版 C）
-    'frag':  dict(src=src('oga-bang-cannon_02.ogg'), at=0, dur=3.2, fade=0.2,
-                  design=('frag', dict(layer=src('kenney-low_frequency_explosion_000.wav'), kick_gain=0.9, boom=0.7, drive=5.0, thresh=0.2, tail_decay=1.2, debris=0.8))),
-    # 闪光弹：更短更尖的爆响，加脆响和短回声
-    'flash': dict(src=src('oga-bang-cannon_03.ogg'), at=0, dur=1.2, fade=0.2, design=('flash', dict())),
+    # ---- 自己开枪：近处麦克风，每把枪两发随机挑 ----
+    # AK：AKM 7.62x39，三连发（0.14 / 0.37 / 0.57 秒）。ak-1 用第三发（尾巴完整），ak-2 用第二发的开头接第三发的尾巴
+    'ak-1': dict(GUN, src=lib(PP + 'AKM 7.62x39mm/AKM_7.62x39mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_1.wav'), at=0.5, dur=1.0),
+    'ak-2': dict(GUN, src=lib(PP + 'AKM 7.62x39mm/AKM_7.62x39mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_1.wav'), at=0.3, dur=1.0, head=0.17, tail_at=0.5),
+    # M4：HK416 5.56（M4 的同口径同类枪），六连发（约 0.23 秒一发）。m4-1 用第六发，m4-2 用第五发的开头接第六发的尾巴
+    'm4-1': dict(GUN, src=lib(PP + ' Heckler & Koch HK416 5.56mm/HK_416_5.56mm_1m_left_off_axis_MKH416_clean_Six_shots_x_2.wav'), at=1.05, dur=0.9),
+    'm4-2': dict(GUN, src=lib(PP + ' Heckler & Koch HK416 5.56mm/HK_416_5.56mm_1m_left_off_axis_MKH416_clean_Six_shots_x_2.wav'), at=0.85, dur=0.9, head=0.17, tail_at=1.05),
+    # 手枪：SIG P229 9mm，两组三连发，各取最后一发
+    'pistol-1': dict(GUN, src=lib(PP + 'Sig P229 9mm/SIG_P229_9mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_2.wav'), at=0.8, dur=0.9),
+    'pistol-2': dict(GUN, src=lib(PP + 'Sig P229 9mm/SIG_P229_9mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_2.wav'), at=3.7, dur=0.9),
+    # 狙击：Barrett M98B .338 Lapua 栓动狙击枪，2 米外，比步枪重得多
+    'sniper-1': dict(GUN, src=lib(PP + 'Barrett M98B .338 Lapua/Barrett_M98B_.338_Lapua_2m_right_MKH60_clean_Single_shots_x_17.wav'), at=2.9, dur=1.9, fade=0.5),
+    'sniper-2': dict(GUN, src=lib(PP + 'Barrett M98B .338 Lapua/Barrett_M98B_.338_Lapua_2m_right_MKH60_clean_Single_shots_x_17.wav'), at=6.9, dur=1.9, fade=0.5),
+    # ---- NPC 开枪：同一次射击 50 米外的麦克风（自带远处的回声），取最后一发 ----
+    'ak-far': dict(GUN, src=lib(PP + 'AKM 7.62x39mm/AKM_7.62x39mm_55m_in_front_off_axis_clean_Triple_shots_x_1.wav'), at=0.42, dur=1.4, fade=0.4, peak=-3),   # 立体声的尖峰转 mp3 后冒出 2 dB 多，多留余量
+    'm4-far': dict(GUN, src=lib(PP + 'Heckler & Koch G36C 5.56mm/Heckler_&_Koch_G36C_5.56mm_50m_behind_Ehrlund_R2_clean_Six_shots_x_1.wav'), at=1.45, dur=1.4, fade=0.4),
+    'pistol-far': dict(GUN, src=lib(PP + 'Sig P229 9mm/SIG_P229_9mm_50m_behind_Ehrlund_R1_clean_Triple_shots_x_2.wav'), at=0.8, dur=1.2, fade=0.4),
+    # ---- 换弹：G36C 的弹匣卸下 / 插入，Saiga-12（AK 式机柄）拉机柄、放机柄；狙击拉栓也用后两段 ----
+    'mag-out': dict(src=lib(PP + 'Various Gun Foley & Handling/Heckler_&_Koch_G36C_5.56mm_foley_close_up_MKH60_mag_in_&_out.wav'), at=4.0, dur=0.45, fade=0.12, trigger=0.15, hp=60),
+    'mag-in': dict(src=lib(PP + 'Various Gun Foley & Handling/Heckler_&_Koch_G36C_5.56mm_foley_close_up_MKH60_mag_in_&_out.wav'), at=6.45, dur=0.5, fade=0.15, trigger=0.15, hp=60),
+    'rack-back': dict(src=lib(PP + 'Various Gun Foley & Handling/SAIGA-12_12g_solid_slug_foley_close_up_RSM191_R_cocking.wav'), at=0.0, dur=0.29, fade=0.08, trigger=0.15, hp=60),
+    'rack-forward': dict(src=lib(PP + 'Various Gun Foley & Handling/SAIGA-12_12g_solid_slug_foley_close_up_RSM191_R_cocking.wav'), at=0.33, dur=0.45, fade=0.15, trigger=0.15, hp=60),
+    # ---- 手雷 / 闪光：Gamemaster 设计好的爆炸（立体声，自带碎片和回声）。近处两种随机挑，远处换成远爆 ----
+    'frag': dict(src=lib(GM + 'Explosion Sound Pack/explosion_large_08.wav'), at=0, dur=3.3, fade=0.8, hp=30, trigger=0.1),
+    'frag-2': dict(src=lib('2018 Gamemaster Audio - Guns, Bullets and Explosions/explosion_large_07.wav'), at=0, dur=2.5, fade=0.6, hp=30, trigger=0.1),
+    'frag-far': dict(src=lib(GM + 'Explosion Sound Pack/explosion_far_distant_02.wav'), at=0, dur=3.5, fade=0.8, hp=30, trigger=0.1),
+    'flash': dict(src=lib(GM + 'Explosion Sound Pack/explosion_large_no_tail_03.wav'), at=0, dur=1.2, fade=0.3, hp=60, rate=1.2, trigger=0.1),
+    # ---- 子弹（新加，#264）：打中墙和地面、打中金属、擦着耳朵飞过、自己中弹 ----
+    'impact-1': dict(src=lib(GM + 'Bullet Impact Sounds/bullet_impact_concrete_brick_01.wav'), at=0, dur=0.35, fade=0.1, hp=80, trigger=0.1),
+    'impact-2': dict(src=lib('2018 Olivier Girardot - Guns & Explosions/Bullet Impact 22.wav'), at=0, dur=0.5, fade=0.2, hp=80, trigger=0.1),
+    'impact-metal': dict(src=lib(GM + 'Bullet Impact Sounds/bullet_impact_metal_heavy_08.wav'), at=0, dur=0.7, fade=0.3, hp=80, trigger=0.1),
+    'whiz-1': dict(src=lib(GM + 'Bullet Impact Sounds/bullet_flyby_fast_05.wav'), at=0, dur=0.5, fade=0.15, hp=200, trigger=0.05, pre=0.01),
+    'whiz-2': dict(src=lib('2018 Gamemaster Audio - Guns, Bullets and Explosions/bullet_flyby_fast_06.wav'), at=0, dur=0.5, fade=0.15, hp=200, trigger=0.05, pre=0.01),
+    'body-hit': dict(src=lib(GM + 'Bullet Impact Sounds/bullet_impact_body_thump_02.wav'), at=0, dur=0.4, fade=0.15, hp=40, trigger=0.1),
+    # ---- 弹壳落地（自己开枪后）、倒地（有人阵亡） ----
+    'casing-1': dict(src=lib('2016 Stuart Duffield - Bullet SFX/Bullet_Drop_Wood_04.wav'), at=0, dur=0.5, fade=0.2, hp=300, rate=1.15, trigger=0.1),
+    'casing-2': dict(src=lib('2016 Stuart Duffield - Bullet SFX/ShotgunShell_Land_Concrete_02.wav'), at=0, dur=0.4, fade=0.15, hp=300, rate=1.3, trigger=0.1),
+    'fall-1': dict(src=lib('2019 Red Libraries - Bodyfall/RL_bodyfall_Concrete_Generic_Feet_Mid_Mono_Med_Impact_02.wav'), at=0, dur=0.9, fade=0.3, hp=40, trigger=0.1),
+    'fall-2': dict(src=lib('2019 Red Libraries - Bodyfall/RL_bodyfall_Dirt_M4_Close_Stereo_Hard_Impact_10.wav'), at=0, dur=0.9, fade=0.3, hp=40, trigger=0.1),
+    # ---- 脚步：军靴在柏油路上快走 / 小跑（Tovusound），挑四步 ----
+    **{'step-%d' % (i + 1): dict(src=lib('2017 Tovusound - Edward – Foleyart Collection Add-On Extended Footsteps/015_Foley_Footsteps_Asphalt_Boot_Walk_Fast_Run_Jog_Close.wav'),
+                                 at=t, dur=0.24, fade=0.08, hp=60, trigger=0.2) for i, t in enumerate([1.2, 3.7, 4.95, 5.93])},
 }
 
 
-def load(path):
-    """读成 RATE 采样率的 float64 数组，形状 (采样数, 声道数)。"""
-    d = aud.Sound(path).resample(RATE, True).data().astype(np.float64)
+def load(path, rate=1.0):
+    """读成 RATE 采样率的 float64 数组，形状 (采样数, 声道数)。rate 变速：按 RATE × rate 重采样再当 RATE 用。"""
+    if not os.path.exists(path): raise SystemExit('找不到原始录音：%s\n先 tools/drive.sh pull sound' % path)
+    d = aud.Sound(path).resample(int(RATE / rate), True).data().astype(np.float64)
     return d if d.ndim == 2 else d.reshape(-1, 1)
 
 
-def pick_channel(x):
-    """立体声里挑一个声道：20 Hz 以下（气浪冲麦、听不见）的能量占比少的那个。"""
-    if x.shape[1] == 1: return x[:, 0]
-    def sub(y):
-        S = np.abs(np.fft.rfft(y)) ** 2; f = np.fft.rfftfreq(len(y), 1 / RATE)
-        return S[f < 20].sum() / max(1e-12, S.sum())
-    return min((x[:, i] for i in range(x.shape[1])), key=sub)
-
-
 _cache = {}
-def cut(c, keep_channels=False):
-    """按 at / trigger / pre / dur 切一段，返回 (数组, 起音位置相对片段开头的采样数)。"""
-    path = c['src']
-    if path not in _cache: _cache[path] = load(path)
-    x = _cache[path]
-    a = int(c['at'] * RATE)
+def cut(c, at=None):
+    """按 at / trigger / pre / dur 切一段（保留声道），返回 (数组, 起音位置相对片段开头的采样数)。"""
+    key = (c['src'], c.get('rate', 1.0))
+    if key not in _cache: _cache[key] = load(*key)
+    x = _cache[key]
+    a = int((c['at'] if at is None else at) * RATE)
     level = np.abs(x).max(axis=1)
     seg = level[a:]
     trig = c.get('trigger', 0.3) * seg[: int(RATE * c['dur'])].max()   # 只看 at 之后 dur 秒内的峰值，免得找到后面更响的一下
     on = a + int(np.argmax(seg > trig))
-    pre = int(c.get('pre', 0.004) * RATE)
-    start = max(0, on - pre)
-    y = x[start: start + int(c['dur'] * RATE)].copy()
-    if not keep_channels: y = y.mean(axis=1)
+    start = max(0, on - int(c.get('pre', 0.004) * RATE))
+    y = np.zeros((int(c['dur'] * RATE), x.shape[1]))
+    part = x[start: start + len(y)]
+    y[: len(part)] = part
     return y, on - start
 
 
-# ---------- 设计用的小工具 ----------
-def filt(y, lo=0, hi=0, order=2):
-    """频域里的巴特沃斯式高通（lo）/ 低通（hi），零相位。"""
-    n = len(y); Y = np.fft.rfft(y, 2 * n); f = np.fft.rfftfreq(2 * n, 1 / RATE) + 1e-9; g = np.ones_like(f)
-    if lo: g *= 1 / np.sqrt(1 + (lo / f) ** (2 * order))
-    if hi: g *= 1 / np.sqrt(1 + (f / hi) ** (2 * order))
-    return np.fft.irfft(Y * g)[:n]
+def highpass(y, lo, order=2):
+    """频域里的巴特沃斯式高通，零相位（不改起音的形状）。"""
+    n = len(y); Y = np.fft.rfft(y, 2 * n, axis=0); f = np.fft.rfftfreq(2 * n, 1 / RATE) + 1e-9
+    g = 1 / np.sqrt(1 + (lo / f) ** (2 * order))
+    return np.fft.irfft(Y * g[:, None], axis=0)[:n]
 
-def env(n, decay, attack=0.0005):
-    t = np.arange(n) / RATE
-    return np.minimum(1, t / attack) * np.exp(-t / decay)
 
-def kick(n, f0, f1, sweep, decay):
-    """低频冲击：正弦从 f0 往 f1 指数下滑（sweep 秒），音量按 decay 衰减。"""
-    t = np.arange(n) / RATE
-    f = f1 + (f0 - f1) * np.exp(-t / sweep)
-    return np.sin(2 * np.pi * np.cumsum(f) / RATE) * env(n, decay)
-
-def sat(y, drive): return np.tanh(y * drive) / np.tanh(drive)
-def norm(y, db=-1.0): return y * (10 ** (db / 20)) / max(1e-9, np.abs(y).max())
-
-def comp(y, thresh=0.25, ratio=6, attack=0.001, release=0.08):
-    """峰值压缩：包络超过 thresh 的部分按 ratio 压下去。"""
-    e = np.abs(y); a = np.exp(-1 / (attack * RATE)); r = np.exp(-1 / (release * RATE))
+def comp(y, thresh, ratio, look=0.0015, release=0.06):
+    """峰值压缩：两个声道共用一个包络，超过 thresh 的部分按 ratio 压下去（只改音量，不加失真）。
+    包络先取前后 look 秒内的最大值（前瞻：尖峰到之前音量已经降下来，不会漏过去），再按 release 慢慢回升。"""
+    e = np.abs(y).max(axis=1); k = int(look * RATE)
+    p = np.pad(e, (k, k)); e = np.lib.stride_tricks.sliding_window_view(p, 2 * k + 1).max(axis=1)
+    r = np.exp(-1 / (release * RATE))
     out = np.empty_like(e); v = 0.0
-    for i, x in enumerate(e):
-        v = a * v + (1 - a) * x if x > v else r * v + (1 - r) * x
+    for i, s in enumerate(e):
+        v = s if s > v else r * v + (1 - r) * s
         out[i] = v
     g = np.where(out > thresh, (thresh + (out - thresh) / ratio) / np.maximum(out, 1e-9), 1)
-    return y * g
-
-def tail(rng, n, decay, hi, delay=0.0, rise=0.02):
-    """室外回声的尾巴：滤过的噪声慢慢衰减。左右各生成一条，立体声就宽了。"""
-    t = np.arange(n) / RATE
-    e = np.where(t < delay, 0, np.minimum(1, (t - delay) / rise) * np.exp(-(t - delay) / decay))
-    return filt(rng.standard_normal(n), 120, hi) * e
-
-def echo(y, delay, lo, hi, gain):
-    """一次墙面反射（slapback）。"""
-    n = len(y); d = int(delay * RATE); out = np.zeros(n)
-    out[d:] = filt(y, lo, hi)[: n - d] * gain
-    return out
-
-def fit(y, n):
-    out = np.zeros(n); m = min(n, len(y)); out[:m] = y[:m]; return out
+    return y * g[:, None]
 
 
-# ---------- 配方 ----------
-def gun(c, p, rng):
-    """步枪 / 手枪：录音（提亮中高频）+ 低频冲击 + 高频脆响，压缩、饱和，加左右不同的回声。"""
-    x, _ = cut(c, keep_channels=True)
-    n = int(c['dur'] * RATE)
-    body = norm(fit(filt(pick_channel(x), 90, 9000), n))
-    body = norm(body + filt(body, 1800, 7000) * p['presence'])
-    k = kick(n, *p['kick']) * p['kick_gain']
-    cr = filt(rng.standard_normal(n), 2500, 14000) * env(n, 0.012) * p['crack']
-    dry = norm(sat(comp(body + k + cr, 0.3, 5), p['drive']))
-    l = tail(rng, n, p['tail_decay'], 2500, 0.01) * p['tail'] + echo(dry, p['slap'], 200, 3000, 0.28)
-    r = tail(rng, n, p['tail_decay'], 2500, 0.014) * p['tail'] + echo(dry, p['slap'] + 0.06, 200, 2000, 0.16)
-    return np.stack([dry + l, dry + r], 1)
+def norm(y, db): return y * (10 ** (db / 20)) / max(1e-9, np.abs(y).max())
 
-def heavy(c, p, rng):
-    """狙击：在 gun 的基础上再叠 50 ~ 350 Hz 的轰鸣、压得更狠，回声更长更响。"""
-    x, _ = cut(c, keep_channels=True)
-    n = int(c['dur'] * RATE)
-    body = norm(fit(filt(pick_channel(x), 90, 9000), n))
-    body = norm(body + filt(body, 1800, 7000) * 1.6)
-    k = kick(n, *p['kick']) * p['kick_gain']
-    bm = norm(filt(rng.standard_normal(n), 60, 350, 3) * env(n, 0.12, 0.002)) * p['boom']
-    cr = filt(rng.standard_normal(n), 2500, 14000) * env(n, 0.012) * 1.1
-    dry = norm(sat(comp(body + k + bm + cr, p['thresh'], 8, release=0.12), p['drive']))
-    l = tail(rng, n, p['tail_decay'], 1800, 0.01, 0.03) * p['tail'] + echo(dry, p['slap'], 150, 2500, 0.35)
-    r = tail(rng, n, p['tail_decay'], 1800, 0.016, 0.03) * p['tail'] + echo(dry, p['slap'] + 0.09, 150, 1800, 0.22)
-    return np.stack([dry + l, dry + r], 1)
 
-def frag(c, p, rng):
-    """手雷：礼炮 + 低频层 + 冲击 + 轰鸣 + 爆裂，压缩饱和；0.28 秒后再来一下滚雷；碎片落地的沙沙声和长回声铺在左右。"""
-    n = int(c['dur'] * RATE)
-    b, _ = cut(c); b = norm(fit(filt(b, 40, 10000), n))
-    lay, _ = cut(dict(src=p['layer'], at=0, dur=c['dur'])); lay = norm(fit(lay, n))
-    k = kick(n, 100, 38, 0.06, 0.4) * p['kick_gain']
-    bm = norm(filt(rng.standard_normal(n), 50, 400, 3) * env(n, 0.35, 0.002)) * p['boom']
-    cr = filt(rng.standard_normal(n), 1500, 16000) * env(n, 0.05) * 1.4
-    deb = np.zeros(n)
-    for _ in range(200):   # 碎片 / 砂石落地：一串随机的短"沙"声，越往后越稀越轻
-        s = int(RATE * (0.1 + rng.exponential(0.45)))
-        if s >= n - 400: continue
-        deb[s: s + 300] += rng.standard_normal(300) * np.exp(-np.arange(300) / 40) * 0.5 * np.exp(-s / RATE / 0.8)
-    deb = filt(deb, 2000, 12000) * p['debris']
-    dry = sat(comp(b * 0.9 + lay * 0.8 + k + bm + cr, p['thresh'], 8, release=0.25), p['drive'])
-    dry = norm(dry) + echo(dry, 0.28, 40, 600, 0.45)
-    l = tail(rng, n, p['tail_decay'], 1400, 0.02, 0.06) * 0.75 + deb
-    r = tail(rng, n, p['tail_decay'], 1400, 0.035, 0.06) * 0.75 + np.roll(deb, 90)
-    return np.stack([dry + l, dry + r], 1)
+def loud300(y):
+    """起音后 300ms 的响度（dBFS），和 tools/tests/real-sfx.mjs 量的一样。"""
+    m = y.mean(axis=1); o = int(np.argmax(np.abs(m) > 0.3 * np.abs(m).max()))
+    return 20 * np.log10(max(1e-9, np.sqrt((m[o: o + int(0.3 * RATE)] ** 2).mean())))
 
-def flash(c, p, rng):
-    """闪光弹：尖锐的爆响 + 脆响，压缩，短回声。"""
-    n = int(c['dur'] * RATE)
-    b, _ = cut(c); b = norm(fit(filt(b, 80, 12000), n))
-    cr = filt(rng.standard_normal(n), 2000, 16000) * env(n, 0.02) * 1.2
-    k = kick(n, 160, 60, 0.02, 0.06) * 0.4
-    dry = norm(sat(comp(b + cr + k, 0.25, 6), 3.0))
-    l = tail(rng, n, 0.45, 3000, 0.01) * 0.35 + echo(dry, 0.13, 200, 3000, 0.25)
-    r = tail(rng, n, 0.45, 3000, 0.015) * 0.35 + echo(dry, 0.19, 200, 2500, 0.15)
-    return np.stack([dry + l, dry + r], 1)
 
-RECIPES = dict(gun=gun, heavy=heavy, frag=frag, flash=flash)
+def to_loud(y, target):
+    """找一个限幅阈值，让归一化到 PEAK_DB 之后的 300ms 响度到 target：从轻到重试，够了就停，压得最少。
+    限幅（压缩比 20）的恢复很快（8ms），只削开头的尖峰，后面的"轰"不跟着被压下去。已经够响就不压。"""
+    y = norm(y, 0)
+    if loud300(norm(y, PEAK_DB)) >= target: return y
+    best = y
+    for th in np.geomspace(0.7, 0.05, 24):
+        z = comp(y, th, 20, release=0.008)
+        if loud300(norm(z, PEAK_DB)) > loud300(norm(best, PEAK_DB)): best = z
+        if loud300(norm(z, PEAK_DB)) >= target: return z
+    return best
 
 
 def fade(y, c):
-    """开头 2ms 淡入防爆音，结尾按 fade 淡出到静音。y 是 (采样数, 声道数)。"""
+    """开头 2ms 淡入防爆音，结尾按 fade 淡出到静音。"""
     fi = int(0.002 * RATE)
     y[:fi] *= np.linspace(0, 1, fi)[:, None]
     fo = min(len(y), int(c['fade'] * RATE))
-    y[-fo:] *= (np.exp(np.linspace(0, -7, fo)) * np.linspace(1, 0, fo) ** 0.3)[:, None] if 'design' not in c else (np.linspace(1, 0, fo) ** 2)[:, None]
+    y[-fo:] *= (np.linspace(1, 0, fo) ** 2)[:, None]
     return y
 
 
 def build(name, c):
-    if 'design' in c:
-        kind, p = c['design']
-        rng = np.random.default_rng(zlib.crc32(name.encode()))   # 每段固定的随机种子，重跑结果一样
-        y = norm(fade(RECIPES[kind](c, p, rng), c), PEAK_DB)
-        channels, bitrate = aud.CHANNELS_STEREO, BITRATE_STEREO
-    else:
-        y, _ = cut(c)
-        y = norm(fade(y.reshape(-1, 1), c), -1)   # 峰值归一化到 -1 dBFS：各段之间的相对音量在 config.js 的 audio.samples 里调
-        channels, bitrate = aud.CHANNELS_MONO, BITRATE
+    y, on = cut(c)
+    if 'head' in c:   # 连发：这一发的开头 + 最后一发的尾巴，15ms 交叉淡化
+        t, on2 = cut(c, c['tail_at'])
+        h = on + int(c['head'] * RATE); x = int(0.015 * RATE); h2 = on2 + int(c['head'] * RATE)
+        mix = np.zeros_like(y)
+        mix[:h] = y[:h]
+        w = np.linspace(0, 1, x)[:, None]
+        mix[h: h + x] = y[h: h + x] * (1 - w) + t[h2: h2 + x] * w
+        rest = t[h2 + x:]
+        mix[h + x: h + x + len(rest)] = rest[: len(mix) - h - x]
+        y = mix
+    y = norm(y, 0)
+    if c.get('hp'): y = highpass(y, c['hp'])
+    if c.get('comp'): y = comp(norm(y, 0), *c['comp'])
+    if c.get('loud'): y = to_loud(y, c['loud'])
+    y = norm(fade(y, c), c.get('peak', PEAK_DB))
+    stereo = y.shape[1] == 2
     out = os.path.join(OUT, name + '.mp3')
-    aud.Sound.buffer(y.astype(np.float32), RATE).write(out, rate=RATE, channels=channels, format=aud.FORMAT_S16,
-                                                       container=aud.CONTAINER_MP3, codec=aud.CODEC_MP3, bitrate=bitrate)
-    m = y.mean(axis=1); on = int(np.argmax(np.abs(m) > 0.3 * np.abs(m).max()))
-    rms = lambda s: 20 * np.log10(max(1e-9, np.sqrt((m[on: on + int(s * RATE)] ** 2).mean())))
-    print('%-14s %.2fs  %d 声道  300ms 响度 %5.1f dBFS  %5.1f KB' % (name, len(y) / RATE, y.shape[1], rms(0.3), os.path.getsize(out) / 1024))
+    # 末尾补 50ms 静音：aud 的 mp3 编码器最后一帧会写出满幅的垃圾采样（立体声尤其明显），播放到结尾"咔"一声（#264）
+    pad = np.ascontiguousarray(np.concatenate([y, np.zeros((int(0.05 * RATE), y.shape[1]))]).astype(np.float32))
+    aud.Sound.buffer(pad, RATE).write(out, rate=RATE, channels=aud.CHANNELS_STEREO if stereo else aud.CHANNELS_MONO,
+                                                       format=aud.FORMAT_S16, container=aud.CONTAINER_MP3, codec=aud.CODEC_MP3,
+                                                       bitrate=BITRATE_STEREO if stereo else BITRATE)
+    print('%-14s %.2fs  %d 声道  300ms 响度 %5.1f dBFS  %5.1f KB' % (name, len(y) / RATE, y.shape[1], loud300(y), os.path.getsize(out) / 1024))
 
 
 os.makedirs(OUT, exist_ok=True)

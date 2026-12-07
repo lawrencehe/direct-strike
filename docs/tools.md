@@ -154,7 +154,8 @@ node tools/glb-view.mjs compare 原始.glb 新.glb        # 压缩前后对比
 tools/rig.sh add-anim 模型.glb 动画.fbx --name Jump -o 输出.glb
 node tools/mixamo.mjs search 关键词 / get 编号 -o 动作.fbx   # Mixamo 下动作，令牌找负责人要（见"给角色加 Mixamo 动画"）
 tools/img.sh png 输入.png 输出.png
-blender -b --python assets-src/sound/build.py         # 重新剪音效、做游戏化设计（切点和配方在脚本的 CLIPS 里，#260），输出到 assets/sound/
+blender -b --python assets-src/sound/build.py         # 重新剪音效（切点在脚本的 CLIPS 里，#264），输出到 assets/sound/
+python3 -I assets-src/sound/fetch.py                  # 原始录音丢了：从 Sonniss 镜像只取用到的 wav（#264）
 ```
 
 详细参数见各脚本开头，或 `.claude/skills/*/SKILL.md`。输出都写到 `tools/out/`（不进 git）。

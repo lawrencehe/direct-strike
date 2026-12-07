@@ -3,7 +3,9 @@
 //   2. 自己开枪按当前选的枪放录音（AK / M4 / 手枪各两发随机挑），NPC 开枪放那把枪的中距录音，越远越闷越轻
 //   3. 换弹（空枪）按动作顺序放 卸弹匣 → 插弹匣 → 拉机柄 → 放机柄；手雷 / 闪光放爆炸录音，越远越闷
 //   4. 录音没下完时 sample() 返回 false，退回合成声，不报错
-//   5. 枪声和爆炸是设计过的立体声、响度不低于下限（#260：原来的真实录音偏闷）；几个响的声音叠在一起，总输出经限幅器不削顶，枪声比击杀提示音响
+//   5. 枪声和爆炸响度不低于下限（#260：原来的真实录音偏闷；#264 换成 Sonniss 素材后在 build.py 里拉齐）；几个响的声音叠在一起，总输出经限幅器不削顶，枪声比击杀提示音响
+//   6. 新加的音效（#264）：自己开枪打中地面有弹着点声、过一会儿弹壳落地；NPC 的子弹擦过耳边"咻"、打在身边的墙上有声；有人阵亡倒地；脚步、中弹用录音；远处的手雷换远爆录音
+//   7. 每段录音的结尾是静音：v0.97 的 mp3 最后一个采样是满幅的垃圾（编码器的毛病），播放到结尾"咔"一声（#264）
 // 用法（在仓库根目录）：node tools/tests/real-sfx.mjs
 // 开发机没有声卡也听不到，好不好听要负责人真机试；这里只保证接线和素材本身没问题。
 import { openGame } from '../lib/game-page.mjs';
@@ -54,12 +56,20 @@ for (const f of files) {
   // 峰值：开发机解码后不超过 1；macOS 的 mp3 解码略有不同，mag-in、rack-forward 到 1.07 / 1.11，WebAudio 自己削波、听不出来，留 0.15 的余量（#180）
   if (i) check(i.peak > 0.5 && i.peak <= 1.15 && i.onMs < 60 && i.dur > 0.2 && i.dur < 4, `录音 ${f} 起音在开头、峰值正常`, i);
 }
-// 5a. 设计过的枪声 / 爆炸（#260）：立体声；起音后 300ms 的响度下限（原来的真实录音约 -26 ~ -31 dBFS，设计后 -12 ~ -22）
-for (const f of files.filter((f) => !/^(mag|rack)-/.test(f))) {
+// 5a. 枪声 / 爆炸：起音后 300ms 的响度下限（#260 以前的真实录音约 -26 ~ -31 dBFS 太闷；#264 的素材在 build.py 里拉到约 -16）
+for (const f of files.filter((f) => /^(ak|m4|pistol|sniper)-|^frag|^flash/.test(f))) {
   const i = info[f];
   const min = /-far$/.test(f) ? -24 : -21;
-  if (i) check(i.ch === 2 && i.db300 >= min, `${f} 是设计过的立体声、响度 ≥ ${min} dBFS`, i);
+  if (i) check(i.db300 >= min, `${f} 响度 ≥ ${min} dBFS`, i);
 }
+// 7. 结尾 20ms 是静音（v0.97 的立体声 mp3 结尾有满幅尖峰，#264）
+const tails = await p.evaluate(() => Object.fromEntries(Object.entries(game.audio.buffers).map(([k, b]) => {
+  let m = 0;
+  for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = Math.max(0, d.length - Math.round(b.sampleRate * 0.02)); i < d.length; i++) m = Math.max(m, Math.abs(d[i])); }
+  return [k, +m.toFixed(4)];
+})));
+const loudTail = Object.entries(tails).filter(([, m]) => m > 0.01);
+check(loudTail.length === 0, '每段录音结尾 20ms 是静音（没有"咔"）', loudTail);
 
 // 2. 开枪
 const shots = await p.evaluate(() => {
@@ -98,8 +108,41 @@ const boom = await p.evaluate(() => {
   game.audio.explosion(2); game.audio.explosion(45); game.audio.flashBang(5);
   return played.map((x) => ({ name: x.name, cutoff: Math.round(x.cutoff), vol: +x.vol.toFixed(3) }));
 });
-check(boom.map((x) => x.name).join() === 'frag,frag,flash', '手雷、闪光放爆炸录音', boom);
+check(/^frag(-2)?$/.test(boom[0] && boom[0].name) && boom[1] && boom[1].name === 'frag-far' && boom[2] && boom[2].name === 'flash', '手雷、闪光放爆炸录音，远处的手雷换远爆录音', boom);
 check(boom[1] && boom[1].cutoff < boom[0].cutoff && boom[1].vol < boom[0].vol, '远处的爆炸更闷更轻', boom.slice(0, 2));
+
+// 6. 新加的音效（#264）
+const extra = await p.evaluate(() => {
+  const out = {}, names = () => played.map((x) => x.name);
+  // 自己开枪：朝脚下打，一定打中地面
+  const w = game.weapon, gun = w.guns[w.current];
+  game.player.pitch = -1.4; tick(0.05);
+  gun.ammo = Math.max(gun.ammo, 1);
+  played.length = 0;
+  w.fire(gun);
+  out.fire = played.map((x) => ({ name: x.name, delay: +(x.delay || 0).toFixed(2) }));
+  game.player.pitch = 0; tick(0.05);
+  // NPC 的子弹：从前方 20 米擦着你的头飞到后方 20 米；再一发打在你身边 3 米的墙上
+  const P = game.player, eye = P.position.clone(); eye.y += P.eye;
+  const fwd = new THREE.Vector3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)), side = new THREE.Vector3(fwd.z, 0, -fwd.x);
+  const origin = eye.clone().addScaledVector(fwd, 20).addScaledVector(side, 0.5), end = eye.clone().addScaledVector(fwd, -20).addScaledVector(side, 0.5);
+  played.length = 0; game.bots.bulletSounds(origin, end, false); out.whiz = names();
+  played.length = 0; game.bots.bulletSounds(origin, eye.clone().addScaledVector(side, 3), true); out.wall = names();
+  const far = eye.clone().addScaledVector(side, 6);
+  played.length = 0; game.bots.bulletSounds(origin, far.clone().addScaledVector(fwd, 10), false); out.missFar = names();
+  played.length = 0; game.bots.deathSound(eye.clone().addScaledVector(fwd, 5)); out.fall = played.map((x) => ({ name: x.name, delay: x.delay }));
+  played.length = 0; game.audio.step(0.5, 0.3, 4); out.step = names();
+  played.length = 0; game.audio.hurt(); out.hurt = names();
+  return out;
+});
+check(extra.fire.some((x) => /^impact-/.test(x.name)), '自己开枪打中地面有弹着点声', extra.fire);
+check(extra.fire.some((x) => /^casing-/.test(x.name) && x.delay > 0.2), '开枪后过一会儿弹壳落地', extra.fire);
+check(extra.whiz.length === 1 && /^whiz-\d$/.test(extra.whiz[0]), 'NPC 的子弹擦过耳边"咻"一声', extra.whiz);
+check(extra.wall.some((n) => /^impact-\d$/.test(n)), 'NPC 的子弹打在身边的墙上有声', extra.wall);
+check(extra.missFar.length === 0, '离得远的子弹不响', extra.missFar);
+check(extra.fall.length === 1 && /^fall-\d$/.test(extra.fall[0].name) && extra.fall[0].delay > 0, '有人阵亡：过一会儿倒地', extra.fall);
+check(extra.step.length === 1 && /^step-\d$/.test(extra.step[0]), '脚步用录音', extra.step);
+check(extra.hurt.includes('body-hit'), '中弹有"噗"', extra.hurt);
 
 // 4. 没下完时退回合成声
 const fallback = await p.evaluate(() => {

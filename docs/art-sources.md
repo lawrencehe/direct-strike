@@ -19,7 +19,7 @@
 | 地图 yard 道具 | `maps/yard/props/`：集装箱（5 种颜色贴图）、隔离墩、集装箱直梯（#144）是 Blender 脚本建的；中央平台、弹药箱、油桶、军用卡车（#155）是 Tripo 底模修整的；沙袋墙是 TripoSG（Colab）生成的四种袋子垒的（#132） | 自制 / Tripo（#72）/ TripoSG（MIT） |
 | 地图 yard 材质 | `maps/yard/textures/`：沥青、水泥地、脏水泥、泥土，各有颜色 2k + 法线 1k + 粗糙度 1k；环境光 `env.hdr` | Poly Haven CC0 |
 | 天气 | `weather/rain-dusk/sky.webp` | Poly Haven CC0 |
-| 音效 | `sound/`：枪声（近 / 远）、换弹、手雷 / 闪光爆炸 | OpenGameArt、Kenney，CC0 |
+| 音效 | `sound/`：枪声（近 / 远）、换弹、手雷 / 闪光爆炸、弹着点、子弹擦耳、弹壳、倒地、脚步 | Sonniss #GameAudioGDC 合集（Pole Position、Gamemaster Audio 等，#264） |
 | 界面 | `brand/`（logo、图标、分享图）、`ui/`（首页背景、地图预览图） | 负责人提供 / 游戏截图 |
 
 **还是代码拼的**（JS 几何体 + Canvas 贴图，要按约定换成 glb）：手雷 / 闪光弹 / 烟雾弹（#107）、
@@ -42,7 +42,7 @@ assets-src/
 │       ├── lib.py、container.py、jersey.py、ladder.py   纯脚本建模的道具
 │       └── <名字>/           AI 底模的道具（sandbag/、central-platform/ …）
 ├── weather/fetch_weather.py
-└── sound/build.py + source/ + raw/
+└── sound/build.py + fetch.py + raw/
 ```
 
 每个资产目录里统一这几样（#136）：
@@ -66,6 +66,7 @@ assets-src/
 - **参考图**（照片、线稿、别人的作品截图）只是用来看的，不进游戏，**不受授权限制**。放进云盘的 `refer/`（按 `guns/`、`props/`、`ui/`、`brand/`、`feedback/` 分类），不提交 git；
   开发机的 `refer/` 是它的副本（`tools/drive.sh refer pull`）。生成模型实际用到的那几张，复制一份到资产目录的 `ref/` 进 git。
 - **进游戏的素材**（模型、贴图、HDRI、音效）**用 CC0、MIT 或 CC BY 4.0**，来源登记在 `assets/LICENSES.md`。
+  例外（负责人同意的）：付费账号用 Tripo 生成的模型（#72）；音效用 Sonniss #GameAudioGDC 合集（免版税可商用，不能单独再分发音效本身，#264，见 `decisions.md`）。
   - CC BY 要署名：作者名、原作链接、授权名称、做过哪些修改，写进 `LICENSES.md` 的表格（首页的"素材来源与署名"链接指向它）。
   - 下载的 glb 里通常带着这些信息（Sketchfab 导出的文件里有 author、license、source 字段）。
 - 不能用的：

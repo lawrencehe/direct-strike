@@ -1,4 +1,4 @@
-# Direct-Strike v0.97
+# Direct-Strike v0.98
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -166,7 +166,7 @@ direct-strike/
 │   ├── models/gun/ak47.glb            AK 枪模（Blender 加工，CC0，assets-src/models/gun/ak47/build.py）
 │   ├── models/gun/m4.glb              M4 枪模（Blender 加工，assets-src/models/gun/m4/build.py）
 │   ├── models/gun/sg.glb              SG 手枪枪模（Blender 加工，assets-src/models/gun/sg/build.py）
-│   ├── sound/                 真实录音的枪声、换弹、爆炸（mp3，CC0，由 assets-src/sound/build.py 剪出来）
+│   ├── sound/                 录音音效：枪声、换弹、爆炸、弹着点、擦耳、弹壳、倒地、脚步（mp3，Sonniss 合集，由 assets-src/sound/build.py 剪出来）
 │   └── LICENSES.md          第三方资源的来源和协议，以及怎么换模型
 ├── vendor/
 │   ├── three.min.js         Three.js r149（3D 渲染库，MIT 协议）
@@ -198,7 +198,7 @@ direct-strike/
     ├── economy.js    经济：击杀赏金、出生点购买区（买枪、子弹、投掷物）、B 经典 / F 快捷购买菜单和 Smart Buy
     ├── ui.js         界面流程：加载 → 首页 → 作战简报 → 暂停 / 结算，设置页和改键
     ├── devlog.js     开发者模式：录每帧数据和画面、帧率浮层、上传（要服务器校验密码）
-    └── audio.js      音效：枪声、换弹、爆炸放录音（没下完时用合成声顶着），提示音实时合成
+    └── audio.js      音效：枪声、换弹、爆炸、弹着点、脚步等放录音（没下完时用合成声顶着），提示音实时合成
 ```
 
 带 ★ 的文件是 FPS 的核心，建议优先阅读。
