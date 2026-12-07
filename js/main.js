@@ -262,11 +262,12 @@ function startGame(mapData, { input, audio, hud, ui }) {
     hud.showDamage(fromPos, amount);
     weapon.onHurt(amount);
     economy.onHurt();   // F 快捷菜单开着就关掉，数字键还给切枪（#90）
-    audio.hurt();
+    if (player.health > 0) audio.hurt('player', amount / Game.Config.player.maxHealth);   // 按掉血分档、连发合并；致命的那一下只放击毙声（onDeath，#266）
   };
 
   // 阵亡：先让镜头倒下，再决定是重生（对决）还是结算（波次）
   player.onDeath = () => {
+    audio.cancelHurt('player');
     audio.death();
     weapon.onPlayerDeath();   // 手里攥着拔了环的手雷：掉在脚下
     economy.onPlayerDeath();
