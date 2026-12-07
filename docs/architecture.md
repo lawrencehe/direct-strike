@@ -68,6 +68,8 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
 
 - 状态变化用回调通知 `main.js`：`player.onDamage / onDeath`、`bots.onChange / onWaveCleared / onDuelEnd`、`input.onLockChange`。
 - `shootables` 是开枪射线能打到的网格数组，`main.js` 按模式和 NPC 生死原地更新（`refreshShootables`）。
+  **坑**：模型道具（集装箱、沙袋墙、油桶、弹药箱、轮胎、卡车、平台）进 `shootables` 的不是模型本身，是看不见的代理方块 / 圆柱（`world.js` 的 `proxyMat`），
+  比模型规整，表面和模型差着几厘米到几十厘米。要在"打中的地方"画东西，先顺着 `userData.visual`（建地图时指向这个物体的模型）对模型补一次射线，见下面的"打中墙和道具"（#259）。
 - 四种模式（range / duel / squad / waves）由 `main.js` 的 `startMode` 切换。游戏创建后回首页，背后是 `range`（没有 NPC），镜头停在 `config.ui.menuCamera`。
 - 界面流程（首页 → 简报 → 战斗 → 暂停 / 结算）见 `ui.md`。
 
@@ -298,6 +300,13 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
 - **布娃娃**（`ragdoll.js`）：Verlet 质点 + 距离约束，和地图方块碰撞，每帧把质点位置换算回 Mixamo 骨骼的旋转。
   不同死法（爆头、炸飞、打腿、打身体的三种倒法）只是初始冲量不同，参数在 `config.ragdoll`。
 - **血**（`effects.js`）：血雾是 Sprite；血滴共用一个 `THREE.Points` 环形缓冲；地上的血迹和血泊是逐渐变大的平面。
+- **打中墙和道具**（#259，参数在 `config.impactFx`，测试 `tools/tests/bullet-impact.mjs`）：`weapon.addDecal` 打中代理方块时，在射线前后 1.5 米内对它的模型（`userData.visual`）补一次射线，
+  弹孔、尘土落在模型真正的表面上，颜色和金属度也按模型的材质算；补测没碰到（从沙袋缝、车底空当穿进代理）就只冒尘土不留弹孔。镂空材质（铁丝网、伪装网，`alphaTest` / `transparent`）也只冒尘土。
+  - 弹孔：`effects.holeTexture` 程序画的贴图（黑洞、碎裂的边、放射裂纹、外圈擦痕），随机转角和大小。静止物体上的全部放在一个 `InstancedMesh`（`effects.holes`，环形缓冲 `holeMax` 个，每个 2 个三角面，**一次绘制**）；
+    只有会倒的训练场靶子上的弹孔还是单独的网格、挂在靶子上跟着走。换一局 `effects.clear` / `weapon.reset` 清空。
+  - 尘土是一张 Sprite，颜色 = 表面颜色（材质颜色 × 贴图缩到 8×8 的平均色，按材质缓存在 `userData.impact`）往浅灰拉一半；碎屑和火星共用一个 `THREE.Points`（每粒自带颜色，一次绘制）。
+    金属 = 材质 `metalness` × 金属度贴图 B 通道的平均值 > `impactFx.metalness`：glb 的 `metalness` 常是 1、靠贴图分区，只看材质值会把沙袋也当金属。现在地图上锈集装箱的金属度不够，打上去是尘土不是火星。
+  - InstancedMesh（卡车货斗里的货）被打中时，法线要乘上这一份的摆放矩阵（`getMatrixAt(instanceId)`）；双面的面片从背面打中时法线翻到开枪的这边。
 - **打中 NPC 的表现**（#116，参数在 `config.hitFx`）：准星上没有命中标记，打没打中看 NPC 本身——
   打中身体全身闪红（`hitFx.flash`，`character.js` 的 `applyFlash`），入口一团血雾、子弹出口方向再冒一小股（`effects.bloodHit`）；
   爆头头后面多叠三团停留更久、慢慢下沉的血雾（`bloodBurst`），头盔被打飞。血雾按到相机的距离放大，保证至少占 `mistMinAngle` 的视角（`effects.mistScale`，`main.js` 给 `effects.camera`），远处和开镜也看得清。
