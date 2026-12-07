@@ -1,6 +1,6 @@
 // ============================================================
 // 音效：Web Audio API。
-// 枪声、换弹、手雷 / 闪光爆炸用真实录音（assets/sound/，配置在 config.js 的 audio.samples，#45），
+// 枪声、换弹、手雷 / 闪光爆炸用真实录音（assets/sound/，配置在 config.js 的 audio.samples，#45），枪声和爆炸是在录音上做过"游戏化"设计的立体声（#260），
 // 点开始后后台下载；没下完或下载失败时用下面的合成声顶着（每个方法里 sample() 返回 false 就走合成）。
 // 命中、击杀、购买这类提示音和烟雾嘶声一直是合成的：提示音要"干净"，合成的够用。
 // 合成的枪声 = 一段白噪声（"嘭"的嘶声）+ 一个快速下降的低音（"咚"的冲击感）
@@ -20,11 +20,24 @@ Game.Audio = class Audio {
     this.ctx = new AC();
     this.master = this.ctx.createGain();
     this.master.gain.value = Game.Config.audio.volume;
+    // 限幅器：枪声、爆炸做得很响（#260），几个叠在一起不削顶爆音
+    const L = Game.Config.audio.limiter;
+    this.limiter = this.ctx.createDynamicsCompressor();
+    for (const k of ['threshold', 'knee', 'ratio', 'attack', 'release']) this.limiter[k].value = L[k];
+    // 压缩器起效要 attack 那么久，最开头一下还会冒过 1：后面再接一道软削波兜底（knee 以下原样通过，以上平滑地压到 ceiling 以内）
+    this.clipper = this.ctx.createWaveShaper();
+    const n = 4096, curve = new Float32Array(n), [knee, ceil] = L.softClip;
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * 2 - 1, ax = Math.abs(x);
+      curve[i] = Math.sign(x) * (ax <= knee ? ax : knee + (ceil - knee) * Math.tanh((ax - knee) / (ceil - knee)));
+    }
+    this.clipper.curve = curve;
+    this.clipper.oversample = 'none';   // 过采样的滤波会让波形冒过曲线的上限，不用
     // 总低通：平时全开，死了以后压到 eventFx.death.muffle 让声音变闷（#162）
     this.post = this.ctx.createBiquadFilter();
     this.post.type = 'lowpass';
     this.post.frequency.value = 20000;
-    this.master.connect(this.post).connect(this.ctx.destination);
+    this.master.connect(this.limiter).connect(this.post).connect(this.clipper).connect(this.ctx.destination);   // 软削波放最后，总低通的过冲也兜住
 
     // 预先生成 1 秒白噪声，之后反复使用
     const len = this.ctx.sampleRate;
@@ -97,7 +110,8 @@ Game.Audio = class Audio {
     if (!ctx) return;
     const gun = Game.Config.weapons[kind] || {};
     const snd = gun.sound;
-    if (snd && this.sample(snd + '-' + (1 + Math.floor(Math.random() * 2)), { vol: this.gain('shot'), rate: this.jitter() })) return;
+    const vol = this.gain('shot') * (Game.Config.audio.samples.soundGain[snd] ?? 1);
+    if (snd && this.sample(snd + '-' + (1 + Math.floor(Math.random() * 2)), { vol, rate: this.jitter() })) return;
     const t = ctx.currentTime;
     const pistol = kind === 'pistol';
 

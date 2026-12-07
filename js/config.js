@@ -716,22 +716,28 @@ Game.Config = {
 
     // 真实录音的音效（#45）：枪声、换弹、手雷 / 闪光爆炸。点开始后后台下载，下完之前用合成声顶着。
     // 命中、击杀、购买这类提示音、烟雾嘶声仍是合成的（js/audio.js）。
-    // 文件由 assets-src/sound/build.py 从原始录音剪出来，都归一化到同样的峰值，相对音量在 gain 里调。
+    // 文件由 assets-src/sound/build.py 从原始录音剪出来再做"游戏化"设计（叠低频冲击、脆响、压缩、回声，立体声，#260），
+    // 都归一化到同样的峰值，相对音量在 gain 里调。
     samples: {
       dir: 'assets/sound/',
       files: ['ak-1', 'ak-2', 'ak-far', 'm4-1', 'm4-2', 'm4-far', 'pistol-1', 'pistol-2', 'pistol-far', 'sniper-1', 'sniper-2',
         'mag-out', 'mag-in', 'rack-back', 'rack-forward', 'frag', 'flash'],
       gain: {
-        shot: 0.75,        // 自己开枪（近距录音，每把枪两发随机挑）
+        shot: 0.9,         // 自己开枪（每把枪两发随机挑），再乘下面 soundGain 里这把枪的倍数
         botShot: 1.0,      // NPC 开枪（中距录音），再按距离衰减：× 1 / (1 + 距离 / botRolloff)
         reload: 0.4,       // 换弹的四个动作
-        explosion: 1.3,    // 手雷，按距离衰减：× 1 / (1 + 距离 / 10)
-        flash: 1.0,        // 闪光弹，按距离衰减：× 1 / (1 + 距离 / 12)
+        explosion: 1.8,    // 手雷，按距离衰减：× 1 / (1 + 距离 / 10)。手雷要有震撼感，比枪声响（#260）
+        flash: 1.2,        // 闪光弹，按距离衰减：× 1 / (1 + 距离 / 12)
       },
+      // 每把枪自己开枪的音量倍数（按 loadout 里的 sound 前缀），没写的是 1。狙击做成"重炮"，比步枪响（#260）
+      soundGain: { ak: 1, m4: 1, pistol: 0.9, sniper: 1.3 },
       botRolloff: 8,       // NPC 枪声的距离衰减（米），越小远处越轻
       pitchJitter: 0.04,   // 每发音高随机抖动 ±4%，连发不机械
       muffle: [16000, 1500, 50],  // 远处变闷：低通截止频率从 0 米的 16000Hz 降到 50 米的 1500Hz（中间按指数过渡）
     },
+    // 总输出的限幅器（DynamicsCompressor，#260）：枪声、爆炸调响以后几个声音叠在一起会削顶爆音，超过 threshold（dB）的部分按 ratio 压下去
+    // softClip [knee, ceiling]：限幅器后面的软削波，knee 以下原样通过，以上平滑压到 ceiling 以内（压缩器起效前的那一下）
+    limiter: { threshold: -4, knee: 2, ratio: 20, attack: 0.002, release: 0.15, softClip: [0.8, 0.98] },
   },
 
   // 界面和设置页
