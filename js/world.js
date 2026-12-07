@@ -910,9 +910,14 @@ Game.World = (function () {
       },
     };
 
+    // 子弹打的是看不见的代理方块（proxyMat），弹孔和尘土要落在模型真正的表面上（#259）：
+    // 每个物体建完，把这次新加的代理方块指向这次摆进场景的模型（userData.visual），weapon.js 打中代理后再对模型补一次射线
     for (const o of L.objects) {
       if (!builders[o.type]) throw new Error(`地图里用了不存在的物体类型：${o.type}`);
+      const s0 = shootables.length, c0 = scene.children.length;
       builders[o.type](o);
+      const visual = scene.children.slice(c0).filter((c) => c.userData.prop && c.userData.prop !== 'truckCargo');
+      for (const m of shootables.slice(s0)) if (m.material === proxyMat && visual.length) m.userData.visual = visual;
     }
 
     // 碎石、水泥碎块：不碰撞，只增加地面细节。不规则的多面体压扁、贴水泥材质（方块在太阳下发白，像"白色小方块"，#50）
