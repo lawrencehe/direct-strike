@@ -154,7 +154,7 @@ node tools/glb-view.mjs compare 原始.glb 新.glb        # 压缩前后对比
 tools/rig.sh add-anim 模型.glb 动画.fbx --name Jump -o 输出.glb
 node tools/mixamo.mjs search 关键词 / get 编号 -o 动作.fbx   # Mixamo 下动作，令牌找负责人要（见"给角色加 Mixamo 动画"）
 tools/img.sh png 输入.png 输出.png
-blender -b --python assets-src/sound/build.py         # 重新剪音效（切点在脚本的 CLIPS 里），输出到 assets/sound/
+blender -b --python assets-src/sound/build.py         # 重新剪音效、做游戏化设计（切点和配方在脚本的 CLIPS 里，#260），输出到 assets/sound/
 ```
 
 详细参数见各脚本开头，或 `.claude/skills/*/SKILL.md`。输出都写到 `tools/out/`（不进 git）。
@@ -320,7 +320,7 @@ SEEDS=42,7 tools/colab/triposg.sh …                                        # �
 | `assets-raw/` | 各资产的 `raw/`，路径和 `assets-src/` 一样（清单 `assets-src/raw.md5`，规则见 `assets-src/README.md`） | `tools/drive.sh push` |
 | `refer/` | 参考图和草图，按 `guns/`、`props/<名字>/`、`ui/`、`brand/`、`feedback/` 分类；开发机的 `refer/` 是副本 | 负责人放；`drive.sh refer push` |
 | `inbox/` | 负责人给 Claude 的文件（下载的模型、录屏、素材库） | 负责人 |
-| `outbox/` | Claude 给负责人的文件（地图俯视图、截图），只负责人看 | Claude，`drive.sh outbox` |
+| `outbox/` | Claude 给负责人的大文件（50 MB 以上）或要长期留的文件，只负责人看；要确认的小文件（预览图、截图、样音）直接发负责人的消息通道 | Claude，`drive.sh outbox` |
 | `share/<名字>/` | 给朋友看的：预览图、转台视频、glb | Claude，**只在负责人说要分享时** |
 | `colab/` | Colab 任务的大输出（需要时） | Claude |
 | `mapkit/` | Blender 地图工具的扩展仓库：`ds_mapkit-vX.Y-日期-时间.zip`（只留最新一个）、`index.json`、`安装说明.txt`；负责人的 Drive 桌面版同步到本地，Blender 从这里装和一键更新（#151，`blender-maps.md`） | Claude，`drive.sh mapkit`（`deploy.sh` 发布后自动调，内容没变不传） |

@@ -54,7 +54,7 @@
 - 发版时版本号改两处：`README.md` 标题和 `index.html` 的 `<small>vX.Y</small>`。
 - `refer/` 是用户的创意草图和参考图（按 `guns/`、`props/`、`ui/` 等分类），已 gitignore，不要删、不要提交；源头在负责人云盘的 `refer/`，`tools/drive.sh refer pull` 同步。用户说"看图"就是指这里，动手前先看图。
 - 项目方向：1v1 对战框架优先，创意玩法由用户自己加，不要擅自扩展玩法。
-- **枪械、人物、地图一律用 Blender 建模导出 glb，不再用 JS 几何体或 Canvas 画贴图。** 建模脚本和母版放 `assets-src/<分类>/<名字>/`（资产总表 `assets-src/README.md`），原始大文件放它的 `raw/`：不进 git，放负责人的 Google Drive（`tools/drive.sh`，`docs/tools.md` 的"云盘"）。先渲染预览图给用户确认再接进游戏，预览图用 `tools/drive.sh outbox` 传到云盘 `outbox/`（文件名带 issue 编号），会话里告诉负责人文件名。特效和 UI 除外。详见 `docs/decisions.md`。
+- **枪械、人物、地图一律用 Blender 建模导出 glb，不再用 JS 几何体或 Canvas 画贴图。** 建模脚本和母版放 `assets-src/<分类>/<名字>/`（资产总表 `assets-src/README.md`），原始大文件放它的 `raw/`：不进 git，放负责人的 Google Drive（`tools/drive.sh`，`docs/tools.md` 的"云盘"）。先渲染预览图给用户确认再接进游戏，预览图和其他要负责人确认的截图、样音等小文件一样，发到负责人的私人消息通道（配置只在开发机全局，不进仓库），大文件（50 MB 以上）和要长期留的才传云盘 `outbox/`（文件名带 issue 编号），会话里告诉负责人发了什么。特效和 UI 除外。详见 `docs/decisions.md`。
   Tripo（AI 生成 3D）只出底模，必须进 Blender 修整；花积分前先报价、负责人同意再跑（`/tripo`，#72）。
 - 新资源加地图时按地图拆分、按需加载，首次下载体积保持小。资源用 CC0 / MIT / CC BY 4.0，登记在 `assets/LICENSES.md`；CC BY 要写清署名（作者、链接、授权、改动），不用 NC / ND / SA。
 - 可调数值放进 `js/config.js`，带中文注释。

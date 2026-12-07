@@ -308,14 +308,19 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
     以后换人物模型，头盔要做成独立网格，名字加进这个列表。
     烘出来的是不带蒙皮的网格，着色器要另编译：形象下载好后 `Game.Character.precompileHelmets` 先编译，免得第一次爆头卡一下。
 - **音效**（`audio.js`）：Web Audio。枪声、换弹、手雷 / 闪光爆炸放 `assets/sound/` 的录音（#45），其他是实时合成的。
+  - 输出链：各个声音 → `master`（音量）→ `limiter`（DynamicsCompressor，`audio.limiter`）→ `post`（总低通，死了变闷）→ `clipper`（WaveShaper 软削波）→ 扬声器（#260）。
+    枪声和爆炸做得很响，几个叠在一起会削顶；压缩器起效要几毫秒，最开头一下还会冒过 1，所以最后再接一道软削波兜底（不开过采样，过采样的滤波会冒过上限）。
   - `init()`（点开始时）后台 `fetch` + `decodeAudioData` 全部录音，不等；`sample(名字, {vol, pan, cutoff, rate})` 还没解码好就返回 `false`，
     每个方法据此退回原来的合成声，所以网络慢或下载失败也照样有声音。
-  - 自己开枪：`config.loadout` 里每把枪的 `sound` 是录音前缀，`<sound>-1 / -2` 随机挑一发、音高抖 ±4%；NPC 开枪放 `<sound>-far`（中距录音，自带回声尾巴），
+  - 自己开枪：`config.loadout` 里每把枪的 `sound` 是录音前缀，`<sound>-1 / -2` 随机挑一发、音高抖 ±4%，音量 = `gain.shot` × `soundGain[sound]`（狙击更响，#260）；NPC 开枪放 `<sound>-far`（中距录音，自带回声尾巴），
     按距离衰减音量、加低通变闷（`audio.samples.muffle`），并分左右声道。爆炸同样按距离变闷。
   - 录音由 `assets-src/sound/build.py`（`blender -b --python …`，用 Blender 自带的 aud 读写音频，不用装 ffmpeg）从原始素材切出来：
-    找起音、剪空白、淡出、叠层、峰值归一化到 -1 dBFS，压成 96 kbps 单声道 mp3。各段的相对音量在 `config.js` 的 `audio.samples.gain` 调，不改文件。
+    找起音、剪空白、淡出，枪声和爆炸再按配方做"游戏化"设计（#260，为什么见 `decisions.md`）：只取一个声道（素材库的左右麦克风几乎不相关，平均会让起音变糊；自动挑超低频少的那个，狙击录音的左声道全是气浪冲麦的超低频），
+    叠合成的低频冲击 / 轰鸣、高频脆响，提亮中高频，压缩、饱和失真，左右各加不同的回声尾巴和墙面反射，峰值归一化到 -3 dBFS（压缩过的声音转 mp3 峰值会冒 2 dB），压成 128 kbps 立体声 mp3；
+    换弹照旧是单声道 96 kbps、-1 dBFS。随机数按段名固定种子，重跑结果一样。各段的相对音量在 `config.js` 的 `audio.samples.gain` / `soundGain` 调，不改文件。
     原始枪声库（329 MB）在 `assets-src/sound/raw/Prepared SFX Library/`，不进 git、放云盘（`tools/drive.sh pull sound`）；其他小素材在 `assets-src/sound/source/` 进仓库。
-  - 开发机没有声卡，好不好听只能负责人真机听；`tools/tests/real-sfx.mjs` 只保证每段解码成功、起音在开头、接线对。
+  - 好不好听只能负责人听（样音发给负责人确认）；`tools/tests/real-sfx.mjs` 保证每段解码成功、起音在开头、接线对，
+    设计过的段是立体声、起音后 300ms 的响度不低于下限，并在输出链最后接探头：几个响声叠在一起不削顶、枪声比击杀提示音响（#260）。
 
 ## 已知的坑
 

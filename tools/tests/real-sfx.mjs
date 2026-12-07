@@ -3,6 +3,7 @@
 //   2. 自己开枪按当前选的枪放录音（AK / M4 / 手枪各两发随机挑），NPC 开枪放那把枪的中距录音，越远越闷越轻
 //   3. 换弹（空枪）按动作顺序放 卸弹匣 → 插弹匣 → 拉机柄 → 放机柄；手雷 / 闪光放爆炸录音，越远越闷
 //   4. 录音没下完时 sample() 返回 false，退回合成声，不报错
+//   5. 枪声和爆炸是设计过的立体声、响度不低于下限（#260：原来的真实录音偏闷）；几个响的声音叠在一起，总输出经限幅器不削顶，枪声比击杀提示音响
 // 用法（在仓库根目录）：node tools/tests/real-sfx.mjs
 // 开发机没有声卡也听不到，好不好听要负责人真机试；这里只保证接线和素材本身没问题。
 import { openGame } from '../lib/game-page.mjs';
@@ -41,14 +42,23 @@ const info = await p.evaluate(() => Object.fromEntries(Object.entries(game.audio
   let peak = 0, on = -1;
   for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; }
   for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > peak * 0.15) { on = i; break; }   // 和 build.py 换弹的 trigger 一样：卸弹匣开头是释放钮的轻"咔"，也算起音
-  return [k, { dur: +b.duration.toFixed(2), peak: +peak.toFixed(2), onMs: Math.round((on / b.sampleRate) * 1000) }];
+  // 起音后 300ms 的响度（dBFS），看设计过的声音够不够响
+  const n = Math.round(b.sampleRate * 0.3), s = Math.max(0, on);
+  let sum = 0; for (let i = s; i < Math.min(d.length, s + n); i++) sum += d[i] * d[i];
+  return [k, { dur: +b.duration.toFixed(2), ch: b.numberOfChannels, peak: +peak.toFixed(2), onMs: Math.round((on / b.sampleRate) * 1000), db300: +(10 * Math.log10(sum / n + 1e-12)).toFixed(1) }];
 })));
 check(files.every((f) => info[f]), '全部录音已解码', files.filter((f) => !info[f]));
 for (const f of files) {
   const i = info[f];
   // 起音：mp3 编码器会在开头补一小段静音（约 25ms），所以给 60ms 的余量
   // 峰值：开发机解码后不超过 1；macOS 的 mp3 解码略有不同，mag-in、rack-forward 到 1.07 / 1.11，WebAudio 自己削波、听不出来，留 0.15 的余量（#180）
-  if (i) check(i.peak > 0.5 && i.peak <= 1.15 && i.onMs < 60 && i.dur > 0.2 && i.dur < 3, `录音 ${f} 起音在开头、峰值正常`, i);
+  if (i) check(i.peak > 0.5 && i.peak <= 1.15 && i.onMs < 60 && i.dur > 0.2 && i.dur < 4, `录音 ${f} 起音在开头、峰值正常`, i);
+}
+// 5a. 设计过的枪声 / 爆炸（#260）：立体声；起音后 300ms 的响度下限（原来的真实录音约 -26 ~ -31 dBFS，设计后 -12 ~ -22）
+for (const f of files.filter((f) => !/^(mag|rack)-/.test(f))) {
+  const i = info[f];
+  const min = /-far$/.test(f) ? -24 : -21;
+  if (i) check(i.ch === 2 && i.db300 >= min, `${f} 是设计过的立体声、响度 ≥ ${min} dBFS`, i);
 }
 
 // 2. 开枪
@@ -104,6 +114,48 @@ const fallback = await p.evaluate(() => {
   return { err, played: played.map((x) => x.ok) };
 });
 check(!fallback.err && fallback.played.length === 5 && fallback.played.every((x) => x === false), '录音没下完时用合成声、不报错', fallback);
+
+// 5b. 总输出：在最后一级（软削波）之后接探头，量峰值和每段的响度（音量开到最大，最容易削顶）
+const mix = await p.evaluate(async () => {
+  const a = game.audio, ctx = a.ctx;
+  await ctx.resume();
+  if (ctx.state !== 'running') return { state: ctx.state };
+  a.setVolume(1);
+  // 两个声道各接一个 AnalyserNode，每 10ms 读一次波形（窗口 2048 采样 ≈ 46ms，前后重叠，不会漏掉峰值）
+  const split = ctx.createChannelSplitter(2), an = [0, 1].map(() => { const x = ctx.createAnalyser(); x.fftSize = 2048; return x; });
+  a.clipper.connect(split); an.forEach((x, i) => split.connect(x, i));
+  const buf = new Float32Array(2048);
+  let peak = 0, phase = null; const sums = {};
+  const timer = setInterval(() => {
+    for (const x of an) {
+      x.getFloatTimeDomainData(buf);
+      for (const v of buf) {
+        const m = Math.abs(v); if (m > peak) peak = m;
+        if (phase) { const s = (sums[phase] ||= { sq: 0, n: 0 }); s.sq += v * v; s.n++; }
+      }
+    }
+  }, 10);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // 一发 AK、一次击杀提示音，各量 300ms 的响度
+  phase = 'shot'; Game.Config.weapons.rifle.sound = 'ak'; a.shot('rifle'); await wait(300);
+  phase = null; await wait(900);
+  phase = 'kill'; a.kill(true); await wait(300);
+  phase = null; await wait(600);
+  peak = 0;
+  // 最坏情况：狙击、近处手雷、连发 AK、爆头提示音同时响
+  game.audio.sample('sniper-1', { vol: a.gain('shot') * Game.Config.audio.samples.soundGain.sniper });
+  a.explosion(1); a.kill(true);
+  for (let i = 0; i < 6; i++) { a.shot('rifle'); await wait(100); }
+  await wait(800);
+  clearInterval(timer); a.clipper.disconnect(split);
+  const db = (s) => +(10 * Math.log10(s.sq / s.n + 1e-12)).toFixed(1);
+  return { state: ctx.state, peak: +peak.toFixed(3), shotDb: db(sums.shot), killDb: db(sums.kill) };
+});
+if (mix.state !== 'running') console.log('SKIP 总输出检查：AudioContext 没在运行', mix);
+else {
+  check(mix.peak <= 1.0, '多个响声叠在一起，总输出经限幅器不削顶', mix);
+  check(mix.shotDb > mix.killDb, '枪声比击杀提示音响', mix);
+}
 
 check(g.problems.length === 0, '控制台没有报错', g.problems);
 await g.close();
