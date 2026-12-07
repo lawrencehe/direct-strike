@@ -20,6 +20,7 @@ await p.evaluate(() => {
   const E = Game.Config.bots.skill.effects;
   E.recallChance.range = [1, 1];
   E.grenadeChance.range = [0, 0];
+  Game.Config.squad.homeSide = 'south';   // 下面按开局前算好的那一头摆人，HOME 固定在南边；HOME 随机本身在 squad.mjs 里测（#255）
   window.dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   window.V = (x, y, z) => new THREE.Vector3(x, y, z);
   window.place = (q) => { const P = game.player; P.position.set(q.x, q.y || 0, q.z); P.velocity.set(0, 0, 0); game.camera.position.set(q.x, (q.y || 0) + 1.6, q.z); game.camera.updateMatrixWorld(); };

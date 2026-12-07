@@ -7,6 +7,7 @@
 //   4. 队友跟着你：你跑远了它会跟过来
 //   5. 计分和重生：你被敌人打死敌方加分、你会重生；死了的 NPC 倒计时后在自己那头重生；先到获胜杀数的一队赢
 //   6. 对决、波次不受影响：NPC 都是 1 队
+//   7. HOME 随机（#255）：每局开局随机定玩家那队在南还是北，玩家站在自家那头、敌人在对面；这一局里重生都在自家那头（或中路），不换边；对决还从 spawns[0] 开局
 // 用法（在仓库根目录）：node tools/tests/squad.mjs        截图在 tools/out/tests/squad-*.jpg
 import { mkdirSync } from 'node:fs';
 import { openGame } from '../lib/game-page.mjs';
@@ -233,6 +234,32 @@ r = await p.evaluate(() => {
   return { duel, waves, marker: game.bots.bots.some((b) => b.marker || b.model.iff) };
 });
 check(r.duel.length === 1 && r.duel.every((t) => t === 1) && r.waves.every((t) => t === 1) && !r.marker, '对决、波次里 NPC 都是敌人、没有标记和识别灯', r);
+
+// ---- 7. HOME 每局随机、局内不变（#255） ----
+r = await p.evaluate(() => {
+  const mgr = game.bots, sideZ = Game.Config.squad.sideZ, sides = { 1: 0, '-1': 0 };
+  let badStart = 0, flip = 0, enemySide = 0, spawnMismatch = 0;
+  for (let k = 0; k < 30; k++) {
+    const { ally, foes } = squad();
+    const side = mgr.sideOf(0);
+    sides[side]++;
+    const P = game.player.position;
+    if (Math.sign(P.z) !== side || Math.abs(P.z) <= sideZ || foes.some((b) => Math.sign(b.pos.z) !== -side) || ally.some((b) => Math.sign(b.pos.z) !== side)) badStart++;
+    if (game.player.spawn.z !== P.z) spawnMismatch++;
+    for (let i = 0; i < 10; i++) {   // 这一局里重生几次：玩家和敌人都不换边
+      if (mgr.sideOf(0) !== side || mgr.sideOf(1) !== -side) flip++;
+      if (mgr.playerSpawn().z * side < -sideZ) enemySide++;
+      if (mgr.pickSquadSpawn(1, null).z * side > sideZ) enemySide++;
+    }
+  }
+  game.startMode('duel');
+  const duel = { homeSide: mgr.homeSide, start: game.player.spawn.z === game.world.spawns[0].z };
+  return { sides, badStart, flip, enemySide, spawnMismatch, duel };
+});
+check(r.sides[1] > 0 && r.sides[-1] > 0, 'HOME 每局随机：30 局里南北都出现过', r.sides);
+check(r.badStart === 0 && r.spawnMismatch === 0, '开局玩家和队友在自家那头、敌人在对面那头', r);
+check(r.flip === 0 && r.enemySide === 0, '一局之内 HOME 不变：重生不刷到对面那头', r);
+check(r.duel.homeSide === 0 && r.duel.start, '对决不受影响：从 spawns[0] 开局', r.duel);
 
 // 计分牌截图
 await p.evaluate(() => { const { foes } = squad(); game.bots.score.player = 2; game.bots.score.bot = 1; game.bots.updateHud(); foes[0].takeDamage(999, { part: 'body' }); tick(0.5); });
