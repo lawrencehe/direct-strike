@@ -333,6 +333,7 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
     **不加任何合成层和失真**（v0.97 的合成层是杂音的来源）。各段的相对音量在 `config.js` 的 `audio.samples.gain` / `soundGain` 调，不改文件。
     **坑**：aud 的 mp3 编码器最后一帧会写出满幅的垃圾采样，播放到结尾"咔"一声（v0.97 的立体声文件都有）；`build.py` 在末尾补 50ms 静音避开。
     原始录音（24 个 wav，约 60 MB）在 `assets-src/sound/raw/sonniss/`，不进 git、放云盘（`tools/drive.sh pull sound`）；云盘丢了用 `python3 -I assets-src/sound/fetch.py` 从镜像重新下（只取用到的文件，见脚本开头）。
+    淘汰的素材存档在云盘 `assets-raw/sound/archive/`（不在 `raw/` 下，`drive.sh pull` 不下载）：`v0.97/` 是 v0.97 的成品 mp3、小素材和 build.py，`sonniss-candidates/` 是试过没选用的 Sonniss 候选；v0.97 的原始枪声库还在 `assets-raw/sound/raw/Prepared SFX Library/`。
   - 好不好听只能负责人听（样音发给负责人确认）；`tools/tests/real-sfx.mjs` 保证每段解码成功、起音在开头、结尾没有"咔"、接线对，
     枪声和爆炸起音后 300ms 的响度不低于下限，并在输出链最后接探头：几个响声叠在一起不削顶、枪声比击杀提示音响（#260）。
 
