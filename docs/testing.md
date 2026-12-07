@@ -111,7 +111,7 @@ Mac 连不上时它会停下并提示：在 astra 或本机跑完全套，结果
 
 需要反复跑的测试放 `tools/tests/`，按主题起名，登记到下表（放进去就自动进全跑），PR 的验证里写上跑过哪个。
 **默认在 Mac mini 上跑**（`tools/mac.sh node tools/tests/xxx.mjs`，#176，见 `macmini.md`），开发机的 CPU 留给写代码；Mac 连不上时在 astra 上跑（`tools/astra.sh …`，#158）。
-**一个一个跑，不要并行**（`astra.sh` / `mac.sh` 自己会排队）：开发机和 astra 都没有 GPU，软件渲染一张截图在负载高时要上百秒，几个 Chromium 一起跑会互相拖到超时（#90 踩过）；带截图多的测试 `timeout` 给到 600 秒以上。截图写到 `tools/out/tests/`（不入仓库）。
+**并行交给 `mac.sh` / `astra.sh`**：它们按槽位限流（Mac 同时 3 个、astra 2 个，#253，满了排队，`tools.md` 的"astra"），几个会话各跑各的就行；**开发机上别自己并行**：没有 GPU，软件渲染一张截图在负载高时要上百秒，几个 Chromium 一起跑会互相拖到超时（#90 踩过）。量帧率的（全套回归、`perf-budget`）自动独占 Mac；带截图多的测试 `timeout` 给到 600 秒以上。截图写到 `tools/out/tests/`（不入仓库）。
 失败时退出码非 0。
 
 **各执行机上的情况**（#180）：全套在 Mac mini 上约 3 分钟、全部通过，是上线前的标准。几处是按平台分开处理的，不是跳过：

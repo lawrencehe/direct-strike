@@ -53,7 +53,7 @@ tools/mac.sh doctor --json     # 结果另存 tools/out/macmini/doctor.json
 | 体检"本机密钥"是 `SignatureDoesNotMatch` / `InvalidAccessKeyId` | 阿里云那边密钥被重置或删了 | 负责人在 RAM 控制台给 `ds-transfer` 新建 AccessKey，`! tools/mac.sh oss-key set` |
 | 每次 `mac.sh` 都要多等好几秒 | 常驻连接没在跑，或者服务在跑但没有主连接 | 体检看"主连接可复用"；`tools/mac.sh link restart`，没装就 `link install` |
 | `ssh macmini` 超时、体检"SSH 往返"✗ | Mac 关机、Tailscale 掉线、网络断 | `tailscale status` 看 Mac 在不在线；先退到 astra（`tools/astra.sh …`），告诉负责人 |
-| 提示"另一个会话在用，排队等它跑完" | 别的会话正在用 Mac | 正常，等着；`flock` 保证一次只跑一个 |
+| 提示"3 个槽位都在用，排队…" / "要独占整台机器" | 别的会话正在用 Mac：同时最多 3 个，量帧率的独占 | 正常，等着（`tools.md` 的"astra"那节讲槽位） |
 | 测试在 Mac 上跑出别的分支的东西、或文件对不上 | 执行机上的目录被动过 | `SYNC_FULL=1 tools/mac.sh sync` |
 | 帧率突然比平时低 | Mac 上有别的负载（出租方、别的会话） | 体检看负载和交换区，降下来再测；帧率只在同一台机器上前后比 |
 | 磁盘紧 | 旧 worktree 的目录还在 Mac 上 | `tools/mac.sh prune` |
@@ -103,7 +103,7 @@ tools/mac.sh oss-key status               # OSS 密钥（下面"OSS 密钥"）
 - **Mac 和 astra 上没有 ImageMagick**：`verify.mjs` 的缩略图用 sharp（tools 的依赖）做，三台机器都能用（#158）。别的工具脚本如果调 `magick`，在执行机上会失败，改用 sharp。
 - **`blender` 是启动脚本，不是软链接。** Blender 按自己的路径找 App 包里的 Python，软链接启动会报 `No module named 'encodings'`。
 - **rsync 要加 `--protocol=29`。** macOS 自带的是 openrsync，和开发机的 rsync 3.x 用默认协议握手会卡死不动。
-- 两个 rsync 同时往 Mac 传，有一个会被断掉；`remote.sh` 的 `flock` 锁让它们排队（#158）。
+- 两个 rsync 同时往 Mac 传，有一个会被断掉；`remote.sh` 里 rsync 单独一把 `flock` 锁，任务可以并行，rsync 还是一次一个（#158、#253）。
 - **同步按内容比较**（md5 清单；老办法 `rsync -c`）：各 worktree 签出文件的修改时间不一样，按大小和时间比会把没改的文件也当成改过的整个重传（#176）。
 - **中文文件名**：`git ls-files` 默认把中文路径加引号转义，rsync 认不出来报 `link_stat … failed`；`remote.sh` 用 `-z` / `--from0` 传文件列表（#158）。
 

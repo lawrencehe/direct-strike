@@ -120,9 +120,8 @@ def build(name):
     mat = lo_ob.data.materials[0].copy(); lo_ob.data.materials[0] = mat
     nt = mat.node_tree
     img = bpy.data.images.new(name + '_normal_bake', BAKE, BAKE, alpha=False, float_buffer=False)
-    # 法线贴图不做颜色变换。astra 上 EPEL 装的 Blender 3.3 缺颜色管理配置，只有 Linear / sRGB，Linear 效果一样
-    cs = img.colorspace_settings.bl_rna.properties['name'].enum_items.keys()
-    img.colorspace_settings.name = 'Non-Color' if 'Non-Color' in cs else 'Linear'
+    # 法线贴图不做颜色变换
+    img.colorspace_settings.name = 'Non-Color'
     tex = nt.nodes.new('ShaderNodeTexImage'); tex.image = img
     for n in nt.nodes: n.select = False
     tex.select = True; nt.nodes.active = tex

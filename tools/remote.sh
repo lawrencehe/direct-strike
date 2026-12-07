@@ -4,7 +4,7 @@
 #   tools/remote.sh <ssh 主机名> setup | sync | prune | <命令…>
 # 只同步 git 管的文件（含未提交的改动），gitignore 掉的不上传：refer/、本地母版、密钥都不会出现在执行机上。
 # 同步、检查、执行、回传尽量在一条 SSH 里做完（#192，见下面"一条 SSH 做完"）。
-# 同一台机器同一时间只跑一个：本机用 flock 排队，几个会话、几个 worktree 同时调用时后来的等前一个跑完（#158）。
+# 同一台机器同时跑几个有上限（槽位，Mac 3 个、astra 2 个，REMOTE_SLOTS 改），满了后来的排队；量帧率的独占整台机器（见下面"槽位"）。
 # 每个 worktree 在执行机上一个目录（~/direct-strike/<worktree 名>），不同分支的文件不会互相覆盖；prune 删掉本机已经没有的 worktree 的目录。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,6 +17,7 @@ case "$HOST" in
   macmini)
     # Mac 在上海，SSH 走 Tailscale 跨境只有几十 KB/s：大块文件改走阿里云 OSS 中转（#176，见 OSS 那段）
     OUTDIR=mac; SETUP=tools/macmini/setup.sh; NICE=; VIA_OSS=1
+    SLOTS=${REMOTE_SLOTS:-3}   # M4 4 性能核 + 6 能效核、16 GB，平时基本空闲
     # macOS 自带的是 openrsync（协议 29），开发机的 rsync 3.x 默认协议和它握手会卡死，要指定 --protocol=29
     PROTO=(--protocol=29) ;;
   *)
@@ -24,6 +25,7 @@ case "$HOST" in
     OUTDIR=$HOST; SETUP=tools/setup-linux.sh; VIA_OSS=
     # 降低优先级：那台机器上还跑着负责人的服务，测试把 CPU 占满时让着它们
     NICE="nice -n 10"
+    SLOTS=${REMOTE_SLOTS:-2}   # 4 核 ARM，verify 大部分时间只吃一个核；可用内存约 16 GB
     PROTO=() ;;
 esac
 
@@ -33,9 +35,39 @@ SSH=(ssh -o ControlMaster=auto -o "ControlPath=${XDG_RUNTIME_DIR:-/tmp}/ds-ssh-%
 # -8：中文文件名原样输出，不转成 \#ooo
 RSYNC=(rsync -a -8 "${PROTO[@]}" -e "${SSH[*]}")
 
+# ---- 槽位（#253）----
+# 每台机器 SLOTS 个槽位，每个槽位一把 flock 锁（第 1 个沿用原来的锁文件名），拿到任意一个就开跑，都被占了就每 3 秒再试。
+# 帧率要独占：全套回归测试（含 perf-budget 的帧率检查）、单跑 perf-budget、或者设了 REMOTE_EXCLUSIVE=1 的（比帧率），
+# 按顺序把所有槽位都拿到才跑，跑的时候别的任务进不来，帧率不受干扰。
+# 同一个 worktree 同时跑两个：同步那一步（比清单、解包、装依赖）另有一把按 worktree 的锁，同步完就放开，命令照样并行跑。
 LOCK=${XDG_RUNTIME_DIR:-/tmp}/direct-strike-remote-$HOST.lock
-exec 9>"$LOCK"
-flock -n 9 || { echo "[$HOST] 另一个会话在用，排队等它跑完…" >&2; flock 9; }
+slot_file() { if [ "$1" = 1 ]; then echo "$LOCK"; else echo "$LOCK.$1"; fi; }
+take_slot() {   # 拿一个空槽位，fd 9 起；拿不到返回 1
+  local i fd
+  for ((i = 1; i <= SLOTS; i++)); do
+    fd=$((8 + i)); eval "exec $fd>\"\$(slot_file $i)\""
+    flock -n $fd && return 0
+    eval "exec $fd>&-"
+  done
+  return 1
+}
+EXCL=${REMOTE_EXCLUSIVE:-}
+case " $* " in *run-tests.mjs*|*perf-budget*) EXCL=1 ;; esac
+if [ "$1" = prune ]; then EXCL=1; fi
+if [ -n "$EXCL" ] && [ "$SLOTS" -gt 1 ]; then
+  for ((i = 1; i <= SLOTS; i++)); do
+    fd=$((8 + i)); eval "exec $fd>\"\$(slot_file $i)\""
+    flock -n $fd || { [ -n "${said:-}" ] || echo "[$HOST] 这个要独占整台机器（量帧率），等正在跑的都跑完…" >&2; said=1; flock $fd; }
+  done
+elif ! take_slot; then
+  echo "[$HOST] $SLOTS 个槽位都在用，排队…" >&2
+  until take_slot; do sleep 3; done
+fi
+# rsync 还是一次一个：两个 rsync 同时往 Mac 传，有一个会被断掉（#158）。Mac 平时走 OSS，只有退回逐个比对、没有 OSS 密钥时才用 rsync
+RSYNC=(flock "$LOCK.rsync" "${RSYNC[@]}")
+WLOCK=$LOCK-$(basename "$PWD")
+exec 8>"$WLOCK"
+flock -n 8 || { echo "[$HOST] 这个 worktree 正在同步，等一下…" >&2; flock 8; }
 
 if [ "$1" = prune ]; then
   keep=$(git worktree list --porcelain | sed -n 's|^worktree .*/||p')
@@ -219,13 +251,21 @@ if [ -n "$old" ]; then
 else
   expect=skip; slow_push; pack /dev/null force
 fi
-rc=0; run_once "$expect" "$@" || rc=$?
+# 一个槽位时同步和命令一条 SSH 做完；多个槽位时先在 worktree 锁里同步（命令是 true，顺带装依赖），放开锁再跑命令，
+# 同一个 worktree 的两个任务不会同时解包、同时 npm install、同时改本机的清单缓存。多一个来回，Mac 上约 0.5 秒
+SPLIT=
+[ "$MODE" = run ] && [ "$SLOTS" -gt 1 ] && SPLIT=1
+rc=0; if [ -n "$SPLIT" ]; then run_once "$expect" true || rc=$?; else run_once "$expect" "$@" || rc=$?; fi
 if [ "$rc" = "$STALE" ]; then
   BASEDIR=; slow_push; pack /dev/null force
-  rc=0; run_once skip "$@" || rc=$?
+  rc=0; if [ -n "$SPLIT" ]; then run_once skip true || rc=$?; else run_once skip "$@" || rc=$?; fi
 fi
 # 进不了目录、解包失败、SSH 断了：执行机上的文件状态说不准，删掉缓存，下次逐个比对
 case $rc in 97|98|255|"$STALE") rm -f "$CACHE" ;; *) cp "$TMP/new" "$CACHE" ;; esac
 [ -n "$UP_OSS" ] && { "${CURL[@]}" -o /dev/null -X DELETE "$(oss DELETE "$KEY/up.tar" 600 accel)" || true; }
+if [ -n "$SPLIT" ]; then
+  exec 8>&-                       # 同步完了，放开 worktree 锁
+  if [ "$rc" = 0 ]; then rm -f "$TMP/up.tar"; run_once skip "$@" || rc=$?; fi
+fi
 [ "$MODE" = run ] && { pull || echo "[$HOST] 取回 tools/out/ 失败" >&2; }
 exit $rc
