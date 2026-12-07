@@ -135,6 +135,8 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   对决开局玩家在 `spawns[0]`、NPC 按上面的规则挑；玩家重生 `playerSpawn()` 避开活着的 NPC（NPC 也死了就随便挑），NPC 重生避开玩家；
   波次每个 NPC 都按这个规则挑，已经占了的点先不挑，一轮占满一半的点就再轮一遍，位置随机错开 1 米内（`isFree` 检查不卡进掩体）。
   **小队对战另有一套**（#191，负责人定的规则见 `decisions.md`）：`pickSquadSpawn(team, avoid, used, last)` 只在自家那头（`sideOf(team)`，`|z| > squad.sideZ`）挑，
+  哪队在哪头（HOME）由 `startSquad()` 开局时随机定 `homeSide`（+1 南 / -1 北，`squad.homeSide` 可固定成南 / 北），这一局内不变，`reset()` 清零；玩家开局点用 `homeStart(side)`：南边是 `spawns[0]`，北边是和它南北对称的点（货场 S4）。
+  `homeSide` 为 0（对决、波次）时 `sideOf` 按 `spawns[0]` 在哪头算，所以 `main.js` 开局先把玩家放到 `spawns[0]`，小队对战再由 `startSquad()` 挪到自家那头（#255）。
   去掉被敌人看得见、离最近的敌人不到 `squad.spawnNear` 米、站着队友（或这一批已经占了）的点，剩下的**完全随机**（不按距离加权），不连着两次同一个点；
   自家都不安全再用同样的规则在中路（`|z| ≤ sideZ`）挑；还不行就在自家 + 中路里挑敌人看不见的里最远的。**敌方那头的点永远不挑**。
   开局队友站在玩家身边（`spotNear`），敌人用 `pickSquadSpawn` 在对面那头挑。每队人数 `squadSize()` = `min(squad.size, 自家出生点数 − 1)`，首页的"2v2"标签也按它（`Game.UI.squadSize`）。

@@ -1346,6 +1346,7 @@ Game.Bots = (function () {
       this.shots = new Map();             // 每个人最近一次开枪：人 → { pos, t }（#216）
       this.playerMemory = null;           // 玩家上次被谁在哪打死的（#216，playerSpawn 用）
       this.memory = null;                 // 对决：NPC 上一条命的记忆（#216，见 Bot.memory）
+      this.homeSide = 0;                  // 小队对战：玩家那队的 HOME 在哪头（+1 南 / -1 北），开局随机定、这一局不变（#255）；0 = 按玩家开局点（对决、波次）
       this.lastSpawn = {};                // 每队上次用的出生点，不连着两次同一个（#145）
       this.ghosts = 0;                    // 小队对战：出生保护中（半透明）的 NPC 有几个，变了就刷新玩家能打到的物体（#191）
       if (this.fields) for (const fd of this.fields.values()) fd.dispose();
@@ -1372,8 +1373,13 @@ Game.Bots = (function () {
     }
 
     // ---- 小队对战（#187） ----
-    // 开局：队友出生在玩家身边，敌人在对面那一头的出生点。每队人数按地图卡上限（squadSize，#191）
+    // 开局：先随机定两队的 HOME 在南还是北（这一局不变），玩家站到自家那头的开局点；队友出生在玩家身边，敌人在对面那一头的出生点。每队人数按地图卡上限（squadSize，#191）
     startSquad() {
+      const H = Game.Config.squad.homeSide;
+      this.homeSide = H === 'south' ? 1 : H === 'north' ? -1 : Math.random() < 0.5 ? 1 : -1;
+      const start = this.homeStart(this.homeSide);
+      this.player.setSpawn(start);
+      this.player.respawn();
       const n = this.squadSize();
       this.winScore = Game.Config.duel.winScore;   // 获胜杀数和对决共用（首页选）
       this.phase = 'fighting';
@@ -1418,6 +1424,16 @@ Game.Bots = (function () {
       return { x: s.x, z: s.z };
     }
 
+    // 某一头的开局点：南边是地图标的 start（spawns[0]），北边取和它南北对称的那个点（货场是 S4），不对称的地图取离对称位置最近的自家点
+    homeStart(side) {
+      const s0 = this.world.spawns[0];
+      if (Math.sign(s0.z) === side) return s0;
+      const want = { x: s0.x, z: -s0.z }, sideZ = Game.Config.squad.sideZ;
+      const own = this.world.spawns.filter((s) => s.z * side > sideZ);
+      if (!own.length) return s0;
+      return own.reduce((a, b) => (Math.hypot(b.x - want.x, b.z - want.z) < Math.hypot(a.x - want.x, a.z - want.z) ? b : a));
+    }
+
     // 每队几个人（#191）：config 的 squad.size，但不超过"自家那头的出生点数 − 1"，地图大小决定能容纳多少人
     squadSize() {
       const side = this.sideOf(this.player.team);
@@ -1452,9 +1468,9 @@ Game.Bots = (function () {
       return this.mode === 'squad' && !!a && a.alive && a.protect > 0;
     }
 
-    // 某一队那一头：玩家开局的出生点（spawns[0]）在哪头，玩家那队就是哪头，返回 z 的符号（+1 南 / -1 北）
+    // 某一队那一头（HOME），返回 z 的符号（+1 南 / -1 北）。小队对战每局开局随机定（homeSide），这一局内不变；没定过就按玩家开局点（spawns[0]）在哪头
     sideOf(team) {
-      const s = Math.sign(this.world.spawns[0].z) || 1;
+      const s = this.homeSide || Math.sign(this.world.spawns[0].z) || 1;
       return team === this.player.team ? s : -s;
     }
 
