@@ -12,6 +12,7 @@ import { openGame } from '../lib/game-page.mjs';
 const g = await openGame({ width: 960, height: 540 });
 const p = g.page;
 let fails = 0;
+const Game_hitGain = () => 0.75;   // config.js 的 audio.samples.gain.hit（NPC 的要比它轻）
 const check = (ok, name, v) => { if (!ok) fails++; console.log(ok ? 'PASS' : 'FAIL', name, v === undefined ? '' : JSON.stringify(v)); };
 
 await p.evaluate(() => {
@@ -130,9 +131,8 @@ const extra = await p.evaluate(() => {
   played.length = 0; game.bots.bulletSounds(origin, eye.clone().addScaledVector(side, 3), true); out.wall = names();
   const far = eye.clone().addScaledVector(side, 6);
   played.length = 0; game.bots.bulletSounds(origin, far.clone().addScaledVector(fwd, 10), false); out.missFar = names();
-  played.length = 0; game.bots.deathSound(eye.clone().addScaledVector(fwd, 5)); out.fall = played.map((x) => ({ name: x.name, delay: x.delay }));
+  played.length = 0; game.bots.deathSound({ pos: eye.clone().addScaledVector(fwd, 5) }); out.fall = played.map((x) => ({ name: x.name, delay: x.delay }));
   played.length = 0; game.audio.step(0.5, 0.3, 4); out.step = names();
-  played.length = 0; game.audio.hurt(); out.hurt = names();
   return out;
 });
 check(extra.fire.some((x) => /^impact-/.test(x.name)), '自己开枪打中地面有弹着点声', extra.fire);
@@ -140,9 +140,42 @@ check(extra.fire.some((x) => /^casing-/.test(x.name) && x.delay > 0.2), '开枪�
 check(extra.whiz.length === 1 && /^whiz-\d$/.test(extra.whiz[0]), 'NPC 的子弹擦过耳边"咻"一声', extra.whiz);
 check(extra.wall.some((n) => /^impact-\d$/.test(n)), 'NPC 的子弹打在身边的墙上有声', extra.wall);
 check(extra.missFar.length === 0, '离得远的子弹不响', extra.missFar);
-check(extra.fall.length === 1 && /^fall-\d$/.test(extra.fall[0].name) && extra.fall[0].delay > 0, '有人阵亡：过一会儿倒地', extra.fall);
+check(extra.fall.some((x) => /^fall-\d$/.test(x.name) && x.delay > 0), '有人阵亡：过一会儿倒地', extra.fall);
 check(extra.step.length === 1 && /^step-\d$/.test(extra.step[0]), '脚步用录音', extra.step);
-check(extra.hurt.includes('body-hit'), '中弹有"噗"', extra.hurt);
+check(extra.fall.some((x) => x.name === 'death-hit') && extra.fall.some((x) => /^death-cry-\d$/.test(x.name)), 'NPC 阵亡有重击和惨叫（#266）', extra.fall);
+
+// 6b. 中弹分档、连发合并（#266）：等 hurtWindow 到点才放
+const hurt = await p.evaluate(async () => {
+  const a = game.audio, out = {}, W = Game.Config.audio.samples.hurtWindow * 1000 + 120;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const run = async (fn) => { played.length = 0; fn(); const early = played.length; await wait(W); return { early, names: played.map((x) => x.name), vol: played.map((x) => +x.vol.toFixed(3)), cutoff: played.map((x) => Math.round(x.cutoff)) }; };
+  out.t1 = await run(() => a.hurt('player', 0.1));
+  out.burst = await run(() => { a.hurt('player', 0.1); a.hurt('player', 0.1); a.hurt('player', 0.1); });
+  out.t3 = await run(() => a.hurt('player', 0.6));
+  out.t4 = await run(() => a.hurt('player', 0.8));
+  out.death = await run(() => a.death());
+  // NPC：10 米外中弹、50 米外中弹
+  const P = game.player, at = (d) => ({ pos: P.position.clone().add(new THREE.Vector3(d, 0, 0)) });
+  out.npcNear = await run(() => game.bots.hurtSound(at(10), 0.3));
+  out.npcFar = await run(() => game.bots.hurtSound(at(50), 0.3));
+  // 真的被打：先中一发没死；再在合并时间里中一发致命的，只放击毙声
+  const from = P.position.clone().add(new THREE.Vector3(0, 0, -10));
+  P.protect = 0; P.health = 100;
+  out.realHurt = await run(() => P.takeDamage(20, from, {}));
+  out.realDeath = await run(() => { P.takeDamage(30, from, {}); P.takeDamage(500, from, {}); });
+  a.setMuffle(false);   // 死了声音会变闷，后面还要量总输出
+  return out;
+});
+check(hurt.t1.early === 0, '中弹声等合并时间到了才放', hurt.t1);
+check(hurt.t1.names.join() === 'hit-1,pain-1', '掉血 10%：第 1 档（轻伤）', hurt.t1);
+check(hurt.burst.names.join() === 'hit-2,pain-2', '连发 3 发各 10%：只放一次，按 30% 算第 2 档', hurt.burst);
+check(hurt.t3.names.join() === 'hit-3,pain-3', '掉血 60%：第 3 档', hurt.t3);
+check(hurt.t4.names.join() === 'hit-4,pain-4', '掉血 80%：第 4 档（重伤）', hurt.t4);
+check(hurt.death.names.includes('death-hit') && hurt.death.names.some((n) => /^death-cry-\d$/.test(n)) && hurt.death.names.some((n) => /^fall-\d$/.test(n)), '被击毙：重击 + 惨叫 + 倒地', hurt.death);
+check(hurt.npcNear.names.join() === 'hit-2,pain-2' && hurt.npcNear.cutoff[0] > 0 && hurt.npcNear.vol[0] < Game_hitGain(), 'NPC 10 米外中弹：听得到，按距离变轻变闷', hurt.npcNear);
+check(hurt.npcFar.names.length === 0, 'NPC 50 米外中弹听不到', hurt.npcFar);
+check(hurt.realHurt.names.join() === 'hit-1,pain-1', '真的中弹 20%：第 1 档', hurt.realHurt);
+check(hurt.realDeath.names.includes('death-hit') && !hurt.realDeath.names.some((n) => /^(hit|pain)-/.test(n)), '合并时间里被打死：只放击毙声，不放中弹声', hurt.realDeath);
 
 // 4. 没下完时退回合成声
 const fallback = await p.evaluate(() => {

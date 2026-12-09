@@ -10,6 +10,7 @@ Game.Audio = class Audio {
   constructor() {
     this.ctx = null;
     this.buffers = {};   // 录音名 → 解码好的 AudioBuffer
+    this.pendingHurt = new Map();   // 谁 → 这段时间累计的中弹（hurt，#266）
   }
 
   // 浏览器规定：必须在用户点击之后才能创建声音，所以在"点击开始"时调用
@@ -236,8 +237,53 @@ Game.Audio = class Audio {
   // 波次开始：三声鼓点；清空：两声上扬的亮音
   waveStart() { this.thump(0, 0.7); this.thump(0.18, 0.7); this.thump(0.36, 0.9); this.noiseBurst(900, 120, 0.25, 0.25); }
   waveClear() { this.tone(880, 0.12, 'triangle', 0.2); this.tone(1320, 0.3, 'triangle', 0.2, 0.1); }
-  hurt()     { this.tone(180, 0.12, 'sawtooth', 0.25); this.sample('body-hit', { vol: this.gain('bodyHit'), rate: this.jitter() }); }   // 中弹的"噗"（#264）
-  death()    { this.tone(300, 0.6, 'sawtooth', 0.3); this.tone(150, 0.9, 'sine', 0.3, 0.1); this.bodyFall(0, 0); }
+  // ---- 中弹（#266，玩家和 NPC 共用） ----
+  // 一次掉血占满血的比例 → 第几档（1 轻伤 ~ 4 重伤），见 config.js 的 hurtTiers
+  tier(frac) { return 1 + Game.Config.audio.samples.hurtTiers.filter((t) => frac >= t).length; }
+  // 记一次中弹没死：key 是谁（'player' 或那个 NPC），frac 这一下掉了满血的几成，where() 返回 { distance, pan }（玩家自己不传）。
+  // 第一发之后 hurtWindow 秒内的伤害加在一起，到点按总数放一次：连发扫到 3 发每发 10%，算一次 30%
+  hurt(key = 'player', frac = 0.25, where = null) {
+    if (!this.ctx) return;
+    let p = this.pendingHurt.get(key);
+    if (!p) {
+      p = { frac: 0 };
+      this.pendingHurt.set(key, p);
+      p.timer = setTimeout(() => this.flushHurt(key), Game.Config.audio.samples.hurtWindow * 1000);
+    }
+    p.frac += frac;
+    p.where = where;
+  }
+  // 这段时间里死了：不放中弹声，只放击毙声
+  cancelHurt(key) {
+    const p = this.pendingHurt.get(key);
+    if (p) { clearTimeout(p.timer); this.pendingHurt.delete(key); }
+  }
+  flushHurt(key) {
+    const p = this.pendingHurt.get(key);
+    if (!p) return;
+    this.pendingHurt.delete(key);
+    const w = p.where ? p.where() : null;
+    this.playHurt(this.tier(p.frac), w);
+  }
+  // 放第 n 档：击中声 hit-n + 人声 pain-n。w = { distance, pan } 是 NPC，按距离变轻变闷；玩家自己录音没下完时用合成的"咚"
+  playHurt(n, w = null) {
+    const S = Game.Config.audio.samples, d = w ? w.distance : 0;
+    if (d > S.hurtHear) return;
+    const k = w ? this.gain('npcHurt') / (1 + d / 8) : 1, o = { pan: w ? w.pan : 0, cutoff: d ? this.muffle(d) : 0 };
+    const ok = this.sample('hit-' + n, { ...o, vol: this.gain('hit') * k, rate: this.jitter() });
+    if (!ok) { if (!w) this.tone(180, 0.12, 'sawtooth', 0.25); return; }
+    this.sample('pain-' + n, { ...o, vol: this.gain('pain') * k, delay: 0.04, rate: this.jitter() });
+  }
+  // 被击毙：重击 + 惨叫，过 fallDelay 秒倒地。w 同上（NPC）；玩家自己录音没下完时用合成的两声低音
+  death(w = null) {
+    const S = Game.Config.audio.samples, d = w ? w.distance : 0, pan = w ? w.pan : 0;
+    if (d > S.hurtHear) { this.bodyFall(d, pan); return; }
+    const k = w ? this.gain('npcHurt') / (1 + d / 8) : 1, cutoff = d ? this.muffle(d) : 0;
+    const hit = this.sample('death-hit', { vol: this.gain('deathHit') * k, pan, cutoff });
+    const cry = this.sample(this.variant('death-cry'), { vol: this.gain('deathCry') * k, pan, cutoff, delay: 0.05, rate: this.jitter() });
+    if (hit || cry || w) this.bodyFall(d, pan);
+    else { this.tone(300, 0.6, 'sawtooth', 0.3); this.tone(150, 0.9, 'sine', 0.3, 0.1); }
+  }
 
   // ---- 子弹和身体（#264，录音，没下完就不响） ----
   // 子弹打中墙、地面、道具：metal 金属表面换成"当"的一声。越远越轻越闷

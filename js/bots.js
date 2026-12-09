@@ -230,6 +230,7 @@ Game.Bots = (function () {
       this.health -= amount;
       this.model.hitFlash();
       if (this.health > 0) this.hitReaction(amount, hit);
+      if (this.health > 0) this.mgr.hurtSound(this, amount / Game.Config.bots.health);   // 中弹声：按掉血分档、按距离（#266）
 
       // 被敌人打了就警觉：转身找打自己的人（被自己人的雷炸到不算）
       const from = hit.attacker || (hit.byBot ? null : this.mgr.player);
@@ -255,7 +256,7 @@ Game.Bots = (function () {
         const helmet = head && hit.dir && this.model.detachHelmet ? this.model.detachHelmet() : null;
         if (helmet) this.mgr.effects.flyingProp(helmet.mesh, helmet.center, hit.dir, this.vel);
         this.model.die({ ...hit, vel: this.vel, colliders: this.mgr.colliders });
-        this.mgr.deathSound(this.pos);
+        this.mgr.deathSound(this);
         if (hit.point && hit.dir) this.mgr.effects.bloodBurst(hit.point, hit.dir, head);
         this.bleedTime = head ? 2.2 : 1.4;
         this.bleedRate = head ? 26 : 12;
@@ -1872,10 +1873,17 @@ Game.Bots = (function () {
       if (dist < S.whizRadius) this.audio.whiz(pan(_toEye), 1 - dist / S.whizRadius);
     }
 
-    // 有人阵亡倒地的声音（#264）：按离玩家的距离和方向
-    deathSound(pos) {
+    // 离玩家的距离和左右（NPC 中弹、阵亡的声音用）
+    earOf(pos) {
       const P = this.player, dx = pos.x - P.position.x, dz = pos.z - P.position.z;
-      this.audio.bodyFall(Math.hypot(dx, dz), -Math.sin(yawTo(dx, dz) - P.yaw));
+      return { distance: Math.hypot(dx, dz), pan: -Math.sin(yawTo(dx, dz) - P.yaw) };
+    }
+    // NPC 中弹没死（#266）：按掉血分档、连发合并，到点时按那时的距离和方向放
+    hurtSound(bot, frac) { this.audio.hurt(bot, frac, () => this.earOf(bot.pos)); }
+    // NPC 阵亡（#264、#266）：重击 + 惨叫 + 倒地，按离玩家的距离和方向；这段时间里没放的中弹声作废
+    deathSound(bot) {
+      this.audio.cancelHurt(bot);
+      this.audio.death(this.earOf(bot.pos));
     }
 
     // ---- 击杀和回合 ----

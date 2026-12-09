@@ -240,6 +240,7 @@ a64647ae90eaae64c6aa6401b934d307  sound/raw/Prepared SFX Library/Smith & Wesson 
 860c272b8036d0a1fc598aa5e7e11525  sound/raw/Prepared SFX Library/Tikka/W_29P.wav
 943e079d983cc7f1bc09b7de518d8cc6  sound/raw/Prepared SFX Library/Walther PPQ/X_31P.wav
 da6fe9fe657ad92f6f5e3c72b78d5a60  sound/raw/Prepared SFX Library/Walther PPQ/X_39P.wav
+0e53780b6e02595c16259963f92c90ca  sound/raw/sonniss/2016 Bottle Rocket Fx - Scream/Grunt_Pain_Male_BB_10_SCREAM LIBRARY_BRFX-004.wav
 41f7adc331e6aaaa2b58a58a4529c843  sound/raw/sonniss/2016 Pole Position Production -  Heckler & Koch HK416 5.56mm/HK_416_5.56mm_1m_left_off_axis_MKH416_clean_Six_shots_x_2.wav
 64ebe112dc9e34be7a9181c852cbb56d  sound/raw/sonniss/2016 Pole Position Production - AKM 7.62x39mm/AKM_7.62x39mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_1.wav
 6f04d7955e44ebea0752099d28acdf99  sound/raw/sonniss/2016 Pole Position Production - AKM 7.62x39mm/AKM_7.62x39mm_55m_in_front_off_axis_clean_Triple_shots_x_1.wav
@@ -249,6 +250,9 @@ ad1cd47df6b5b25b4803d9d810add008  sound/raw/sonniss/2016 Pole Position Productio
 a1da6e38c9d2bf9f41082812902f5cf3  sound/raw/sonniss/2016 Pole Position Production - Sig P229 9mm/SIG_P229_9mm_50m_behind_Ehrlund_R1_clean_Triple_shots_x_2.wav
 1ed9bde24c055d6162567cadea44a605  sound/raw/sonniss/2016 Pole Position Production - Various Gun Foley & Handling/Heckler_&_Koch_G36C_5.56mm_foley_close_up_MKH60_mag_in_&_out.wav
 d41d67ec4a2922685ca8f37cb504f8a5  sound/raw/sonniss/2016 Pole Position Production - Various Gun Foley & Handling/SAIGA-12_12g_solid_slug_foley_close_up_RSM191_R_cocking.wav
+05d3a367921ed3f9ff64cdb56573f0a4  sound/raw/sonniss/2016 SoundBits -  Just Gore _ Add On/Stab_Punch_Hit_136.wav
+7144e3bbbd3e054d3206b0117bb6bb73  sound/raw/sonniss/2016 SoundBits -  Screams & Shouts 2 - Humans/Male_Grunt-Shout_317.wav
+5f5e371c6f8e99bee84c6f57a14e47ab  sound/raw/sonniss/2016 SoundBits -  Screams & Shouts 2 - Humans/Male_Shout-of-Pain_132.wav
 6d8dd4dc1980b8db4a1fe8e4c0bff22d  sound/raw/sonniss/2016 Stuart Duffield - Bullet SFX/Bullet_Drop_Wood_04.wav
 be1576a7830a505433762bd7f76a439f  sound/raw/sonniss/2016 Stuart Duffield - Bullet SFX/ShotgunShell_Land_Concrete_02.wav
 b462de3158e5e74cea759e405942f06c  sound/raw/sonniss/2017 Gamemaster Audio -  Bullet Impact Sounds/bullet_flyby_fast_05.wav
@@ -258,9 +262,14 @@ b462de3158e5e74cea759e405942f06c  sound/raw/sonniss/2017 Gamemaster Audio -  Bul
 0121d3517ad04285ac9afcc1b02e72d4  sound/raw/sonniss/2017 Gamemaster Audio -  Explosion Sound Pack/explosion_far_distant_02.wav
 f06ed1fa7f60354cd17b13e25a822565  sound/raw/sonniss/2017 Gamemaster Audio -  Explosion Sound Pack/explosion_large_08.wav
 781df572c659cefb3efbfdadb7d65fe6  sound/raw/sonniss/2017 Gamemaster Audio -  Explosion Sound Pack/explosion_large_no_tail_03.wav
+60a7d14400e34ea657ccb185b889cb04  sound/raw/sonniss/2017 Gamemaster Audio -  Punch Sound Pack/punch_grit_wet_impact_05.wav
 5bb45649dd04447a0dc7f71387e653cf  sound/raw/sonniss/2017 Tovusound - Edward – Foleyart Collection Add-On Extended Footsteps/015_Foley_Footsteps_Asphalt_Boot_Walk_Fast_Run_Jog_Close.wav
+bd72ab3045d4fce452a67c260b52be95  sound/raw/sonniss/2018 Airborne Sound - Human/Scream,Male,Mid Thirties,Mouth Covered,Gasps,Fast,Shriek,Panic.wav
 1d7396e3cd6668056436bbb4a8b21298  sound/raw/sonniss/2018 Gamemaster Audio - Guns, Bullets and Explosions/bullet_flyby_fast_06.wav
 245e0bb72389fb890ee3217d4adc58ab  sound/raw/sonniss/2018 Gamemaster Audio - Guns, Bullets and Explosions/explosion_large_07.wav
 6e696fa813c0730df9400ba8b74d0d0b  sound/raw/sonniss/2018 Olivier Girardot - Guns & Explosions/Bullet Impact 22.wav
+8cbc0c3ea8e3ed54375df284c4abb37d  sound/raw/sonniss/2018 The Chris Alan - Hand-to-Hand Combat - Body Hits & Vocal Excursions/Hand-to-Hand Combat - Body Hits - Deep Punch 02.wav
+2a6fb561c461faa4051fe7c38b54d9e4  sound/raw/sonniss/2019 Articulated Sounds - Fight Vocalizations/EMOTE Joshua, Man, Pain Hurt Grunt Big 03.wav
 673427537a4d890c43a887d6efcd620d  sound/raw/sonniss/2019 Red Libraries - Bodyfall/RL_bodyfall_Concrete_Generic_Feet_Mid_Mono_Med_Impact_02.wav
 32129bd879b51d23713a8176d6dac387  sound/raw/sonniss/2019 Red Libraries - Bodyfall/RL_bodyfall_Dirt_M4_Close_Stereo_Hard_Impact_10.wav
+e50be4612dbfe4ac6bad9e2e4f75b454  sound/raw/sonniss/2019 Sound Spark LLC – Gore/Melee_Deep_Wound_05.wav

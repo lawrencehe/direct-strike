@@ -722,7 +722,8 @@ Game.Config = {
       dir: 'assets/sound/',
       files: ['ak-1', 'ak-2', 'ak-far', 'm4-1', 'm4-2', 'm4-far', 'pistol-1', 'pistol-2', 'pistol-far', 'sniper-1', 'sniper-2',
         'mag-out', 'mag-in', 'rack-back', 'rack-forward', 'frag', 'frag-2', 'frag-far', 'flash',
-        'impact-1', 'impact-2', 'impact-metal', 'whiz-1', 'whiz-2', 'body-hit', 'casing-1', 'casing-2', 'fall-1', 'fall-2',
+        'impact-1', 'impact-2', 'impact-metal', 'whiz-1', 'whiz-2', 'casing-1', 'casing-2', 'fall-1', 'fall-2',
+        'hit-1', 'hit-2', 'hit-3', 'hit-4', 'pain-1', 'pain-2', 'pain-3', 'pain-4', 'death-hit', 'death-cry-1', 'death-cry-2',
         'step-1', 'step-2', 'step-3', 'step-4'],
       gain: {
         shot: 0.9,         // 自己开枪（每把枪两发随机挑），再乘下面 soundGain 里这把枪的倍数
@@ -732,7 +733,11 @@ Game.Config = {
         flash: 1.2,        // 闪光弹，按距离衰减：× 1 / (1 + 距离 / 12)
         impact: 0.45,      // 子弹打中墙、地面、道具（#264）：自己打的和 NPC 打在你附近的，按距离衰减：× 1 / (1 + 距离 / 6)
         whiz: 0.7,         // NPC 的子弹从你耳边擦过（#264），越近越响
-        bodyHit: 0.7,      // 你中弹的"噗"（#264），叠在原来的提示音上
+        hit: 0.75,         // 中弹没死：肉体被击中的声音 hit-N（按 hurtTiers 分四档，#266）
+        pain: 0.6,         // 中弹没死：痛苦的人声 pain-N，档越高越痛苦（#266）
+        deathHit: 0.9,     // 被击毙：更重的击中声（#266）
+        deathCry: 0.75,    // 被击毙：惨叫（两种随机，#266），再过 fallDelay 秒倒地
+        npcHurt: 1.0,      // NPC 中弹 / 被击毙的声音再乘这个，并按距离衰减：× 1 / (1 + 距离 / 8)，远了也更闷（#266）
         casing: 0.25,      // 弹壳落地（#264）
         fall: 0.8,         // 有人阵亡倒地（#264），按距离衰减：× 1 / (1 + 距离 / 8)
         step: 1.6,         // 脚步录音（#264）：再乘 footstep.volume / ownVolume 和距离衰减
@@ -744,6 +749,10 @@ Game.Config = {
       whizRadius: 1.6,     // NPC 的子弹离你的头多近（米）算擦过耳边，响一声"咻"（#264）；打中你不响
       casingDelay: [0.35, 0.55],   // 开枪后多久听到弹壳落地（秒，随机）；狙击是拉栓退壳时（#264）
       fallDelay: 0.45,     // 阵亡后多久听到倒地（秒，布娃娃落地大概这么久）
+      // 中弹声分档（#266）：一次掉血占满血的比例，< 25% 第 1 档（轻伤），25% ~ 50% 第 2 档，50% ~ 75% 第 3 档，≥ 75% 第 4 档（重伤）
+      hurtTiers: [0.25, 0.5, 0.75],
+      hurtWindow: 0.2,     // 第一发中弹后这么多秒内的伤害加在一起，只放一次（连发扫到 3 发每发 10%，算一次 30%）；声音因此晚这么久（#266）
+      hurtHear: 40,        // NPC 中弹 / 被击毙离你超过这么远（米）听不到（#266）
       botRolloff: 8,       // NPC 枪声的距离衰减（米），越小远处越轻
       pitchJitter: 0.04,   // 每发音高随机抖动 ±4%，连发不机械
       muffle: [16000, 1500, 50],  // 远处变闷：低通截止频率从 0 米的 16000Hz 降到 50 米的 1500Hz（中间按指数过渡）

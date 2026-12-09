@@ -67,7 +67,20 @@ CLIPS = {
     'impact-metal': dict(src=lib(GM + 'Bullet Impact Sounds/bullet_impact_metal_heavy_08.wav'), at=0, dur=0.7, fade=0.3, hp=80, trigger=0.1),
     'whiz-1': dict(src=lib(GM + 'Bullet Impact Sounds/bullet_flyby_fast_05.wav'), at=0, dur=0.5, fade=0.15, hp=200, trigger=0.05, pre=0.01),
     'whiz-2': dict(src=lib('2018 Gamemaster Audio - Guns, Bullets and Explosions/bullet_flyby_fast_06.wav'), at=0, dur=0.5, fade=0.15, hp=200, trigger=0.05, pre=0.01),
-    'body-hit': dict(src=lib(GM + 'Bullet Impact Sounds/bullet_impact_body_thump_02.wav'), at=0, dur=0.4, fade=0.15, hp=40, trigger=0.1),
+    # ---- 中弹（#266）：按一次掉血的多少分四档（config.js 的 hurtTiers），每档一个击中声 hit-N + 一声人声 pain-N，越重越痛苦；
+    #      被击毙是重击 death-hit + 惨叫 death-cry（两种随机），再倒地（上面的 fall）。玩家和 NPC 共用 ----
+    'hit-1': dict(src=lib('2016 SoundBits -  Just Gore _ Add On/Stab_Punch_Hit_136.wav'), at=0, dur=0.45, fade=0.15, hp=40, trigger=0.1),
+    'hit-2': dict(src=lib(GM + 'Bullet Impact Sounds/bullet_impact_body_thump_02.wav'), at=0, dur=0.4, fade=0.15, hp=40, trigger=0.1),
+    'hit-3': dict(src=lib(GM + 'Punch Sound Pack/punch_grit_wet_impact_05.wav'), at=0, dur=0.45, fade=0.15, hp=40, trigger=0.1),
+    'hit-4': dict(src=lib('2018 The Chris Alan - Hand-to-Hand Combat - Body Hits & Vocal Excursions/Hand-to-Hand Combat - Body Hits - Deep Punch 02.wav'), at=0, dur=0.21, fade=0.08, hp=40, trigger=0.1),
+    'pain-1': dict(src=lib('2016 Bottle Rocket Fx - Scream/Grunt_Pain_Male_BB_10_SCREAM LIBRARY_BRFX-004.wav'), at=0, dur=0.45, fade=0.12, hp=80, trigger=0.1, pre=0.01),   # 轻伤：短促的一声"呃"
+    'pain-2': dict(src=lib('2019 Articulated Sounds - Fight Vocalizations/EMOTE Joshua, Man, Pain Hurt Grunt Big 03.wav'), at=0, dur=0.55, fade=0.15, hp=80, trigger=0.05, pre=0.01),   # 闷哼
+    'pain-3': dict(src=lib('2016 SoundBits -  Screams & Shouts 2 - Humans/Male_Grunt-Shout_317.wav'), at=0, dur=0.8, fade=0.25, hp=80, trigger=0.15, pre=0.02),   # 带喊的痛哼；开头 0.15 秒慢慢起来的气声切掉，反应要即时
+    'pain-4': dict(src=lib('2016 SoundBits -  Screams & Shouts 2 - Humans/Male_Shout-of-Pain_132.wav'), at=0, dur=0.9, fade=0.3, hp=80, trigger=0.05, pre=0.01),   # 重伤：痛喊
+    'death-hit': dict(src=lib('2019 Sound Spark LLC – Gore/Melee_Deep_Wound_05.wav'), at=0, dur=1.2, fade=0.5, hp=40, trigger=0.1),
+    # 惨叫：Airborne Sound 的男声惊叫（捂着嘴、倒抽气），文件里三段，取前两段
+    'death-cry-1': dict(src=lib('2018 Airborne Sound - Human/Scream,Male,Mid Thirties,Mouth Covered,Gasps,Fast,Shriek,Panic.wav'), at=0, dur=0.9, fade=0.25, hp=80, trigger=0.1, pre=0.01),
+    'death-cry-2': dict(src=lib('2018 Airborne Sound - Human/Scream,Male,Mid Thirties,Mouth Covered,Gasps,Fast,Shriek,Panic.wav'), at=1.05, dur=0.5, fade=0.2, hp=80, trigger=0.1, pre=0.01),
     # ---- 弹壳落地（自己开枪后）、倒地（有人阵亡） ----
     'casing-1': dict(src=lib('2016 Stuart Duffield - Bullet SFX/Bullet_Drop_Wood_04.wav'), at=0, dur=0.5, fade=0.2, hp=300, rate=1.15, trigger=0.1),
     'casing-2': dict(src=lib('2016 Stuart Duffield - Bullet SFX/ShotgunShell_Land_Concrete_02.wav'), at=0, dur=0.4, fade=0.15, hp=300, rate=1.3, trigger=0.1),
