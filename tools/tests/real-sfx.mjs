@@ -63,6 +63,17 @@ for (const f of files.filter((f) => /^(ak|m4|pistol|sniper)-|^frag|^flash/.test(
   const min = /-far$/.test(f) ? -24 : -21;
   if (i) check(i.db300 >= min, `${f} 响度 ≥ ${min} dBFS`, i);
 }
+// 5d. 自己开枪干脆、不拖（#274）：50ms 一格量响度，最后一格还在峰值 20 dB（狙击 30 dB）以内的时间不超过 0.3 秒（狙击 0.4 秒）。
+//     原来步枪 / 手枪 0.4 ~ 0.55 秒、狙击（30 dB）0.5 秒，步枪 0.1 秒一发时尾巴叠在一起发糊；NPC 的 -far 录音不管（远处的回声是故意留的）
+const ring = await p.evaluate(() => Object.fromEntries(Object.entries(game.audio.buffers).filter(([k]) => /^(ak|m4|pistol|sniper)-\d$/.test(k)).map(([k, b]) => {
+  const d = b.getChannelData(0), w = Math.round(b.sampleRate * 0.05), env = [];
+  for (let i = 0; i + w <= d.length; i += w) { let s = 0; for (let j = i; j < i + w; j++) s += d[j] * d[j]; env.push(10 * Math.log10(s / w + 1e-12)); }
+  const pk = Math.max(...env), db = k.startsWith('sniper') ? 30 : 20;
+  let last = 0; env.forEach((e, i) => { if (e >= pk - db) last = i; });
+  return [k, +((last + 1) * 0.05).toFixed(2)];
+})));
+for (const [k, t] of Object.entries(ring)) check(t <= (k.startsWith('sniper') ? 0.4 : 0.3), `自己开枪 ${k} 收得干脆，不拖尾（#274）`, { 秒: t });
+
 // 7. 结尾 20ms 是静音（v0.97 的立体声 mp3 结尾有满幅尖峰，#264）
 const tails = await p.evaluate(() => Object.fromEntries(Object.entries(game.audio.buffers).map(([k, b]) => {
   let m = 0;
@@ -109,8 +120,46 @@ const boom = await p.evaluate(() => {
   game.audio.explosion(2); game.audio.explosion(45); game.audio.flashBang(5);
   return played.map((x) => ({ name: x.name, cutoff: Math.round(x.cutoff), vol: +x.vol.toFixed(3) }));
 });
-check(/^frag(-2)?$/.test(boom[0] && boom[0].name) && boom[1] && boom[1].name === 'frag-far' && boom[2] && boom[2].name === 'flash', '手雷、闪光放爆炸录音，远处的手雷换远爆录音', boom);
+check(/^frag(-2)?$/.test(boom[0] && boom[0].name) && /^frag(-2)?$/.test(boom[1] && boom[1].name) && boom[2] && boom[2].name === 'frag-far' && boom[3] && boom[3].name === 'flash',
+  '手雷、闪光放爆炸录音，远处的手雷在爆炸声上叠远爆录音（#272：只叠不换）', boom);
 check(boom[1] && boom[1].cutoff < boom[0].cutoff && boom[1].vol < boom[0].vol, '远处的爆炸更闷更轻', boom.slice(0, 2));
+
+// 5c. 手雷响度跨过 fragFar 不突降（#272）：把 explosion() 实际放的录音按它的参数离线混出来，量最响 0.3 秒。
+//     除了全频，再模拟笔记本 / 手机扬声器（200Hz 以下放不出来，两级高通）：v0.98 远处换成几乎全是低频的远爆录音，小扬声器上一下轻了约 15 dB
+const loud = await p.evaluate(async () => {
+  const a = game.audio, F = Game.Config.audio.samples.fragFar;
+  async function render(fn, hp) {
+    played.length = 0; fn();
+    const list = played.filter((x) => x.ok).map((x) => ({ ...x, rate: 1 }));   // 去掉音高抖动，两次可比
+    const len = Math.max(...list.map((x) => a.buffers[x.name].length));
+    const oc = new OfflineAudioContext(1, len, a.buffers[list[0].name].sampleRate);
+    for (const x of list) {
+      const s = oc.createBufferSource(); s.buffer = a.buffers[x.name]; let n = s;
+      if (x.cutoff) { const f = oc.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = x.cutoff; n = n.connect(f); }
+      for (let i = 0; hp && i < 2; i++) { const h = oc.createBiquadFilter(); h.type = 'highpass'; h.frequency.value = hp; n = n.connect(h); }
+      const g = oc.createGain(); g.gain.value = x.vol; n.connect(g).connect(oc.destination); s.start();
+    }
+    const d = (await oc.startRendering()).getChannelData(0), w = Math.round(oc.sampleRate * 0.3);
+    let best = 0, acc = 0;
+    for (let i = 0; i < d.length; i++) { acc += d[i] * d[i]; if (i >= w) acc -= d[i - w] * d[i - w]; if (i >= w - 1) best = Math.max(best, acc / w); }
+    return +(10 * Math.log10(best + 1e-12)).toFixed(1);
+  }
+  // 近爆两种随机挑：固定成 frag，两边比的是同一段
+  const v = a.variant; a.variant = (n) => (n === 'frag' ? 'frag' : v.call(a, n));
+  const out = {};
+  for (const hp of [0, 200]) {
+    const k = hp ? 'small' : 'full';
+    out[k] = { before: await render(() => a.explosion(F - 0.5), hp), after: await render(() => a.explosion(F + 0.5), hp),
+      far45: await render(() => a.explosion(45), hp), gun45: await render(() => a.botShot(0, 45, 'ak'), hp) };
+  }
+  a.variant = v;
+  return out;
+});
+for (const k of ['full', 'small']) {
+  const L = loud[k], name = k === 'full' ? '全频' : '模拟小扬声器';
+  check(L.after >= L.before - 2, `${name}：手雷跨过 fragFar 响度不突降（#272）`, L);
+  check(L.far45 >= L.gun45, `${name}：45 米外的手雷不比同距离 NPC 枪声轻（#272）`, L);
+}
 
 // 6. 新加的音效（#264）
 const extra = await p.evaluate(() => {

@@ -323,10 +323,14 @@ Game.Audio = class Audio {
   cash()     { this.tone(1700, 0.05, 'sine', 0.15); this.tone(2550, 0.1, 'sine', 0.13, 0.05); }   // 买到东西 / 拿到赏金
   bounce(v)  { this.click(0, Math.min(0.35, 0.05 + v * 0.03)); }
 
-  // 手雷：近处两种爆炸随机挑，远了换成远处的爆炸录音（#264）
+  // 手雷：两种爆炸随机挑，按距离变轻变闷；远了再叠一层远处的爆炸录音当回声（#264）。
+  // 远爆录音不能替换近爆：它的能量几乎全在 200Hz 以下，笔记本 / 手机扬声器放不出来，换过去就一下听不见了（#272）
   explosion(distance) {
-    const name = distance > Game.Config.audio.samples.fragFar && this.buffers['frag-far'] ? 'frag-far' : this.variant('frag');
-    if (this.sample(name, { vol: this.gain('explosion') / (1 + distance / 10), cutoff: this.muffle(distance), rate: this.jitter() })) return;
+    const o = { cutoff: this.muffle(distance), rate: this.jitter() }, k = 1 / (1 + distance / 10);
+    if (this.sample(this.variant('frag'), { ...o, vol: this.gain('explosion') * k })) {
+      if (distance > Game.Config.audio.samples.fragFar) this.sample('frag-far', { ...o, vol: this.gain('explosionFar') * k });
+      return;
+    }
     const vol = 1.4 / (1 + distance / 10);
     this.noiseBurst(1200, 80, 0.9, vol);
     this.tone(90, 0.7, 'sine', vol * 0.8);
