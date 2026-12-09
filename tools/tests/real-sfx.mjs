@@ -63,6 +63,17 @@ for (const f of files.filter((f) => /^(ak|m4|pistol|sniper)-|^frag|^flash/.test(
   const min = /-far$/.test(f) ? -24 : -21;
   if (i) check(i.db300 >= min, `${f} 响度 ≥ ${min} dBFS`, i);
 }
+// 5d. 自己开枪干脆、不拖（#274）：50ms 一格量响度，最后一格还在峰值 20 dB（狙击 30 dB）以内的时间不超过 0.3 秒（狙击 0.4 秒）。
+//     原来步枪 / 手枪 0.4 ~ 0.55 秒、狙击（30 dB）0.5 秒，步枪 0.1 秒一发时尾巴叠在一起发糊；NPC 的 -far 录音不管（远处的回声是故意留的）
+const ring = await p.evaluate(() => Object.fromEntries(Object.entries(game.audio.buffers).filter(([k]) => /^(ak|m4|pistol|sniper)-\d$/.test(k)).map(([k, b]) => {
+  const d = b.getChannelData(0), w = Math.round(b.sampleRate * 0.05), env = [];
+  for (let i = 0; i + w <= d.length; i += w) { let s = 0; for (let j = i; j < i + w; j++) s += d[j] * d[j]; env.push(10 * Math.log10(s / w + 1e-12)); }
+  const pk = Math.max(...env), db = k.startsWith('sniper') ? 30 : 20;
+  let last = 0; env.forEach((e, i) => { if (e >= pk - db) last = i; });
+  return [k, +((last + 1) * 0.05).toFixed(2)];
+})));
+for (const [k, t] of Object.entries(ring)) check(t <= (k.startsWith('sniper') ? 0.4 : 0.3), `自己开枪 ${k} 收得干脆，不拖尾（#274）`, { 秒: t });
+
 // 7. 结尾 20ms 是静音（v0.97 的立体声 mp3 结尾有满幅尖峰，#264）
 const tails = await p.evaluate(() => Object.fromEntries(Object.entries(game.audio.buffers).map(([k, b]) => {
   let m = 0;

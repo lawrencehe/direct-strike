@@ -30,23 +30,29 @@ def lib(p): return os.path.join(LIB, p)
 
 # 每段：src 文件；at 在这个时间之后找起音（第一个超过 trigger × 之后 dur 秒内峰值的采样）；dur 保留多长；fade 结尾淡出多长；
 # pre 起音前留多少；peak 峰值归一化到多少 dBFS（默认 PEAK_DB）；hp 高通（Hz）；comp 峰值压缩 (阈值, 压缩比)，不写不压；rate 变速（也变调）。
+# decay：(hold, tau) 起音后 hold 秒保持原样，之后乘 exp(-(t - hold) / tau)，在 loud 之后做（不影响响度拉齐时找的限幅阈值）。
 # loud：起音后 300ms 的响度目标（dBFS）。有的近处录音只有开头几毫秒的"啪"特别尖，归一化后整体很轻；用快速恢复的限幅把尖峰压下去、整体抬到这个响度。
 # head：连发录音里只有最后一发后面没被下一发盖住，别的发只取开头 head 秒，接上 tail_at 那一发的尾巴（交叉淡化）。
 GUN = dict(hp=40, loud=-16, fade=0.25)   # 几把枪起音后的响度拉齐，谁更响在 config.js 的 soundGain 里调
+# 自己开枪：起音后只保留 0.10 秒原样，之后按时间常数 0.07 秒指数衰减（decay），收得干脆（#274）。
+# 原来 0.2 ~ 0.35 秒内响度几乎不降（场地回声 + loud 压了开头的"啪"、相对抬高了后面），步枪 0.1 秒一发时 4 ~ 5 发的尾巴叠在一起发糊。
+# 负责人从 0.15 / 0.10 / 0.06 秒三档里选了 0.10。狙击是"重炮"，保留时间 ×1.5、衰减 ×2，留住尾音。NPC 的 -far 录音不加：远处的回声就是"远"的感觉
+OWN = dict(GUN, decay=(0.10, 0.07), dur=0.6)
+SNIPER = dict(GUN, decay=(0.15, 0.14), dur=1.2, fade=0.4)
 CLIPS = {
     # ---- 自己开枪：近处麦克风，每把枪两发随机挑 ----
     # AK：AKM 7.62x39，三连发（0.14 / 0.37 / 0.57 秒）。ak-1 用第三发（尾巴完整），ak-2 用第二发的开头接第三发的尾巴
-    'ak-1': dict(GUN, src=lib(PP + 'AKM 7.62x39mm/AKM_7.62x39mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_1.wav'), at=0.5, dur=1.0),
-    'ak-2': dict(GUN, src=lib(PP + 'AKM 7.62x39mm/AKM_7.62x39mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_1.wav'), at=0.3, dur=1.0, head=0.17, tail_at=0.5),
+    'ak-1': dict(OWN, src=lib(PP + 'AKM 7.62x39mm/AKM_7.62x39mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_1.wav'), at=0.5),
+    'ak-2': dict(OWN, src=lib(PP + 'AKM 7.62x39mm/AKM_7.62x39mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_1.wav'), at=0.3, head=0.17, tail_at=0.5),
     # M4：HK416 5.56（M4 的同口径同类枪），六连发（约 0.23 秒一发）。m4-1 用第六发，m4-2 用第五发的开头接第六发的尾巴
-    'm4-1': dict(GUN, src=lib(PP + ' Heckler & Koch HK416 5.56mm/HK_416_5.56mm_1m_left_off_axis_MKH416_clean_Six_shots_x_2.wav'), at=1.05, dur=0.9),
-    'm4-2': dict(GUN, src=lib(PP + ' Heckler & Koch HK416 5.56mm/HK_416_5.56mm_1m_left_off_axis_MKH416_clean_Six_shots_x_2.wav'), at=0.85, dur=0.9, head=0.17, tail_at=1.05),
+    'm4-1': dict(OWN, src=lib(PP + ' Heckler & Koch HK416 5.56mm/HK_416_5.56mm_1m_left_off_axis_MKH416_clean_Six_shots_x_2.wav'), at=1.05),
+    'm4-2': dict(OWN, src=lib(PP + ' Heckler & Koch HK416 5.56mm/HK_416_5.56mm_1m_left_off_axis_MKH416_clean_Six_shots_x_2.wav'), at=0.85, head=0.17, tail_at=1.05),
     # 手枪：SIG P229 9mm，两组三连发，各取最后一发
-    'pistol-1': dict(GUN, src=lib(PP + 'Sig P229 9mm/SIG_P229_9mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_2.wav'), at=0.8, dur=0.9),
-    'pistol-2': dict(GUN, src=lib(PP + 'Sig P229 9mm/SIG_P229_9mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_2.wav'), at=3.7, dur=0.9),
+    'pistol-1': dict(OWN, src=lib(PP + 'Sig P229 9mm/SIG_P229_9mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_2.wav'), at=0.8),
+    'pistol-2': dict(OWN, src=lib(PP + 'Sig P229 9mm/SIG_P229_9mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_2.wav'), at=3.7),
     # 狙击：Barrett M98B .338 Lapua 栓动狙击枪，2 米外，比步枪重得多
-    'sniper-1': dict(GUN, src=lib(PP + 'Barrett M98B .338 Lapua/Barrett_M98B_.338_Lapua_2m_right_MKH60_clean_Single_shots_x_17.wav'), at=2.9, dur=1.9, fade=0.5),
-    'sniper-2': dict(GUN, src=lib(PP + 'Barrett M98B .338 Lapua/Barrett_M98B_.338_Lapua_2m_right_MKH60_clean_Single_shots_x_17.wav'), at=6.9, dur=1.9, fade=0.5),
+    'sniper-1': dict(SNIPER, src=lib(PP + 'Barrett M98B .338 Lapua/Barrett_M98B_.338_Lapua_2m_right_MKH60_clean_Single_shots_x_17.wav'), at=2.9),
+    'sniper-2': dict(SNIPER, src=lib(PP + 'Barrett M98B .338 Lapua/Barrett_M98B_.338_Lapua_2m_right_MKH60_clean_Single_shots_x_17.wav'), at=6.9),
     # ---- NPC 开枪：同一次射击 50 米外的麦克风（自带远处的回声），取最后一发 ----
     'ak-far': dict(GUN, src=lib(PP + 'AKM 7.62x39mm/AKM_7.62x39mm_55m_in_front_off_axis_clean_Triple_shots_x_1.wav'), at=0.42, dur=1.4, fade=0.4, peak=-3),   # 立体声的尖峰转 mp3 后冒出 2 dB 多，多留余量
     'm4-far': dict(GUN, src=lib(PP + 'Heckler & Koch G36C 5.56mm/Heckler_&_Koch_G36C_5.56mm_50m_behind_Ehrlund_R2_clean_Six_shots_x_1.wav'), at=1.45, dur=1.4, fade=0.4),
@@ -160,6 +166,12 @@ def to_loud(y, target):
     return best
 
 
+def decay(y, on, hold, tau):
+    """起音（第 on 个采样）后 hold 秒保持原样，之后按时间常数 tau 指数衰减，把场地回声收掉（#274）。"""
+    t = (np.arange(len(y)) - on) / RATE - hold
+    return y * np.exp(-np.maximum(t, 0) / tau)[:, None]
+
+
 def fade(y, c):
     """开头 2ms 淡入防爆音，结尾按 fade 淡出到静音。"""
     fi = int(0.002 * RATE)
@@ -185,6 +197,7 @@ def build(name, c):
     if c.get('hp'): y = highpass(y, c['hp'])
     if c.get('comp'): y = comp(norm(y, 0), *c['comp'])
     if c.get('loud'): y = to_loud(y, c['loud'])
+    if c.get('decay'): y = decay(y, on, *c['decay'])
     y = norm(fade(y, c), c.get('peak', PEAK_DB))
     stereo = y.shape[1] == 2
     out = os.path.join(OUT, name + '.mp3')
