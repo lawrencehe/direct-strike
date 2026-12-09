@@ -23,6 +23,7 @@ Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收
   出租方的账号和软件还在那台机器上，磁盘 245 GB、空着约 87 GB（我们的目录占 3.8 GB，2026-12-06 体检）；那边只放公开仓库的代码，不放部署密钥和 GitHub 令牌。
 - 负责人的 Google Drive（5 TB）有一个项目文件夹，做开发机和负责人之间的中转：负责人在 `inbox/` 给大文件，Claude 把要大家看的模型出预览图和转台视频放 `share/`，Blender 地图工具放 `mapkit/`（#151）；
   各资产的原始大文件（`assets-src/**/raw/`，约 950 MB）不进 git、放云盘 `assets-raw/`，参考图也在云盘 `refer/`，都用 `tools/drive.sh` 同步（#135、#136）。资产总表在 `assets-src/README.md`。
+- 负责人常开好几个会话并行开发：开发、测试可以并行，发布排队，`ship.sh` / `deploy.sh` 用全机共用的发布锁一个一个来（`tools/deploy-lock.sh`，#263）。
 - Claude Code 里常用流程都是斜杠命令，可以带参数（`/deploy`、`/rollback v0.50`、`/analyze <编号>`…），速查表在 `docs/tools.md`（#127）。
 - 真机问题靠开发者模式录数据上传（`devmode.md`）。画面有问题时让玩家上传前勾"附带设备信息"（默认不勾），能看到浏览器、屏幕、显卡、CPU 核数和内存；IP、语言、位置一律不收（#17）。
 

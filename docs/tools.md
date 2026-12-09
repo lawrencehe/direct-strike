@@ -145,7 +145,8 @@ node tools/verify.mjs                                 # 验证游戏
 node tools/tests/<需求>.mjs                           # 某个需求的针对性测试（见 docs/testing.md）
 tools/mac.sh node tools/run-tests.mjs                  # 全套回归测试 + 性能预算，在 Mac 上约 3 分钟；ship.sh 推送前自动跑（#180）
 tools/mac.sh node tools/tri-report.mjs                 # 三角面统计：每类道具多少面、几个机位一帧画多少、阴影占多少（#238，docs/performance.md）
-tools/ship.sh -v v0.13 -m 提交信息文件 -c 6 --tag      # 提交、建 PR 并入 main、部署、打 tag、建 Release（见 docs/workflow.md）
+tools/ship.sh -v v0.13 -m 提交信息文件 -c 6 --tag      # 提交、建 PR 并入 main、部署、打 tag、建 Release（见 docs/workflow.md）；别的会话在发布时排队等（#263）
+tools/deploy-lock.sh 命令 参数…                      # 拿着全机共用的发布锁运行一条命令（回滚部署旧 tag 时用，#263）
 node tools/map-check.mjs [--map 文件]                 # 检查地图，生成俯视图（格式见 docs/maps.md）
 node tools/glb.mjs info 文件.glb                       # 查看模型
 node tools/glb.mjs optimize 输入.glb 输出.glb --drop TPose
@@ -320,7 +321,7 @@ SEEDS=42,7 tools/colab/triposg.sh …                                        # �
 | `assets-raw/` | 各资产的 `raw/`，路径和 `assets-src/` 一样（清单 `assets-src/raw.md5`，规则见 `assets-src/README.md`） | `tools/drive.sh push` |
 | `refer/` | 参考图和草图，按 `guns/`、`props/<名字>/`、`ui/`、`brand/`、`feedback/` 分类；开发机的 `refer/` 是副本 | 负责人放；`drive.sh refer push` |
 | `inbox/` | 负责人给 Claude 的文件（下载的模型、录屏、素材库） | 负责人 |
-| `outbox/` | Claude 给负责人的文件（地图俯视图、截图），只负责人看 | Claude，`drive.sh outbox` |
+| `outbox/` | Claude 给负责人的大文件（50 MB 以上）或要长期留的文件，只负责人看；要确认的小文件（预览图、截图、样音）直接发负责人的消息通道 | Claude，`drive.sh outbox` |
 | `share/<名字>/` | 给朋友看的：预览图、转台视频、glb | Claude，**只在负责人说要分享时** |
 | `colab/` | Colab 任务的大输出（需要时） | Claude |
 | `mapkit/` | Blender 地图工具的扩展仓库：`ds_mapkit-vX.Y-日期-时间.zip`（只留最新一个）、`index.json`、`安装说明.txt`；负责人的 Drive 桌面版同步到本地，Blender 从这里装和一键更新（#151，`blender-maps.md`） | Claude，`drive.sh mapkit`（`deploy.sh` 发布后自动调，内容没变不传） |
