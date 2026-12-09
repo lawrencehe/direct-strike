@@ -3,6 +3,8 @@
 # 流程约定见 docs/workflow.md，Claude Code 里是 /deploy。需要 gh 已登录（gh auth status）。
 # 输出尽量少：每步一行，出错才打印细节。
 #
+# 多个会话同时跑时排队（tools/deploy-lock.sh，#263）：提交完就排队，前面的做完才合并 main、测试、上线。
+#
 # 用法：tools/ship.sh [-v vX.Y] [-m 提交信息文件] [-c 6,27] [--tag] [--no-deploy] [--no-pr] [--live-verify] [--skip-verify] [--skip-tests]
 #   -v vX.Y          发版：把 README.md 标题和 index.html 的 <small> 改成这个版本号
 #   -m 文件          提交信息（首行 "vX.Y：摘要"，版本号必须和 README 一致）。工作区没改动时可省略
@@ -36,6 +38,7 @@ while [ $# -gt 0 ]; do
 done
 die() { echo "✗ $*"; exit 1; }
 SITE=https://game.lightup.host
+source tools/deploy-lock.sh   # 发布排队锁（#263）
 if [ $PR = 1 ]; then
   gh auth status >/dev/null 2>&1 || die "gh 没登录（gh auth login），或者加 --no-pr 走本地合并"
   REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner) || die "gh 读不到仓库信息"
@@ -72,6 +75,18 @@ else
   fi
   git commit -q -F "$MSG"
   echo "✓ 提交 $(git log --oneline -1)"
+fi
+
+# ---- 发布排队（#263）----
+# 上面的提交和本地 verify 各会话可以并行；从这里起（合并 main → 回归测试 → 推送 → 合并 PR → 部署 → tag → 关 issue）一次只能一个。
+# 回归测试也在锁里：测过的就是合并了最新 main、马上要上线的代码，不会被排在前面刚上线的改动绕过去。锁到脚本退出才放
+deploy_lock "ship.sh $CUR（分支 $BR，$(pwd)）" || die "没排上发布队（已经提交，没推送）：前面的发布做完后再跑一次"
+# 并行开发的两个会话可能定了同一个新版本号：排在前面的已经用它发布了（有了 tag），这里停下换号，不然 tag 打不上、线上版本号重复
+if [ $TAG = 1 ]; then
+  git fetch -q --tags origin
+  if OLD=$(git rev-parse -q --verify "refs/tags/$CUR^{commit}") && ! git merge-base --is-ancestor HEAD "$OLD"; then
+    die "版本 $CUR 已经被别的发布用了（tag 在 $(git rev-parse --short "$OLD")）：用 -v 换下一个版本号再跑（已经提交，没推送）"
+  fi
 fi
 
 # ---- 3a. 先把 main 合进分支（#47）----
@@ -119,13 +134,21 @@ run_tests() {
   local changed out rc=0
   changed=$(git diff --name-only origin/main...HEAD)   # 先读进变量：pipefail 下 git diff | grep -q 会被 SIGPIPE 误判（#85 同类）
   if [ -z "$changed" ] || ! grep -qvE '^(docs/|\.claude/|.*\.md$)' <<<"$changed"; then echo "· 跳过回归测试（只改了文档）"; return 0; fi
-  echo "· 回归测试（tools/regress.sh，Colab 约 15 分钟，退到 astra 约 40 分钟）…"
-  out=$(tools/regress.sh 2>&1) || rc=$?
+  # 边跑边打印（#281）：每个测试跑完打一行，完整输出存 tools/out/ship-regress.log；以前收进变量跑完才出，Colab 上 15 分钟没动静像卡住了。
+  # 9>&-：不把发布锁的文件描述符传给 regress.sh，它万一留下后台进程也不会一直占着锁（#263）
+  echo "· 回归测试（tools/regress.sh，Colab 约 15 分钟，退到 astra 约 40 分钟），每跑完一个打一行："
+  local log=tools/out/ship-regress.log; mkdir -p tools/out
+  set +e
+  tools/regress.sh 9>&- 2>&1 | tee "$log" \
+    | grep --line-buffered -E '^(✓|✗|·) |^     FAIL|^\[regress\] |^\[colab\] (开机|没改|开不了|colab|代码传|环境没|没拿回|没有)|槽位都在用|独占' \
+    | sed -u 's/^/    /'
+  rc=${PIPESTATUS[0]}
+  set -e
+  out=$(cat "$log")
   local where; where=$(echo "$out" | grep '^\[regress\] 执行机' | tail -1 | sed 's/^\[regress\] //')
   if [ $rc = 0 ]; then echo "✓ 回归测试：$(echo "$out" | grep '^回归测试' | tail -1 | sed 's/^回归测试：//')（$where）"; return 0; fi
-  echo "$out" | grep -vE '^\[(astra|macmini|colab)\]|^✓' | tail -30
-  [ $rc = 1 ] && die "回归测试没通过（已经提交，没推送）：修好再跑；$where"
-  die "回归测试没跑成（退出码 $rc，Colab 和 astra 都不行？）：按 docs/testing.md 的\"回归测试\"排查，在别处跑完全套再加 --skip-tests"
+  [ $rc = 1 ] && die "回归测试没通过（已经提交，没推送）：修好再跑；$where，完整输出在 $log"
+  die "回归测试没跑成（退出码 $rc，Colab 和 astra 都不行？）：按 docs/testing.md 的\"回归测试\"排查，在别处跑完全套再加 --skip-tests；输出在 $log"
 }
 
 # ---- 3. 并入 main 并推送（分支也推，分支不删） ----

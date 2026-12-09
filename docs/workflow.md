@@ -73,6 +73,18 @@
 
 **分支不删除**，本地和远端都保留，留着完整的开发历史。直接在 `main` 上做的小改动没有 PR，提交信息里写 `#N` 关联 issue 就行。
 
+**开发、测试并行，发布排队**（#263，负责人定的）：常开好几个会话并行开发，写代码、本地 verify、Mac 上跑测试都可以同时做；
+发布（合并 main、推送、部署、打 tag）一次只能一个，并行发布会同时合并 main、同时 rsync 线上目录、同时重载 Caddy，tag 和版本号也会打架。
+`tools/deploy-lock.sh` 是一把全机共用的锁（`~/.cache/direct-strike/deploy.lock`，所有 worktree 共用）：
+- `ship.sh` 提交完就排队，拿到锁才做 合并 main → 回归测试 → 推送 → 合并 PR → 部署 → tag / Release → 关 issue，脚本退出才放。
+  回归测试也在锁里，测过的就是合并了最新 `main`、马上要上线的代码。排队时打印"⏳ 发布排队：前面是谁（版本、分支、目录、开始时间）"，轮到了打印"✓ 轮到发布了"。
+  一次发布约 20 分钟（大半是回归测试：Colab 约 15 分钟，退到 astra 约 40 分钟，#271），排在第三个就要等四十分钟上下，**在 Claude Code 里跑 `ship.sh` 要给足超时**（`/deploy` 里写了）。
+  默认最多等 150 分钟（`DEPLOY_LOCK_WAIT` 秒），超了报错退出、什么都没推送。回归测试每跑完一个打一行，排队、测试中都看得到进度（#281）。锁的行为有测试：`tools/tests/deploy-lock.mjs`。
+- 拿到锁后发现自己的新版本号已经被前面的发布用了（tag 已存在），`ship.sh` 停下，换下一个版本号再跑。
+- `deploy.sh` 单独跑也排队；`ship.sh` 里调用时不重复拿锁。回滚部署旧 tag 用 `tools/deploy-lock.sh "$WT/deploy.sh"` 包一层（旧版本的 `deploy.sh` 没有锁）。
+- 进程退出（包括会话崩溃、被杀）锁自动释放。卡住时看 `~/.cache/direct-strike/deploy.lock.who` 写的进程号还在不在。
+- 不要绕开它手动 `git push origin main`、手动跑 `rsync` 发布。
+
 **同时做两个需求时用 `git worktree` 分开目录**（`/issue` 每个 issue 一个，见上；手动的例如 `git worktree add ../direct-strike-v0.27 -b v0.27-xxx main`）。
 同一个目录里两个会话同时改，`ship.sh` 的 `git add -A` 会把另一个会话没做完的改动一起提交（v0.23、v0.26 都出过）。
 

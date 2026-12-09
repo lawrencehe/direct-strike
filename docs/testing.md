@@ -87,7 +87,8 @@ node tools/run-tests.mjs --list                  # 看会跑哪些
 Colab 怎么跑、要多久、Blender 什么时候装，见 `tools.md` 的"Colab GPU"。
 `tools/tests/` 里新加的 `.mjs` 自动进全跑，不用登记；只出图不判断的（`sandbag-ghost*`）、要特定环境只能手动跑的（`mac-link`：要从开发机真连 Mac，#199）、特别慢的、只能在某个平台跑的写在脚本开头的 `SUITE` 里。
 
-**上线前自动跑**：`ship.sh`（`/deploy`）合并 `main` 之后、推送之前调 `tools/regress.sh` 跑全套，不过就停下、不推送；只改了文档跳过。
+**上线前自动跑**：`ship.sh`（`/deploy`）排上发布队、合并 `main` 之后、推送之前调 `tools/regress.sh` 跑全套，不过就停下、不推送；只改了文档跳过。
+每个测试跑完就打一行（`✓ / ✗ 名字 几秒`），完整输出存 `tools/out/ship-regress.log`（#281）；Colab 那边的输出要 `PYTHONUNBUFFERED=1`，不然 `colab` 命令行接到管道时攒着不出。
 哪台都没跑成时它会停下并提示：查 Colab 登录（`colab --auth=adc whoami`）和 `ssh astra`，或者 `tools/regress.sh --on local` 在本机跑完，结果写进提交说明，再加 `--skip-tests` 重跑 `ship.sh`。
 
 **发现新问题就补测试**（负责人定的规则，#180）：修 bug、或者在别的需求里撞见问题时，先判断这个问题能不能用脚本自动复现——
@@ -167,6 +168,7 @@ astra 上整套约 39 分钟（大多数一个 40 ~ 100 秒），只在 Colab �
 | `tools/tests/map-layout.mjs` | #180：`maps/` 每张地图跑一遍 `tools/map-check.mjs`（点位不卡、走得到） |
 | `tools/tests/perf-budget.mjs` | #180：性能预算（见上面"性能预算"） |
 | `tools/tests/tires.mjs` | #219、#224：轮胎障碍物用模型、不超过 0.72 米、两侧留路、重开一局摆法一样 |
+| `tools/tests/deploy-lock.mjs` | #263：发布排队锁。临时锁文件上同时起 3 个任务严格一个接一个、后来的打印"⏳ 发布排队"；拿着锁的进程里再调用不死锁；排队超时报错、不执行命令。纯 bash，约 10 秒 |
 | `tools/tests/cover.mjs` | #224：下蹲掩体蹲着被挡住、站起来露出来（`maps.md` 的"掩体和障碍物"） |
 
 ```bash

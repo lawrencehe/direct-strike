@@ -165,7 +165,8 @@ node tools/tests/<需求>.mjs                           # 某个需求的针对�
 tools/regress.sh                                       # 全套回归测试 + 性能预算，Colab 约 15 分钟（跑不成退 astra）；ship.sh 推送前自动跑（#180、#271）
 tools/run.sh node tools/tri-report.mjs                 # 三角面统计：每类道具多少面、几个机位一帧画多少、阴影占多少（#238，docs/performance.md）
 tools/colab/fps.sh                                     # 在 Colab 的 T4 上和 main 比渲染开销（#271）
-tools/ship.sh -v v0.13 -m 提交信息文件 -c 6 --tag      # 提交、建 PR 并入 main、部署、打 tag、建 Release（见 docs/workflow.md）
+tools/ship.sh -v v0.13 -m 提交信息文件 -c 6 --tag      # 提交、建 PR 并入 main、部署、打 tag、建 Release（见 docs/workflow.md）；别的会话在发布时排队等（#263）
+tools/deploy-lock.sh 命令 参数…                      # 拿着全机共用的发布锁运行一条命令（回滚部署旧 tag 时用，#263）
 node tools/map-check.mjs [--map 文件]                 # 检查地图，生成俯视图（格式见 docs/maps.md）
 node tools/glb.mjs info 文件.glb                       # 查看模型
 node tools/glb.mjs optimize 输入.glb 输出.glb --drop TPose

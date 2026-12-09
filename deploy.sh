@@ -5,6 +5,9 @@
 # 改完代码想上线，跑一遍这个脚本就行。静态文件 rsync 完立刻生效，不用重启。
 set -euo pipefail
 cd "$(dirname "$0")"
+# 发布排队（#263）：同一时间只能有一个发布；ship.sh 里调用时它已经拿着锁，这里不重复拿
+source tools/deploy-lock.sh
+deploy_lock "deploy.sh（$(pwd)）" || exit 1
 SITE=/home/donkey/fps-site
 API=/home/donkey/fps-api
 CONF=/home/donkey/fps-conf          # fps-game 的 Caddyfile 放这里（固定路径，见 deploy/compose.yaml）

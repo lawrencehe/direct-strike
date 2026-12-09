@@ -19,7 +19,8 @@ argument-hint: "[vX.Y]"
 V=v0.50   # 换成参数
 git rev-parse -q --verify "refs/tags/$V" >/dev/null || { echo "没有 $V 这个 tag"; git tag --sort=-v:refname | head; }
 WT=$(mktemp -d)/rollback-$V
-git worktree add -q --detach "$WT" "$V" && "$WT/deploy.sh"; git worktree remove --force "$WT"
+# 用当前仓库的发布锁包一层（#263）：别的会话在发布就排队等；旧版本的 deploy.sh 自己没有锁
+git worktree add -q --detach "$WT" "$V" && tools/deploy-lock.sh "$WT/deploy.sh"; git worktree remove --force "$WT"
 ```
 
 部署完按下面"验证"检查，页面里的版本号应该是 `$V`。

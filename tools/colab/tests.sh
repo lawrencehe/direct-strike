@@ -9,6 +9,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 GPU=${GPU:-T4}
+export PYTHONUNBUFFERED=1   # colab 命令行是 Python，输出接到管道时会攒着不出；ship.sh 要边跑边打印（#281）
 C="colab --auth=adc"; S=tests-$(date +%H%M%S)-$$
 OUT=tools/out/colab/tests
 TMP=$(mktemp -d)
@@ -36,6 +37,7 @@ fi
 git ls-files -z -co --exclude-standard | while IFS= read -r -d '' f; do [ -f "$f" ] && printf '%s\0' "$f"; done \
   | tar -czf "$TMP/head.tgz" --null -T -
 T0=$(date +%s)
+echo "[colab] 开机、装环境（约 1.5 ~ 3 分钟，装 Blender 约 6 分钟）…" >&2
 $C new -s "$S" --gpu "$GPU" >&2 || fail "开不了 $GPU 会话（显卡暂时没有？换 GPU=L4 试，或者用 astra）"
 $C upload -s "$S" "$TMP/head.tgz" /content/head.tgz >&2 || fail "代码传不上去"
 $C exec -s "$S" --timeout 0 --env "NO_BLENDER=$([ "$need" = 1 ] && echo 0 || echo 1)" -f tools/colab/web_setup.py || fail "环境没装好"
