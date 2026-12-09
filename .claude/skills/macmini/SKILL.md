@@ -1,12 +1,14 @@
 ---
 name: macmini
-description: Mac mini 执行机的一切：体检（SSH 连接复用、Mac 的 CPU / 内存 / 磁盘、OSS 密钥和传输速度）、OSS 密钥丢了或失效时恢复和换新、常驻连接、mac.sh 连不上或变慢时排查。负责人问"Mac mini 能不能用 / 资源还够吗 / 测一下延迟 / OSS 不可用 / 没有 OSS 密钥 / mac.sh 很慢 / ssh macmini 超时"，或者 mac.sh 报错时用。
+description: Mac mini 执行机（暂时下线）的一切：体检（SSH 连接复用、Mac 的 CPU / 内存 / 磁盘、OSS 密钥和传输速度）、OSS 密钥丢了或失效时恢复和换新、常驻连接、mac.sh 连不上或变慢时排查。负责人问"Mac mini 能不能用 / 资源还够吗 / 测一下延迟 / OSS 不可用 / 没有 OSS 密钥 / mac.sh 很慢 / ssh macmini 超时"，或者 mac.sh 报错时用。
 argument-hint: "[体检 | 密钥 | 连接 | 出了什么问题]"
 ---
 
 # Mac mini
 
-日常的 verify、测试、Blender 渲染都在 Mac mini 上跑（`tools/mac.sh …`）。和它有关的东西都收在一处：
+**暂时下线**（#271）：日常的执行机现在是 astra、全套测试和比帧率在 Colab（`docs/tools.md` 的"执行机怎么选"）。负责人说 Mac 恢复了：先体检，
+都正常再把 `tools/runners.conf` 的 `RUN_ON` 改回 `mac`、`TESTS_ON` 前面加上 `mac`，提交（`docs/macmini.md` 开头那段跟着改）。
+在线时日常的 verify、测试、Blender 渲染都在 Mac mini 上跑（`tools/mac.sh …`）。和它有关的东西都收在一处：
 入口 `tools/mac.sh`，脚本在 `tools/macmini/`，文档 `docs/macmini.md`（机器、常驻连接、一条 SSH 做完、OSS 中转、OSS 密钥、Tailscale、体检阈值、出问题对照表都在那里）。
 动手前先读 `docs/macmini.md` 里和这次有关的那一节。
 
@@ -40,7 +42,7 @@ tools/mac.sh doctor --quick    # 只看连接、资源、密钥，约 5 秒；�
 
 ## 连不上时
 
-`ssh macmini` 超时、体检"SSH 往返"✗：退到 astra（`tools/astra.sh …`）继续干活，告诉负责人 Mac 连不上；`tailscale status` 看 Mac 在不在线。不重启、不改 Mac 上出租方账号的任何东西。
+`ssh macmini` 超时、体检"SSH 往返"✗：退到 astra（`tools/run.sh --on astra …`）继续干活，告诉负责人 Mac 连不上；`tailscale status` 看 Mac 在不在线。不重启、不改 Mac 上出租方账号的任何东西。
 
 ## 规矩
 
