@@ -58,6 +58,8 @@ tools/setup.sh
 
 ## 生成参考图（codex，#173）
 
+除了给 Tripo 当参考图，codex 生成的图也直接当贴图用：破损的形状（弹孔、碎玻璃）代码画不像，生成图再抠出来贴（卡车，#268，做法见 `art-sources.md` 的"旧和破是两层"）。
+
 给 Tripo / TripoSG 用的参考图由 Claude 写提示词生成：**优先本机的 `codex`，其次 `agy`**（Antigravity CLI，负责人的 Pro 会员）。
 `codex` 生成（它自带生图工具，图存在 `~/.codex/generated_images/`，提示词里写好保存路径它会自己拷过去）。
 先出一张侧视图当基准，确认了再把它当参考图出其他视角，这样各视角是同一辆车：
