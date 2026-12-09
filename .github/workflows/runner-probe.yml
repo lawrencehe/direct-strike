@@ -1,5 +1,7 @@
-# 试 GitHub Actions 托管执行机当第三种执行机（#284）：有没有 GPU、verify 能不能跑、要多久。
-# 仓库公开，日志和附件别人也看得到：这里只放游戏截图和测速数字，不碰录像数据和密钥。
+# 试 GitHub Actions 托管执行机当第三种执行机（#284）。
+# 第一轮（GPU 探测 + verify 计时）已有结论：macOS 有 Metal 虚拟 GPU，Linux 是软件渲染。
+# 第二轮：macOS 上（1）全套回归测试能不能跑完、多久；（2）render-bench 帧耗时稳不稳——同一台连跑 3 次（A/A 对比）、3 台分别跑（看机器之间差多少）。
+# 仓库公开，日志和附件别人也看得到：这里只放测试日志和测速数字，不碰录像数据和密钥。
 name: 执行机探测
 on:
   workflow_dispatch:
@@ -7,12 +9,32 @@ on:
     branches: [gh-runner-probe-284]
     paths: ['.github/workflows/runner-probe.yml', 'tools/gpu-probe.mjs']
 jobs:
-  probe:
+  tests:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: 装工具和浏览器
+        working-directory: tools
+        run: npm ci && npx playwright install chromium
+      - name: 全套回归测试（mapkit 要 Blender，这轮先跳过）
+        run: |
+          s=$(date +%s)
+          node tools/run-tests.mjs --skip mapkit || echo "有测试失败，退出码 $?"
+          echo "全套用时 $(( $(date +%s) - s )) 秒"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tests-macos
+          path: tools/out/tests/
+  bench:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+        n: [1, 2, 3]
+    runs-on: macos-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -20,25 +42,13 @@ jobs:
         with: { node-version: 22 }
       - name: 装工具和浏览器
         working-directory: tools
+        run: npm ci && npx playwright install chromium
+      - name: render-bench 连跑 3 次（同一份代码，看自己跟自己差多少）
         run: |
-          npm ci
-          if [ "$RUNNER_OS" = Linux ]; then npx playwright install --with-deps chromium webkit; else npx playwright install chromium webkit; fi
-      - name: 机器信息
-        run: |
-          uname -a; node -v
-          if [ "$RUNNER_OS" = macOS ]; then sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType || true; else nproc; free -g; lspci | grep -i -E 'vga|3d' || true; fi
-      - name: GPU 探测
-        run: node tools/gpu-probe.mjs --browsers chromium,webkit
-      - name: verify（计时）
-        continue-on-error: true
-        run: |
-          s=$(date +%s)
-          node tools/verify.mjs --modes menu,duel,squad --sizes 1280x720,1920x1080
-          echo "verify 用时 $(( $(date +%s) - s )) 秒"
+          mkdir -p tools/out/bench
+          for r in 1 2 3; do node tools/render-bench.mjs --passes 5 --json tools/out/bench/run$r.json; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: probe-${{ matrix.os }}
-          path: |
-            tools/out/gpu-probe.json
-            tools/out/verify/
+          name: bench-${{ matrix.n }}
+          path: tools/out/bench/
