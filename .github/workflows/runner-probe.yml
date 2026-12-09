@@ -1,0 +1,44 @@
+# 试 GitHub Actions 托管执行机当第三种执行机（#284）：有没有 GPU、verify 能不能跑、要多久。
+# 仓库公开，日志和附件别人也看得到：这里只放游戏截图和测速数字，不碰录像数据和密钥。
+name: 执行机探测
+on:
+  workflow_dispatch:
+  push:
+    branches: [gh-runner-probe-284]
+    paths: ['.github/workflows/runner-probe.yml', 'tools/gpu-probe.mjs']
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: 装工具和浏览器
+        working-directory: tools
+        run: |
+          npm ci
+          if [ "$RUNNER_OS" = Linux ]; then npx playwright install --with-deps chromium webkit; else npx playwright install chromium webkit; fi
+      - name: 机器信息
+        run: |
+          uname -a; node -v
+          if [ "$RUNNER_OS" = macOS ]; then sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType || true; else nproc; free -g; lspci | grep -i -E 'vga|3d' || true; fi
+      - name: GPU 探测
+        run: node tools/gpu-probe.mjs --browsers chromium,webkit
+      - name: verify（计时）
+        continue-on-error: true
+        run: |
+          s=$(date +%s)
+          node tools/verify.mjs --modes menu,duel,squad --sizes 1280x720,1920x1080
+          echo "verify 用时 $(( $(date +%s) - s )) 秒"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.os }}
+          path: |
+            tools/out/gpu-probe.json
+            tools/out/verify/
