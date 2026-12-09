@@ -31,6 +31,11 @@ Game.Input = class Input {
         if (!e.repeat) this.finishCapture(e.code === 'Escape' ? null : e.code);
         return;
       }
+      // 对局里（锁着鼠标，或全屏接管了键盘）拦下浏览器的快捷键（#277）：Ctrl 是蹲键，蹲着按 R 换弹就是 Ctrl+R 刷新页面，
+      // Ctrl+D 收藏、Ctrl+S 保存、Ctrl+F 查找、F5 刷新、Alt 弹菜单……都不能让浏览器处理。
+      // Ctrl+W / T / N / Tab 这几个浏览器保留的组合键 preventDefault 拦不住，只有全屏的 Keyboard Lock 能拦（syncKeyboardLock），
+      // 没有 Keyboard Lock 时靠 beforeunload 弹"确定离开吗"兜底（见下面）。开发者面板的 Ctrl+Shift+= 在别的监听里，照常能用
+      if ((this.locked || this.keyboardLocked) && Game.Input.isBrowserShortcut(e)) e.preventDefault();
       if (!this.locked) return;
       // 接管键盘后（见 syncKeyboardLock）短按 Esc 不再由浏览器处理，自己解锁鼠标进暂停，全屏保留。
       // 没接管时浏览器已经处理了，这里再调一次也没有副作用
@@ -108,6 +113,27 @@ Game.Input = class Input {
       if (this.onLockError) this.onLockError();
     });
     document.addEventListener('fullscreenchange', () => { this.syncKeyboardLock(); this.settleFullscreen(); });
+
+    // 对局中关闭 / 刷新页面先确认（#277）：离开首页以后（简报、战斗、暂停、结算）都算，回到首页就不拦
+    window.addEventListener('beforeunload', (e) => {
+      if (!Game.Config.view.leaveConfirm || !Game.Input.inMatch()) return;
+      e.preventDefault();
+      e.returnValue = '';   // 老版本 Chrome 要设这个才弹
+    });
+  }
+
+  // 现在是不是在对局里（离开了首页和首次加载页）
+  static inMatch() {
+    const s = document.body.dataset.screen;
+    return !!s && s !== 'home' && s !== 'boot';
+  }
+
+  // 这个按键浏览器有自己的用途、对局里要拦下来（#277）：带 Ctrl / Alt 的组合键、单按 Alt（Windows 上激活菜单栏）、F5 刷新、F3 查找。
+  // 不拦 F11（玩家自己切全屏）和 F12（开发者工具）
+  static isBrowserShortcut(e) {
+    if (e.metaKey) return false;   // ⌘ 组合键在 Mac 上交给系统，见下面的 ⌘ 处理
+    if (e.ctrlKey || e.altKey) return true;
+    return e.code === 'F5' || e.code === 'F3';
   }
 
   // 把按住的键全部放开（失去焦点、解锁鼠标、按了 ⌘ 时）。开发者模式的按键记录也听这个事件
@@ -291,7 +317,7 @@ Game.Input.STORAGE_KEY = 'fps.keys.v1';   // 项目改名前的键名，不要�
 // 设置界面里显示的动作顺序和中文名
 Game.Input.ACTIONS = [
   ['forward', '前进'], ['back', '后退'], ['left', '左移'], ['right', '右移'],
-  ['jump', '跳跃'], ['crouch', '下蹲（按住）'], ['sprint', '奔跑（按住）'],
+  ['jump', '跳跃'], ['crouch', '下蹲（按住）'], ['walk', '慢走 / 静步（按住）'], ['sprint', '奔跑（按住）'],
   ['fire', '射击 / 投掷'], ['aim', '开镜（狙击枪）'], ['reload', '换弹'],
   ['slotRifle', '主武器'], ['slotPistol', '手枪'], ['slotFrag', '手雷'], ['slotFlash', '闪光弹'], ['slotSmoke', '烟雾弹'],
   ['lastWeapon', '上一把武器'], ['buy', '购买（在出生点）'], ['quickBuy', '快捷购买（在出生点）'], ['resetStats', '重置统计（训练场）'],

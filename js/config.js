@@ -20,7 +20,8 @@ Game.Config = {
     weaponFov: 60,         // 枪模单独使用的视野，避免枪被拉伸
     mouseSensitivity: 0.0022,  // 鼠标灵敏度：每移动 1 像素转多少弧度
     fullscreen: true,      // 进入战斗时自动全屏，首页不全屏（浏览器规定必须由点击触发；玩家可在设置里关掉）
-    keyboardLock: true,    // 全屏时接管键盘（Chrome / Edge）：短按 Esc 只暂停不退全屏，长按才退；浏览器快捷键（Ctrl/⌘+W 等）不生效
+    keyboardLock: true,    // 全屏时接管键盘（Chrome / Edge）：短按 Esc 只暂停不退全屏，长按才退；浏览器快捷键（Ctrl+W 关标签页、Ctrl+T、Ctrl+Tab 等）全部不生效（#277）
+    leaveConfirm: true,    // 对局中（离开首页以后）关闭或刷新页面先弹"确定离开吗"：没有 Keyboard Lock 的浏览器（Firefox、Safari）或窗口模式下误按 Ctrl+W 的兜底（#277）
     blurPauseDelay: 0.3,   // 窗口失去焦点多久（秒）还没回来就自动暂停（Mac 上 ⌘+空格 弹出聚焦搜索时）
     lockRetryDelay: 0.15,  // 锁定鼠标被浏览器拒绝后，隔多久（秒）自动再试一次
   },
@@ -31,6 +32,7 @@ Game.Config = {
     radius: 0.3,           // 身体半宽（碰撞盒）
     walkSpeed: 5.0,        // 走路速度 m/s
     sprintSpeed: 7.5,      // 奔跑速度 m/s
+    slowWalkSpeed: 2.6,    // 按住 Shift 慢走（静步）的速度 m/s，没有脚步声，和 CS 一样约走路的一半（#277）
     crouchSpeed: 2.6,      // 下蹲时的移动速度 m/s
     crouchHeight: 1.1,     // 下蹲时的身高（碰撞盒）
     crouchEyeHeight: 1.0,  // 下蹲时眼睛离地高度
@@ -699,7 +701,7 @@ Game.Config = {
     showHitboxes: false,   // 调试用：显示头/身/腿的判定盒
   },
 
-  // 脚步声（#216，bots.js 的 updateSteps）：玩家听得到所有人的，NPC 听得到敌人的。蹲着走没有声音
+  // 脚步声（#216，bots.js 的 updateSteps）：玩家听得到所有人的，NPC 听得到敌人的。蹲着走、玩家按住 Shift 慢走（#277）没有声音
   footstep: {
     minSpeed: 1,           // 慢过这个速度（米/秒）不响
     stride: [0.8, 0.2],    // 一步多长（米）= 前一个 + 后一个 × 速度
@@ -799,8 +801,9 @@ Game.Config = {
     left:       ['KeyA'],
     right:      ['KeyD'],
     jump:       ['Space'],
-    crouch:     ['ShiftLeft', 'ShiftRight'],
-    sprint:     ['CapsLock'],   // 浏览器里 Ctrl+W 会关标签页、Alt 会弹菜单，所以不用它们
+    crouch:     ['ControlLeft', 'ControlRight'],   // 和 CS / Valorant 一样 Ctrl 蹲。蹲着按 W 就是 Ctrl+W：全屏时 Keyboard Lock 接管，不会关标签页（#277）
+    walk:       ['ShiftLeft', 'ShiftRight'],       // 按住慢走（静步）：慢、没有脚步声（#277）
+    sprint:     ['CapsLock'],
     fire:       ['Mouse0'],
     aim:        ['Mouse2'],     // 开镜（只有带瞄准镜的枪：狙击枪）
     reload:     ['KeyR'],

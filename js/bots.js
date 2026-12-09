@@ -1607,7 +1607,7 @@ Game.Bots = (function () {
         if (!this.active || this.phase !== 'fighting' || this.ghost(a)) return;
         for (const b of this.bots) if (b.alive && b.team !== a.team) b.hearStep(a.position, a, radius);
       };
-      walk(P, P.onGround && P.crouchT < 0.5);
+      walk(P, P.onGround && P.crouchT < 0.5 && !P.slowWalk);   // 按住 Shift 慢走也没有（#277）
       for (const b of this.bots) walk(b, !b.climb && b.onGround && b.crouchT < 0.5);   // 蹲着走没有脚步声（#223）
     }
 
