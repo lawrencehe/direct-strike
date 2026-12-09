@@ -323,7 +323,7 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
     枪声、换弹、爆炸、脚步据此退回原来的合成声，所以网络慢或下载失败也照样有声音；#264 新加的几种（弹着点、擦耳、弹壳、倒地、中弹）没有合成声，没下完就不响。
     `variant(名字)` 在 `名字-1`、`名字-2`… 里随机挑一个已经解码好的（只认数字后缀，`impact` 不会挑到 `impact-metal`）。
   - 自己开枪：`config.loadout` 里每把枪的 `sound` 是录音前缀，`<sound>-1 / -2` 随机挑一发、音高抖 ±4%，音量 = `gain.shot` × `soundGain[sound]`（狙击更响，#260）；NPC 开枪放 `<sound>-far`（中距录音，自带回声尾巴），
-    按距离衰减音量、加低通变闷（`audio.samples.muffle`），并分左右声道。爆炸同样按距离变闷，超过 `fragFar` 米换成远处的爆炸录音（#264）。
+    按距离衰减音量、加低通变闷（`audio.samples.muffle`），并分左右声道。爆炸同样按距离变闷，超过 `fragFar` 米再叠一层远处的爆炸录音当回声（#264）。**只能叠、不能换**：远爆录音的能量几乎全在 200Hz 以下，笔记本 / 手机扬声器放不出来，换过去在小扬声器上一下轻了约 15 dB，扔远一点就像没声（#272）；挑远处版本的录音时先看它 200Hz 以上还剩多少（`tools/tests/real-sfx.mjs` 按模拟小扬声器量跨过 `fragFar` 的响度）。
   - 子弹和身体（#264）：自己的子弹打中墙 / 地面 / 道具，`weapon.addDecal` 调 `impactSound`（金属表面换"当"的一声，按镜头左右分声道）；开枪后 `casingDelay` 秒弹壳落地（栓动枪在拉栓退壳时）。
     NPC 的子弹走 `bots.fireRay` → `bulletSounds`：打在离你 `impactHear` 米内的墙上有声；弹道上离你眼睛最近的点在起点和终点之间、离你不到 `whizRadius` 米就"咻"一声（打中你的不响，走中弹声）。
     有人阵亡（NPC 在 `Bot.takeDamage` 里、玩家在 `audio.death`）过 `fallDelay` 秒放倒地声。
