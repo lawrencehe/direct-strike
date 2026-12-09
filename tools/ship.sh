@@ -14,7 +14,7 @@
 #                    加了 --tag 时还会建 GitHub Release；同名 Milestone 的 issue 都关了就关掉 Milestone
 #   --live-verify    部署后再用无头浏览器验证线上（慢，约 1 分钟）
 #   --skip-verify    跳过本地 verify（只改了文档时会自动跳过）
-#   --skip-tests     跳过推送前的回归测试（只改了文档时会自动跳过）。只在 Mac 连不上、已经在别处跑过全套时用，跑过的结果写进提交说明
+#   --skip-tests     跳过推送前的回归测试（只改了文档时会自动跳过）。只在 tools/regress.sh 哪台都跑不成、已经在别处跑过全套时用，跑过的结果写进提交说明
 set -euo pipefail
 # SHIP_DIR：要发布的仓库目录，默认是脚本所在的仓库
 cd "${SHIP_DIR:-$(dirname "$0")/..}"
@@ -110,19 +110,22 @@ sync_main() {
   echo "✓ 合并 main 进分支，自动解决了：$fixed"
 }
 
-# ---- 3b. 回归测试（#180）：推送前在 Mac mini 上把 tools/tests/ 全跑一遍（含性能预算），不过就不推送 ----
-# 比的是和 origin/main 的差别：只改了文档就跳过。约 4 分钟（含同步）
+# ---- 3b. 回归测试（#180）：推送前把 tools/tests/ 全跑一遍（含性能预算），不过就不推送 ----
+# 在哪跑由 tools/regress.sh 按 tools/runners.conf 定（现在 Colab 优先、跑不成退 astra，#271）。约 15 分钟（astra 约 40 分钟）
+# 比的是和 origin/main 的差别：只改了文档就跳过
 run_tests() {
   git fetch -q origin main
   if [ $SKIPT = 1 ]; then echo "· 跳过回归测试（--skip-tests）"; return 0; fi
   local changed out rc=0
   changed=$(git diff --name-only origin/main...HEAD)   # 先读进变量：pipefail 下 git diff | grep -q 会被 SIGPIPE 误判（#85 同类）
   if [ -z "$changed" ] || ! grep -qvE '^(docs/|\.claude/|.*\.md$)' <<<"$changed"; then echo "· 跳过回归测试（只改了文档）"; return 0; fi
-  out=$(tools/mac.sh node tools/run-tests.mjs 2>&1) || rc=$?
-  if [ $rc = 0 ]; then echo "✓ 回归测试：$(echo "$out" | grep '^回归测试' | sed 's/^回归测试：//')"; return 0; fi
-  echo "$out" | grep -vE '^\[macmini\]|^✓' | tail -30
-  [ $rc = 1 ] && die "回归测试没通过（已经提交，没推送）：修好再跑；完整输出在 tools/out/mac/tests/logs/"
-  die "回归测试没跑成（Mac mini 连不上？退出码 $rc）：在 astra 或本机跑完全套（docs/testing.md）再加 --skip-tests"
+  echo "· 回归测试（tools/regress.sh，Colab 约 15 分钟，退到 astra 约 40 分钟）…"
+  out=$(tools/regress.sh 2>&1) || rc=$?
+  local where; where=$(echo "$out" | grep '^\[regress\] 执行机' | tail -1 | sed 's/^\[regress\] //')
+  if [ $rc = 0 ]; then echo "✓ 回归测试：$(echo "$out" | grep '^回归测试' | tail -1 | sed 's/^回归测试：//')（$where）"; return 0; fi
+  echo "$out" | grep -vE '^\[(astra|macmini|colab)\]|^✓' | tail -30
+  [ $rc = 1 ] && die "回归测试没通过（已经提交，没推送）：修好再跑；$where"
+  die "回归测试没跑成（退出码 $rc，Colab 和 astra 都不行？）：按 docs/testing.md 的\"回归测试\"排查，在别处跑完全套再加 --skip-tests"
 }
 
 # ---- 3. 并入 main 并推送（分支也推，分支不删） ----

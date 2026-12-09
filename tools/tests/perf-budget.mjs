@@ -2,10 +2,11 @@
 //   1. 首次下载：打开网页（首页）请求了哪些文件；点"进入战斗"（对决）又请求了哪些。按文件原大小加起来（线上 gzip 后更小，偏保守），
 //      清单 manifest.json 是现算的，不算
 //   2. 三角面、绘制次数：对决里几个固定机位各画一帧，取最大的（世界 + 手里的枪两遍加起来）
-//   3. 帧率：只在 Mac mini 上查（真 GPU）；开发机、astra 是软件渲染，数字没意义，只打印
+//   3. 帧率：只在 Mac mini 上查（真 GPU，暂时下线）；Colab 的 T4 是真 GPU 但 2 核 CPU、数字跳得厉害，只打印（比帧率用 tools/colab/fps.sh，#271）；
+//      开发机、astra 是软件渲染，数字没意义，只打印
 // 上限 = 现在的数 + 一些余量。真要加东西超了预算：先想办法省（压缩、减面、合并绘制），省不下来再和负责人商量调上限，
 // 改了上限写进提交说明（docs/testing.md 的"性能预算"）。
-// 用法（在仓库根目录）：node tools/tests/perf-budget.mjs        Mac 上：tools/mac.sh node tools/tests/perf-budget.mjs
+// 用法（在仓库根目录）：node tools/tests/perf-budget.mjs        在执行机上：tools/run.sh node tools/tests/perf-budget.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -102,7 +103,7 @@ const fps = await page.evaluate(() => new Promise((resolve) => {
 }));
 const gpu = await page.evaluate(() => { const gl = game.renderer.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : '?'; });
 if (process.platform === 'darwin') check(fps >= BUDGET.macFps, `Mac 上对决平均帧率 ≥ ${BUDGET.macFps}`, { fps, gpu });
-else console.log(`帧率 ${fps}（${gpu}，软件渲染，不查）`);
+else console.log(`帧率 ${fps}（${gpu}，${process.env.DS_GPU ? 'Colab，数字跳得厉害' : '软件渲染'}，不查）`);
 
 check(problems.length === 0, '没有报错、没有请求失败', problems.slice(0, 3));
 await browser.close(); server.close();

@@ -75,16 +75,20 @@ await g.close();
 ## 回归测试（一键全跑，#180）
 
 ```bash
-tools/mac.sh node tools/run-tests.mjs            # 在 Mac mini 上把 tools/tests/ 逐个跑一遍，约 3 分钟
-node tools/run-tests.mjs --only ladder,npc-nav   # 只跑几个；--skip 排除；--list 看会跑哪些
+tools/regress.sh                                 # 在执行机上把 tools/tests/ 逐个跑一遍：Colab 约 15 分钟，跑不成自动退 astra（约 40 分钟）
+tools/regress.sh --only ladder,npc-nav           # 只跑几个；--skip 排除（参数原样给 run-tests.mjs）
+tools/regress.sh --on astra                      # 指定执行机：colab | astra | mac | local
+node tools/run-tests.mjs --list                  # 看会跑哪些
 ```
 
 `tools/run-tests.mjs` 一个一个跑（不并行），每个打一行"通过 / 失败、几项、几秒"，失败的列出 FAIL 那几行；
-完整输出在 `tools/out/tests/logs/<名字>.log`（Mac 上跑的拷回 `tools/out/mac/tests/logs/`），汇总在 `summary.json`。有失败退出码 1。
+完整输出在 `tools/out/tests/logs/<名字>.log`（执行机上跑的拷回 `tools/out/<colab|astra|mac>/tests/logs/`，`regress.sh` 最后一行写明），汇总在 `summary.json`。有失败退出码 1。
+在哪跑看 `tools/runners.conf` 的 `TESTS_ON`（现在 `colab astra`，#271）：`regress.sh` 按顺序试，前一台**没跑成**（开不了机、没登录、连不上，退出码 3 / 255）才换下一台；**测试失败就是失败**，不换机器重跑。
+Colab 怎么跑、要多久、Blender 什么时候装，见 `tools.md` 的"Colab GPU"。
 `tools/tests/` 里新加的 `.mjs` 自动进全跑，不用登记；只出图不判断的（`sandbag-ghost*`）、要特定环境只能手动跑的（`mac-link`：要从开发机真连 Mac，#199）、特别慢的、只能在某个平台跑的写在脚本开头的 `SUITE` 里。
 
-**上线前自动跑**：`ship.sh`（`/deploy`）合并 `main` 之后、推送之前在 Mac 上跑全套，不过就停下、不推送；只改了文档跳过。
-Mac 连不上时它会停下并提示：在 astra 或本机跑完全套，结果写进提交说明，再加 `--skip-tests` 重跑 `ship.sh`。
+**上线前自动跑**：`ship.sh`（`/deploy`）合并 `main` 之后、推送之前调 `tools/regress.sh` 跑全套，不过就停下、不推送；只改了文档跳过。
+哪台都没跑成时它会停下并提示：查 Colab 登录（`colab --auth=adc whoami`）和 `ssh astra`，或者 `tools/regress.sh --on local` 在本机跑完，结果写进提交说明，再加 `--skip-tests` 重跑 `ship.sh`。
 
 **发现新问题就补测试**（负责人定的规则，#180）：修 bug、或者在别的需求里撞见问题时，先判断这个问题能不能用脚本自动复现——
 能复现的（逻辑、数值、状态、碰撞、界面流程）就补一条检查，放进相关主题的测试（没有合适的就新建一个），先看它在修之前失败、修好后通过；
@@ -102,24 +106,27 @@ Mac 连不上时它会停下并提示：在 astra 或本机跑完全套，结果
 | 进入对决再下载 | 50000 KB（负责人定，#222） | 26780 KB | 点"进入战斗"后请求的文件，含开打后后台预载的其余 NPC 形象（不影响开打等待） |
 | 一帧三角面 | 45 万 | 38.0 万（#238 减面后；之前 64.5 万、上限 65 万，明细 `performance.md`） | 对决里 4 个机位各画一帧（世界 + 手里的枪），取最大。**不算 NPC**（#224）：对决里 NPC 出生点随机，进不进镜头一个人加阴影差 6 万多面，同一份代码量出 60.7 ~ 67.4 万、时过时不过 |
 | 一帧绘制次数 | 500 | 420 ~ 435 | 同上 |
-| Mac 上帧率 | ≥ 50 | 60（无头浏览器封顶） | 对决里真实循环跑 5 秒；开发机、astra 软件渲染不查 |
+| Mac 上帧率 | ≥ 50 | 60（无头浏览器封顶） | 对决里真实循环跑 5 秒；只在 Mac 上查（暂时下线）；Colab 的数字跳得厉害、开发机和 astra 是软件渲染，都只打印 |
 
 三角面和绘制次数不算 NPC（#224），不随 NPC 的随机形象、枪和出生点浮动。加东西超了：先省（压缩贴图、减面、合并绘制），省不下来和负责人商量调上限，改了写进提交说明。
-帧率这一项只能拦下明显的退化；影响性能的改动照样要按 `workflow.md` 的第 2 步在 Mac 上和 `main` 比帧率。
+帧率这一项只能拦下明显的退化（Mac 下线期间不查）；影响性能的改动照样要按 `workflow.md` 的第 2 步用 `tools/colab/fps.sh` 和 `main` 比。
 
 ## 留在仓库里的测试
 
 需要反复跑的测试放 `tools/tests/`，按主题起名，登记到下表（放进去就自动进全跑），PR 的验证里写上跑过哪个。
-**默认在 Mac mini 上跑**（`tools/mac.sh node tools/tests/xxx.mjs`，#176，见 `macmini.md`），开发机的 CPU 留给写代码；Mac 连不上时在 astra 上跑（`tools/astra.sh …`，#158）。
-**并行交给 `mac.sh` / `astra.sh`**：它们按槽位限流（Mac 同时 3 个、astra 2 个，#253，满了排队，`tools.md` 的"astra"），几个会话各跑各的就行；**开发机上别自己并行**：没有 GPU，软件渲染一张截图在负载高时要上百秒，几个 Chromium 一起跑会互相拖到超时（#90 踩过）。量帧率的（全套回归、`perf-budget`）自动独占 Mac；带截图多的测试 `timeout` 给到 600 秒以上。截图写到 `tools/out/tests/`（不入仓库）。
+**单个测试在默认执行机上跑**：`tools/run.sh node tools/tests/xxx.mjs`（现在是 astra，`tools/runners.conf`，#271），开发机的 CPU 留给写代码。
+**并行交给 `run.sh`（`astra.sh` / `mac.sh`）**：它们按槽位限流（Mac 同时 3 个、astra 2 个，#253，满了排队，`tools.md` 的"astra"），几个会话各跑各的就行；**开发机上别自己并行**：没有 GPU，软件渲染一张截图在负载高时要上百秒，几个 Chromium 一起跑会互相拖到超时（#90 踩过）。Mac 上量帧率的（全套回归、`perf-budget`）自动独占 Mac，astra 上不独占（#271）；带截图多的测试 `timeout` 给到 600 秒以上。截图写到 `tools/out/tests/`（不入仓库）。
 失败时退出码非 0。
 
-**各执行机上的情况**（#180）：全套在 Mac mini 上约 3 分钟、全部通过，是上线前的标准。几处是按平台分开处理的，不是跳过：
+**各执行机上的情况**（#180、#271）：全套在 Colab（T4）上约 12 分钟（加开机装环境 3 ~ 6 分钟）、全部通过，是现在上线前的标准；Mac mini（暂时下线）上约 3 分钟。几处是按平台分开处理的，不是跳过：
 - `input-focus`：macOS 上的无头 Chromium 不批指针锁定（新旧无头模式都一样），在 Mac 上用模拟的锁定（请求就锁上、照样发 `pointerlockchange`），测的是游戏自己的流程；真的锁定在开发机 / astra 上跑。
-- `devlog`："录画面卡住时自动关闭"只在软件渲染（开发机、astra）下会卡住、触发保护；真 GPU 上改成查"录得动、保护没误触发"。
+- `devlog`："录画面卡住时自动关闭"只在软件渲染（开发机、astra）下会卡住、触发保护；真 GPU（Mac、Colab）上改成查"录得动、保护没误触发"。
+  "sample 不分配内存"最多量 3 次取最小：astra 上偶尔一次冒出约 4 万字节（V8 中途重新编译这类一次性分配），真要每帧分配会次次超（#271）。
 - `real-sfx`：macOS 解码 mp3 的峰值略高（`mag-in`、`rack-forward` 1.07 / 1.11），峰值上限放到 1.15。
-- `mapkit`：要 Blender，astra 上没装，只在开发机和 Mac 上跑。
-astra 上整套要半小时左右（大多数一个 40 ~ 100 秒），只在 Mac 连不上时用；结果写进提交说明。
+- `mapkit`：要 Blender。astra 的 Blender 在容器里，只看得见 `~/blender/` 下的文件，读不到测试目录，`regress.sh` 在 astra 上自动跳过它；
+  Colab 上只在改了地图工具 / 地图相关文件时装 Blender 跑它（`tools.md` 的"Colab GPU"）；开发机和 Mac 上照常跑。
+- `hit-reaction`："NPC 头顺着子弹方向往后缩"在 astra 上偶尔失败一次（差 0.008），重跑通过，和 #180 在 Mac 上偶发的是同一处（横移方向随机）。
+astra 上整套约 39 分钟（大多数一个 40 ~ 100 秒），只在 Colab 跑不成时用。
 
 | 脚本 | 测什么 |
 |---|---|
@@ -131,7 +138,7 @@ astra 上整套要半小时左右（大多数一个 40 ~ 100 秒），只在 Mac
 | `tools/tests/reload-nade-economy.mjs` | #1：自动换弹、换弹中切枪、手雷两道保险、经济（赏金、上限、购买、补给） |
 | `tools/tests/economy-ammo.mjs` | #7：开局 / 重生的钱、限量子弹（打空不换弹、空响）、买子弹和上限、波次补给、NPC 打空跑开、训练场无限 |
 | `tools/tests/devlog.mjs` | #2：开发者模式的解锁、录制开销和零内存分配、事件、录画面的自动关闭保护、上传（含"附带设备信息"勾与不勾，#17）、分析脚本 |
-| `tools/tests/sandbag-ghost.mjs`、`sandbag-ghost-rec.mjs` | #133：站在沙袋墙前平移、转头，连续截图 / 用 MediaRecorder 按 60 帧录画布（`tools/mac.sh node …` 在真 GPU 上跑），查移动时的画面问题。不判断通过与否，看输出的图和视频 |
+| `tools/tests/sandbag-ghost.mjs`、`sandbag-ghost-rec.mjs` | #133：站在沙袋墙前平移、转头，连续截图 / 用 MediaRecorder 按 60 帧录画布（要真 GPU：`tools/mac.sh node …`，Mac 暂时下线期间不跑），查移动时的画面问题。不判断通过与否，看输出的图和视频 |
 | `tools/tests/npc-grenade.mjs` | #5：引信从出手算、手雷按露出部位算伤害、推算玩家位置、听枪声、NPC 预演丢雷的准度、雷不卡在 NPC 身上 |
 | `tools/tests/npc-nav.mjs` | #92：NPC 寻路。卡车和集装箱拼的死角（关掉寻路的对照只记录不判定），开着寻路能绕出来；箱顶（#141、#144）：玩家在 C4 / C5 顶上，搜索和巡逻都爬梯子上去；#92 原来的复现（从 (0,0) 掩体里出发）；路线每段走得通；能算到平台顶上；随机 16 对点都走得到。测试里把 `reachedSpot` 换成"真走到 1 米内"，原逻辑 5 米内看得见就算查看过 |
 | `tools/tests/truck.mjs` | #155、#268：军用卡车用模型、大小位置对、挡人的方块 2.5 × 7.1；篷布、驾驶室、保险杠、车轮挡子弹，车底和车顶上方打得过去；货斗里有货。截图 `tools/out/tests/truck/`（车头 3/4、贴着车头、侧面、车尾远近） |
@@ -168,7 +175,7 @@ node tools/tests/reload-nade-economy.mjs
 
 ## 什么测不了
 
-- 帧率：开发机和 astra 上的数字不可信；要比较改动前后的性能，在 Mac mini 上跑（`tools/mac.sh node tools/verify.mjs`，真 GPU，见 `tools.md`）（#125）。
+- 帧率：开发机和 astra 上的数字不可信；要比较改动前后的性能，用 `tools/colab/fps.sh` 在 Colab 的 T4 上和 `main` 比（固定机位画一帧的毫秒数，差 10% 以内算误差，`tools.md` 的"比帧率"，#271）。
 - 玩家电脑上的帧率、卡顿、真实手感：要在有显卡的电脑上用浏览器试玩。负责人试玩时打开开发者模式录下来上传，开发用
   `tools/devlog/analyze.mjs` 看（`devmode.md`）。
 - 录 WebGL 画面：无头 Chromium + 软件渲染下会卡住出帧、录出来是空的。

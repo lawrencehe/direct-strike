@@ -108,13 +108,13 @@ v0.11：手雷按住拉环、飞行轨迹，枪和投掷物都加上手
 0. 看 `status.md` 和开着的 issue；本次需求没有 issue 就开一条（`需求` 标签，挂这个版本的 Milestone，没有就建）。
    需求不清楚先问，结论回在 issue 里。
 1. 改代码或资源。可调的数值放进 `js/config.js`，带中文注释。方案和负责人中途改的要求简短记在 issue 评论里。
-2. 跑验证：`tools/mac.sh node tools/verify.mjs`（Claude Code 里是 `/verify`，默认在 Mac mini 上跑，#176；Mac 连不上时用 `tools/astra.sh …`，都不行再本机 `node tools/verify.mjs`），必须"问题: 0"。
+2. 跑验证：`tools/run.sh node tools/verify.mjs`（Claude Code 里是 `/verify`，在默认执行机上跑，现在是 astra，`tools.md` 的"执行机怎么选"，#271；astra 连不上时 `tools/run.sh --on local …`），必须"问题: 0"。
    改动涉及玩法逻辑时，再写一个针对性的测试脚本，见 `testing.md`。
    **修 bug 时判断要不要补一条测试**（#180）：能用脚本自动复现的就补（先失败、修好后通过），复现不了的在 PR 里说明、开 `待确认`；
-   测试跟不上需求的改动就在同一个 PR 里改对。全套回归测试 `tools/mac.sh node tools/run-tests.mjs`（约 3 分钟，含性能预算），`ship.sh` 推送前会自动跑（`testing.md` 的"回归测试"）。
+   测试跟不上需求的改动就在同一个 PR 里改对。全套回归测试 `tools/regress.sh`（Colab 约 15 分钟，跑不成退 astra，含性能预算），`ship.sh` 推送前会自动跑（`testing.md` 的"回归测试"）。
    **发版前判断要不要和 `main` 比帧率**（负责人要求）：开发机和 astra 没有 GPU，帧率和画面性能测不准。改了会影响渲染性能或真 GPU 下表现的东西——
-   模型、贴图、灯光阴影、特效、着色器、大量物体、每帧跑的逻辑——发版前在 Mac mini 上分别跑分支和 `main` 的 `tools/mac.sh node tools/verify.mjs`，
-   比帧率（同一台机器前后比，命令前加 `REMOTE_EXCLUSIVE=1` 独占 Mac，比之前 `tools/mac.sh doctor --quick` 看一眼负载，`macmini.md`），有明显下降先查清再发；和性能有关的针对性测试也在那边跑一遍。
+   模型、贴图、灯光阴影、特效、着色器、大量物体、每帧跑的逻辑——发版前跑 `tools/colab/fps.sh`（Colab 的 T4 上分支和 `main` 轮流量固定机位画一帧几毫秒，约 6 分钟，#271），
+   差超过 10% 先查清再发（10% 以内是误差，`tools.md` 的"比帧率"）。Mac mini 恢复后也可以在 Mac 上比（`macmini.md`）。
    只改文档、界面文字、数值、工具脚本的不用。测了什么、结果写进提交正文和 PR。
 3. 把结果融进 `docs/` 里对应的主题文档（现在怎么工作、为什么、坑，标 `#N`；改原文，不追加"补充"）；有结构变化的话更新 `README.md`。
    遗留和待确认开成 issue；更新 `status.md`（要上线就直接写成上线后的版本）。提交正文写清改了什么、怎么验证的，它就是 PR 说明。
@@ -129,7 +129,7 @@ tools/ship.sh -m 提交信息文件              # 沿用当前版本
 tools/ship.sh -m 提交信息文件 --no-deploy  # 只推送不部署
 ```
 
-它会改版本号、跑 verify（只改文档时跳过）、提交、**先把 `main` 合进分支**、**在 Mac mini 上跑全套回归测试**（不过就停下、不推送，#180）、推送分支、建 PR 并在 GitHub 上合并进 `main`、从 `main` 部署、检查线上、
+它会改版本号、跑 verify（只改文档时跳过）、提交、**先把 `main` 合进分支**、**跑全套回归测试**（`tools/regress.sh`，Colab 优先、跑不成退 astra；不过就停下、不推送，#180、#271）、推送分支、建 PR 并在 GitHub 上合并进 `main`、从 `main` 部署、检查线上、
 打 tag、建 Release、`-c` 的 issue 关闭并标 `已上线`、Milestone 的 issue 都关了就关掉 Milestone，最后回到原分支。参数见脚本开头。
 
 合并 `main` 进分支（#47）：只在 `README.md`、`index.html`、`docs/status.md` 冲突时自动解决（取分支的），

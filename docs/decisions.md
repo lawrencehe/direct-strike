@@ -128,6 +128,10 @@
   **Colab GPU 主要用来图生模型，替代一部分 Tripo**（负责人 Google AI Pro 订阅带的算力单元，开源模型跑在 L4 上），顺带能做贴图、Cycles 渲染。
   Tripo 还留着，开源模型效果不够时再用。开源模型和它的产出要先查授权，规矩同"资源用 CC0 / MIT / CC BY 4.0"。用法见 `tools.md` 的"Colab GPU"。
   开源模型用 **TripoSG**（MIT，只出形状，T4 就够）：TRELLIS.2 要 Meta 人工审批的 DINOv3（许可证还禁止军事、枪支相关用途），混元 3D 的许可证不许在欧盟、英国、韩国展示生成的东西（#132，比较见 `art-sources.md` 的"五"）。
+- **Mac mini 暂时下线后的分工**（负责人定，#271）：日常的 verify、截图、单个测试放 astra（一直在线、不花钱，等得起）；全套回归测试放 Colab 的 T4
+  （实测全套 12 分钟 + 开机装环境 3 ~ 6 分钟，astra 要 39 分钟），Colab 跑不成自动退 astra；比帧率放 Colab（固定机位量画一帧的毫秒数）。
+  没选"全放 Colab"：每次开机装环境，日常小活等不起，显卡也不保证分得到。也没选"全放 astra"：全套 40 分钟，每次发布多等半小时，还没有真 GPU 比帧率。
+  Mac 的工具、文档、OSS 中转都不删，默认用哪台集中在 `tools/runners.conf` 一处，恢复后改回来。
 - **暂不支持 Safari**，Mac 上有 Safari，要支持时可以在那里测。
 - **工具链走命令行**（Playwright、gltf-transform、Blender 无头模式），Claude Code 通过 `.claude/skills/` 调用，见 `tools.md`。
 - **线上**（2026-11-04）：https://game.lightup.host，跑在开发机上，借用 paseo-relay 项目的 Caddy 按域名分流。

@@ -6,13 +6,14 @@
 ## 怎么量
 
 ```bash
-tools/mac.sh node tools/tri-report.mjs     # 进对决，按道具归类数三角面；4 个机位各量一帧（含 / 不含 NPC、开 / 关阴影、只画手上的枪）
-tools/mac.sh node tools/tests/perf-budget.mjs   # 预算检查（全套回归里自动跑）
+tools/run.sh node tools/tri-report.mjs     # 进对决，按道具归类数三角面；4 个机位各量一帧（含 / 不含 NPC、开 / 关阴影、只画手上的枪）
+tools/run.sh node tools/tests/perf-budget.mjs   # 预算检查（全套回归里自动跑）
+tools/colab/fps.sh                         # 在 Colab 的 T4 上和 main 比画一帧几毫秒（#271，tools.md 的"比帧率"）
 node tools/glb.mjs info 文件.glb           # 单个模型的面数、贴图、体积
 ```
 
 `tri-report.mjs` 输出 JSON：`table` 是场景里每类东西的面数（`n` 个数、`shadowTris` 投阴影的面数、`hidden` 藏着没画的），
-`views` 是几个机位一帧实际画的面数和绘制次数。三角面是数出来的，和 GPU 无关，开发机上跑结果一样；帧率只在 Mac 上可信。
+`views` 是几个机位一帧实际画的面数和绘制次数。三角面是数出来的，和 GPU 无关，哪台执行机上跑结果都一样；帧率只在真 GPU 上可信（现在是 Colab，Mac mini 暂时下线）。
 
 ## 一帧画了什么
 
