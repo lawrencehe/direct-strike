@@ -9,7 +9,8 @@ OUT=$(python3 -c 'import os,sys;print(os.path.abspath(sys.argv[1]))' "${1:-tools
 VER=$(head -1 README.md | grep -oE 'v[0-9]+\.[0-9]+' | tr -d v)
 # 插件版本 = 游戏版本 + 打包时间（0.61.202612010917）：Blender 的扩展仓库按版本号判断有没有更新，同一个游戏版本里重打的包也要更大（#151）
 STAMP=$(date +%Y%m%d-%H%M)
-PKG="$VER.$(echo "$STAMP" | tr -d -)"
+# Blender 按语义化版本解析，段里不能有前导 0（v1.00 的 "00" 会让插件装不上）：小版本按整数写，1.00 → 1.0、1.05 → 1.5，同一主版本里顺序不变
+PKG="${VER%%.*}.$((10#${VER#*.})).$(echo "$STAMP" | tr -d -)"
 STAGE=tools/out/mapkit-stage
 rm -rf "$STAGE"
 mkdir -p "$STAGE/maps" "$OUT"

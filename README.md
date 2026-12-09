@@ -1,4 +1,4 @@
-# Direct-Strike v0.96
+# Direct-Strike v1.05
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -114,7 +114,7 @@ NPC 死亡是实时物理（布娃娃）：爆头会被打飞，打身体有踉�
 
 一座废弃的集装箱堆场，36 × 48 米。南北两头各三个出生点（都在两侧集装箱背后），东西两侧中路还有三个，中间一座战术平台（楼梯朝东，台上有沙袋和弹药箱），
 两侧各有一排集装箱和一条侧道，C1、C4、C5、C6 四个集装箱侧面挂着直梯能爬上箱顶。所有掩体、出生点、NPC 巡逻点都在 `maps/yard.json` 里，
-格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，插件放负责人云盘的 `mapkit/`，`tools/drive.sh mapkit`）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩是 Blender 建的模型，中央战术平台、油桶、弹药箱、军用卡车是 Tripo 生成再修整的，沙袋墙是开源 TripoSG 生成的袋子用脚本垒的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
+格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，插件放负责人云盘的 `mapkit/`，`tools/drive.sh mapkit`）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩是 Blender 建的模型，军用卡车是脚本建的车身加 Tripo 的篷布，中央战术平台、油桶、弹药箱是 Tripo 生成再修整的，沙袋墙是开源 TripoSG 生成的袋子用脚本垒的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
 轮胎、木托盘和远景还是 `js/textures.js` 用 Canvas 画的贴图，正在逐个换成模型（#50）。
 
 首页地图下面可以选**天气 / 时段**：晴天，或者阴雨傍晚（厚云、冷蓝灰、刚下过雨的湿地面和水洼，比晴天暗但看得清对手）。
@@ -143,7 +143,7 @@ direct-strike/
 │   ├── art-sources.md    现有美术资源一览、目录规则、素材来源和授权
 │   └── deploy.md         部署架构、首次接入、回滚
 ├── maps/yard.json    ★ 地图数据：布局（掩体、地面、远景）和玩法实体（出生点、巡逻点、靶子），每个都有编号
-├── tools/            开发工具（验证、模型、图片、骨骼、地图、资源清单 build-manifest.mjs、云盘中转 drive.sh、执行机 mac.sh / astra.sh；Mac mini 的连接、OSS 中转、体检在 tools/macmini/，见 docs/macmini.md），不发布；tools/tests/ 是留在仓库里的针对性测试，
+├── tools/            开发工具（验证、模型、图片、骨骼、地图、资源清单 build-manifest.mjs、云盘中转 drive.sh、执行机入口 run.sh / regress.sh（默认用哪台在 runners.conf）、astra.sh、mac.sh（Mac mini 暂时下线），Colab 上跑全套测试和比帧率在 tools/colab/；Mac mini 的连接、OSS 中转、体检在 tools/macmini/，见 docs/macmini.md），不发布；tools/tests/ 是留在仓库里的针对性测试，
 │                     tools/mapkit/ 是 Blender 地图工具（插件源码、打包脚本），
 │                     tools/devlog/analyze.mjs 分析开发者模式上传的数据
 ├── assets-src/       母版和加工脚本，目录和 assets/ 一一对应（assets/X/名字.glb ↔ assets-src/X/名字/），不发布；
@@ -166,7 +166,7 @@ direct-strike/
 │   ├── models/gun/ak47.glb            AK 枪模（Blender 加工，CC0，assets-src/models/gun/ak47/build.py）
 │   ├── models/gun/m4.glb              M4 枪模（Blender 加工，assets-src/models/gun/m4/build.py）
 │   ├── models/gun/sg.glb              SG 手枪枪模（Blender 加工，assets-src/models/gun/sg/build.py）
-│   ├── sound/                 真实录音的枪声、换弹、爆炸（mp3，CC0，由 assets-src/sound/build.py 剪出来）
+│   ├── sound/                 录音音效：枪声、换弹、爆炸、弹着点、擦耳、弹壳、倒地、脚步（mp3，Sonniss 合集，由 assets-src/sound/build.py 剪出来）
 │   └── LICENSES.md          第三方资源的来源和协议，以及怎么换模型
 ├── vendor/
 │   ├── three.min.js         Three.js r149（3D 渲染库，MIT 协议）
@@ -198,7 +198,7 @@ direct-strike/
     ├── economy.js    经济：击杀赏金、出生点购买区（买枪、子弹、投掷物）、B 经典 / F 快捷购买菜单和 Smart Buy
     ├── ui.js         界面流程：加载 → 首页 → 作战简报 → 暂停 / 结算，设置页和改键
     ├── devlog.js     开发者模式：录每帧数据和画面、帧率浮层、上传（要服务器校验密码）
-    └── audio.js      音效：枪声、换弹、爆炸放录音（没下完时用合成声顶着），提示音实时合成
+    └── audio.js      音效：枪声、换弹、爆炸、弹着点、脚步等放录音（没下完时用合成声顶着），提示音实时合成
 ```
 
 带 ★ 的文件是 FPS 的核心，建议优先阅读。

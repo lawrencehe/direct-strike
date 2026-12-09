@@ -6,7 +6,7 @@
 #   platform 是中央战术平台：Tripo 底模，修整脚本在 assets-src/maps/yard/props/central-platform/build.py
 #   crate 是弹药箱：Tripo 底模，修整脚本在 assets-src/maps/yard/props/ammo-crate/build.py
 #   drum 是油桶：Tripo 底模，修整脚本在 assets-src/maps/yard/props/steel-drum/build.py（#98）
-#   truck 是军用卡车：Tripo 四视角底模，修整脚本在 assets-src/maps/yard/props/military-truck/build.py（#155）
+#   truck 是军用卡车：车身脚本建模 + Tripo 底模里取的篷布，assets-src/maps/yard/props/military-truck/build.py（#268；要 raw/model.glb，tools/drive.sh pull maps/yard/props/military-truck）
 #   调试时 TEX=512 assets-src/maps/yard/props/build.sh container 跑得快
 set -euo pipefail
 cd "$(dirname "$0")/../../../.."
@@ -37,7 +37,7 @@ for p in ${@:-container jersey ladder sandbag platform crate drum truck tire}; d
     continue
   fi
   if [ "$p" = truck ]; then
-    blender -b --factory-startup --python assets-src/maps/yard/props/military-truck/build.py 2>&1 | grep -E "MEASURE|FIX|PART|WROTE|Error|Traceback" || true
+    blender -b --factory-startup --python assets-src/maps/yard/props/military-truck/build.py 2>&1 | grep -E "烘焙|PART|WROTE|Error|Traceback|File \"" || true
     rm -f "$DST/military-truck.glb"
     node tools/glb.mjs optimize assets-src/maps/yard/props/military-truck/military-truck.glb "$DST/military-truck.glb" --texture-size 2048
     continue

@@ -1,7 +1,10 @@
 # Mac mini：日常执行机、连接、OSS 中转、体检
 
+> **暂时下线**（#271）：现在日常的执行机是 astra，全套测试和比帧率在 Colab（`tools.md` 的"执行机怎么选"）。本页和 `tools/macmini/` 原样保留，
+> 恢复后把 `tools/runners.conf` 的 `RUN_ON` 改回 `mac`、`TESTS_ON` 前面加上 `mac`，先 `tools/mac.sh doctor` 体检。下面写的"日常执行机"是在线时的安排。
+
 Mac mini 相关的东西都在这一页（#233）。入口只有一个 `tools/mac.sh`，脚本都在 `tools/macmini/`，Claude Code 里用 `/macmini`。
-Mac 连不上时的后备执行机 astra 见 `tools.md` 的"astra"；算力分工见 `decisions.md`。
+后备执行机 astra 见 `tools.md` 的"astra"；算力分工见 `decisions.md`。
 
 ## 一览
 

@@ -1,5 +1,5 @@
 // 三角面统计：进对决后数场景里每类东西有多少三角面（按道具归类），再看几个机位一帧实际画多少、阴影占多少。
-// 用法（在仓库根目录）：tools/mac.sh node tools/tri-report.mjs
+// 用法（在仓库根目录）：tools/run.sh node tools/tri-report.mjs（三角面是数出来的，和 GPU 无关，哪台都一样）
 import { chromium } from 'playwright';
 import { startServer, GL_ARGS } from './lib/game-page.mjs';
 

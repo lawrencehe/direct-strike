@@ -1,5 +1,5 @@
 // 复现沙袋墙"移动时黑色残影"（#133）：画布按 60 帧录像，边录边左右平移 / 转头
-// 用法：tools/mac.sh node tools/tests/sandbag-ghost-rec.mjs（要真 GPU），视频在 tools/out/tests/sandbag-ghost/*.webm
+// 用法：tools/mac.sh node tools/tests/sandbag-ghost-rec.mjs（要真 GPU；Mac 暂时下线，#271），视频在 tools/out/tests/sandbag-ghost/*.webm
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame, OUT } from '../lib/game-page.mjs';

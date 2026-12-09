@@ -644,7 +644,7 @@ Game.Config = {
       ak: { name: 'AK', model: 'assets/models/gun/ak47.glb', sound: 'ak' },   // assets-src/models/gun/ak47/build.py 加工
       m4: { name: 'M4', model: 'assets/models/gun/m4.glb', sound: 'm4' },     // assets-src/models/gun/m4/build.py 加工
       // 狙击枪（#110）：栓动，右键开镜。模型是负责人用 Tripo 生成的，assets-src/models/gun/sniper/build.py 加工。
-      // 枪声是 Tikka T3 栓动步枪（.30-06）的近距录音（assets-src/sound/build.py 的 sniper-1 / sniper-2）
+      // 枪声是 Barrett M98B .338 Lapua 栓动狙击枪的录音（assets-src/sound/build.py 的 sniper-1 / sniper-2，#264）
       sniper: {
         name: '狙击枪', model: 'assets/models/gun/sniper.glb', sound: 'sniper',
         npc: false,            // NPC 不拿（NPC 没有开镜的逻辑，栓动枪在它手里没法用）
@@ -714,24 +714,53 @@ Game.Config = {
   audio: {
     volume: 0.5,           // 默认音量 0 ~ 1（玩家在设置里改过的存在浏览器里，优先于这里）
 
-    // 真实录音的音效（#45）：枪声、换弹、手雷 / 闪光爆炸。点开始后后台下载，下完之前用合成声顶着。
+    // 录音音效（#45）：Sonniss #GameAudioGDC 合集里专业音效公司的成品（#264），点开始后后台下载，下完之前用合成声顶着。
     // 命中、击杀、购买这类提示音、烟雾嘶声仍是合成的（js/audio.js）。
-    // 文件由 assets-src/sound/build.py 从原始录音剪出来，都归一化到同样的峰值，相对音量在 gain 里调。
+    // 文件由 assets-src/sound/build.py 从原始录音剪出来，只剪切、去次声、压尖峰、归一化，不叠合成层（v0.97 的合成层是杂音的来源，#264）。
+    // 枪声起音后的响度在 build.py 里拉齐了，谁更响在下面 gain / soundGain 里调。名字带 -1 / -2… 的是同一种声音的几个版本，每次随机挑一个。
     samples: {
       dir: 'assets/sound/',
       files: ['ak-1', 'ak-2', 'ak-far', 'm4-1', 'm4-2', 'm4-far', 'pistol-1', 'pistol-2', 'pistol-far', 'sniper-1', 'sniper-2',
-        'mag-out', 'mag-in', 'rack-back', 'rack-forward', 'frag', 'flash'],
+        'mag-out', 'mag-in', 'rack-back', 'rack-forward', 'frag', 'frag-2', 'frag-far', 'flash',
+        'impact-1', 'impact-2', 'impact-metal', 'whiz-1', 'whiz-2', 'casing-1', 'casing-2', 'fall-1', 'fall-2',
+        'hit-1', 'hit-2', 'hit-3', 'hit-4', 'pain-1', 'pain-2', 'pain-3', 'pain-4', 'death-hit', 'death-cry-1', 'death-cry-2',
+        'step-1', 'step-2', 'step-3', 'step-4'],
       gain: {
-        shot: 0.75,        // 自己开枪（近距录音，每把枪两发随机挑）
-        botShot: 1.0,      // NPC 开枪（中距录音），再按距离衰减：× 1 / (1 + 距离 / botRolloff)
-        reload: 0.4,       // 换弹的四个动作
-        explosion: 1.3,    // 手雷，按距离衰减：× 1 / (1 + 距离 / 10)
-        flash: 1.0,        // 闪光弹，按距离衰减：× 1 / (1 + 距离 / 12)
+        shot: 0.9,         // 自己开枪（每把枪两发随机挑），再乘下面 soundGain 里这把枪的倍数
+        botShot: 1.0,      // NPC 开枪（50 米外的录音），再按距离衰减：× 1 / (1 + 距离 / botRolloff)
+        reload: 0.5,       // 换弹的四个动作、狙击拉栓
+        explosion: 1.8,    // 手雷，按距离衰减：× 1 / (1 + 距离 / 10)。手雷要有震撼感，比枪声响（#260）
+        explosionFar: 1.8, // 手雷在 fragFar 外时叠的远爆回声层，同样按距离衰减（#272）
+        flash: 1.2,        // 闪光弹，按距离衰减：× 1 / (1 + 距离 / 12)
+        impact: 0.45,      // 子弹打中墙、地面、道具（#264）：自己打的和 NPC 打在你附近的，按距离衰减：× 1 / (1 + 距离 / 6)
+        whiz: 0.7,         // NPC 的子弹从你耳边擦过（#264），越近越响
+        hit: 0.75,         // 中弹没死：肉体被击中的声音 hit-N（按 hurtTiers 分四档，#266）
+        pain: 0.6,         // 中弹没死：痛苦的人声 pain-N，档越高越痛苦（#266）
+        deathHit: 0.9,     // 被击毙：更重的击中声（#266）
+        deathCry: 0.75,    // 被击毙：惨叫（两种随机，#266），再过 fallDelay 秒倒地
+        npcHurt: 1.0,      // NPC 中弹 / 被击毙的声音再乘这个，并按距离衰减：× 1 / (1 + 距离 / 8)，远了也更闷（#266）
+        casing: 0.25,      // 弹壳落地（#264）
+        fall: 0.8,         // 有人阵亡倒地（#264），按距离衰减：× 1 / (1 + 距离 / 8)
+        step: 1.6,         // 脚步录音（#264）：再乘 footstep.volume / ownVolume 和距离衰减
       },
+      // 每把枪自己开枪的音量倍数（按 loadout 里的 sound 前缀），没写的是 1。狙击是"重炮"，比步枪响（#260）
+      soundGain: { ak: 1, m4: 1, pistol: 0.9, sniper: 1.3 },
+      fragFar: 25,         // 手雷离你超过这么远（米）在爆炸声上再叠一层远处的爆炸录音（滚雷一样的回声，#264）。只叠不换：远爆录音几乎全是低频，小扬声器放不出来（#272）
+      impactHear: 14,      // NPC 的子弹打在离你多近（米）的墙上 / 地上听得到（#264）
+      whizRadius: 1.6,     // NPC 的子弹离你的头多近（米）算擦过耳边，响一声"咻"（#264）；打中你不响
+      casingDelay: [0.35, 0.55],   // 开枪后多久听到弹壳落地（秒，随机）；狙击是拉栓退壳时（#264）
+      fallDelay: 0.45,     // 阵亡后多久听到倒地（秒，布娃娃落地大概这么久）
+      // 中弹声分档（#266）：一次掉血占满血的比例，< 25% 第 1 档（轻伤），25% ~ 50% 第 2 档，50% ~ 75% 第 3 档，≥ 75% 第 4 档（重伤）
+      hurtTiers: [0.25, 0.5, 0.75],
+      hurtWindow: 0.2,     // 第一发中弹后这么多秒内的伤害加在一起，只放一次（连发扫到 3 发每发 10%，算一次 30%）；声音因此晚这么久（#266）
+      hurtHear: 40,        // NPC 中弹 / 被击毙离你超过这么远（米）听不到（#266）
       botRolloff: 8,       // NPC 枪声的距离衰减（米），越小远处越轻
       pitchJitter: 0.04,   // 每发音高随机抖动 ±4%，连发不机械
       muffle: [16000, 1500, 50],  // 远处变闷：低通截止频率从 0 米的 16000Hz 降到 50 米的 1500Hz（中间按指数过渡）
     },
+    // 总输出的限幅器（DynamicsCompressor，#260）：枪声、爆炸调响以后几个声音叠在一起会削顶爆音，超过 threshold（dB）的部分按 ratio 压下去
+    // softClip [knee, ceiling]：限幅器后面的软削波，knee 以下原样通过，以上平滑压到 ceiling 以内（压缩器起效前的那一下）
+    limiter: { threshold: -4, knee: 2, ratio: 20, attack: 0.002, release: 0.15, softClip: [0.8, 0.98] },
   },
 
   // 界面和设置页

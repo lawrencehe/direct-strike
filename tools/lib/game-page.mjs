@@ -1,5 +1,5 @@
 // 公共部分：起一个只监听本机的静态服务，再用无头 Chromium 打开游戏。
-// 开发机没有 GPU，WebGL 靠 SwiftShader 软件渲染，帧率只能作相对参考；在 Mac mini 上（tools/mac.sh）走 Metal，是真 GPU（#125）。
+// 开发机和 astra 没有 GPU，WebGL 靠软件渲染，帧率没有意义；Colab 上（tools/colab/fps.sh）走 NVIDIA 显卡，是真 GPU（#271）。
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,10 +9,14 @@ import { buildManifest } from '../build-manifest.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const OUT = path.join(ROOT, 'tools/out');
-// Chromium 的 WebGL 参数：macOS 用 Metal（真 GPU）；开发机（x86 Linux）用 Chromium 自带的 SwiftShader 软件渲染；
+// Chromium 的 WebGL 参数：DS_GPU=nvidia（Colab 的 NVIDIA 显卡，#271）走 ANGLE 的 GL/EGL 后端用系统的 NVIDIA EGL，
+// 再关掉垂直同步和 60 帧上限，帧率能跑多少是多少，前后比才灵敏（要 __EGL_VENDOR_LIBRARY_FILENAMES 指到 NVIDIA 的 EGL，tools/colab/web_setup.py 写好）；
+// macOS 用 Metal（真 GPU）；开发机（x86 Linux）用 Chromium 自带的 SwiftShader 软件渲染；
 // ARM Linux（astra）上 SwiftShader 一画东西 GPU 进程就段错误（SEGV_ACCERR），改走系统 Mesa 的 llvmpipe（ANGLE 的 GL/EGL 后端），
 // 要机器装了 mesa-libEGL、mesa-dri-drivers（#158）
-export const GL_ARGS = process.platform === 'darwin'
+export const GL_ARGS = process.env.DS_GPU === 'nvidia'
+  ? ['--use-angle=gl-egl', '--use-gl=angle', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit']
+  : process.platform === 'darwin'
   ? ['--use-angle=metal', '--ignore-gpu-blocklist']
   : process.arch === 'arm64'
     ? ['--use-angle=gl-egl', '--use-gl=angle', '--ignore-gpu-blocklist']

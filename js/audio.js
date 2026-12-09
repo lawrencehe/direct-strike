@@ -1,7 +1,8 @@
 // ============================================================
 // 音效：Web Audio API。
-// 枪声、换弹、手雷 / 闪光爆炸用真实录音（assets/sound/，配置在 config.js 的 audio.samples，#45），
-// 点开始后后台下载；没下完或下载失败时用下面的合成声顶着（每个方法里 sample() 返回 false 就走合成）。
+// 枪声、换弹、手雷 / 闪光爆炸、弹着点、子弹擦耳、弹壳、倒地、脚步用录音（assets/sound/，配置在 config.js 的 audio.samples，#45）：
+// 来自 Sonniss #GameAudioGDC 合集，专业音效公司录好、设计好的成品（#264），build.py 只剪切、调音量。
+// 点开始后后台下载；没下完或下载失败时用下面的合成声顶着（每个方法里 sample() 返回 false 就走合成；新加的几种没有合成声，没下完就不响）。
 // 命中、击杀、购买这类提示音和烟雾嘶声一直是合成的：提示音要"干净"，合成的够用。
 // 合成的枪声 = 一段白噪声（"嘭"的嘶声）+ 一个快速下降的低音（"咚"的冲击感）
 // ============================================================
@@ -9,6 +10,7 @@ Game.Audio = class Audio {
   constructor() {
     this.ctx = null;
     this.buffers = {};   // 录音名 → 解码好的 AudioBuffer
+    this.pendingHurt = new Map();   // 谁 → 这段时间累计的中弹（hurt，#266）
   }
 
   // 浏览器规定：必须在用户点击之后才能创建声音，所以在"点击开始"时调用
@@ -20,11 +22,24 @@ Game.Audio = class Audio {
     this.ctx = new AC();
     this.master = this.ctx.createGain();
     this.master.gain.value = Game.Config.audio.volume;
+    // 限幅器：枪声、爆炸做得很响（#260），几个叠在一起不削顶爆音
+    const L = Game.Config.audio.limiter;
+    this.limiter = this.ctx.createDynamicsCompressor();
+    for (const k of ['threshold', 'knee', 'ratio', 'attack', 'release']) this.limiter[k].value = L[k];
+    // 压缩器起效要 attack 那么久，最开头一下还会冒过 1：后面再接一道软削波兜底（knee 以下原样通过，以上平滑地压到 ceiling 以内）
+    this.clipper = this.ctx.createWaveShaper();
+    const n = 4096, curve = new Float32Array(n), [knee, ceil] = L.softClip;
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * 2 - 1, ax = Math.abs(x);
+      curve[i] = Math.sign(x) * (ax <= knee ? ax : knee + (ceil - knee) * Math.tanh((ax - knee) / (ceil - knee)));
+    }
+    this.clipper.curve = curve;
+    this.clipper.oversample = 'none';   // 过采样的滤波会让波形冒过曲线的上限，不用
     // 总低通：平时全开，死了以后压到 eventFx.death.muffle 让声音变闷（#162）
     this.post = this.ctx.createBiquadFilter();
     this.post.type = 'lowpass';
     this.post.frequency.value = 20000;
-    this.master.connect(this.post).connect(this.ctx.destination);
+    this.master.connect(this.limiter).connect(this.post).connect(this.clipper).connect(this.ctx.destination);   // 软削波放最后，总低通的过冲也兜住
 
     // 预先生成 1 秒白噪声，之后反复使用
     const len = this.ctx.sampleRate;
@@ -48,9 +63,9 @@ Game.Audio = class Audio {
     }
   }
 
-  // 播放一段录音。vol 音量，pan 左右（-1 ~ 1），cutoff 低通截止频率（0 = 不滤），rate 播放速度（也改音高）。
+  // 播放一段录音。vol 音量，pan 左右（-1 ~ 1），cutoff 低通截止频率（0 = 不滤），rate 播放速度（也改音高），delay 几秒后再响。
   // 还没下载好就返回 false，调用方改用合成声
-  sample(name, { vol = 1, pan = 0, cutoff = 0, rate = 1 } = {}) {
+  sample(name, { vol = 1, pan = 0, cutoff = 0, rate = 1, delay = 0 } = {}) {
     const ctx = this.ctx, buf = ctx && this.buffers[name];
     if (!buf) return false;
     const src = ctx.createBufferSource();
@@ -72,8 +87,14 @@ Game.Audio = class Audio {
       node = node.connect(p);
     }
     node.connect(this.master);
-    src.start();
+    src.start(delay > 0 ? ctx.currentTime + delay : 0);
     return true;
+  }
+
+  // 同一种声音的几个版本（name-1、name-2…）里随机挑一个已经下载好的；没有带编号的就用 name 本身
+  variant(name) {
+    const l = Object.keys(this.buffers).filter((k) => k === name || (k.startsWith(name + '-') && /^\d+$/.test(k.slice(name.length + 1))));
+    return l.length ? l[Math.floor(Math.random() * l.length)] : name;
   }
 
   // 距离 → 低通截止频率：越远越闷（远处的高频被空气吃掉）
@@ -97,7 +118,8 @@ Game.Audio = class Audio {
     if (!ctx) return;
     const gun = Game.Config.weapons[kind] || {};
     const snd = gun.sound;
-    if (snd && this.sample(snd + '-' + (1 + Math.floor(Math.random() * 2)), { vol: this.gain('shot'), rate: this.jitter() })) return;
+    const vol = this.gain('shot') * (Game.Config.audio.samples.soundGain[snd] ?? 1);
+    if (snd && this.sample(snd + '-' + (1 + Math.floor(Math.random() * 2)), { vol, rate: this.jitter() })) return;
     const t = ctx.currentTime;
     const pistol = kind === 'pistol';
 
@@ -153,10 +175,12 @@ Game.Audio = class Audio {
     src.stop(t + 0.18);
   }
 
-  // 脚步（#216，合成）：鞋底落地的闷响 + 一点沙砾摩擦。pan 左右，distance 越远越闷
+  // 脚步（#216）：军靴踩柏油路的录音，四步随机挑（#264）。pan 左右，distance 越远越闷。
+  // 录音没下完时用合成声：鞋底落地的闷响 + 一点沙砾摩擦
   step(vol, pan, distance) {
     const ctx = this.ctx;
     if (!ctx || vol < 0.005) return;
+    if (this.sample(this.variant('step'), { vol: vol * this.gain('step'), pan, cutoff: distance ? this.muffle(distance) : 0, rate: this.jitter() })) return;
     const t = ctx.currentTime, far = this.muffle(distance) / 16000;
     const out = ctx.createStereoPanner();
     out.pan.value = Math.max(-1, Math.min(1, pan));
@@ -213,8 +237,73 @@ Game.Audio = class Audio {
   // 波次开始：三声鼓点；清空：两声上扬的亮音
   waveStart() { this.thump(0, 0.7); this.thump(0.18, 0.7); this.thump(0.36, 0.9); this.noiseBurst(900, 120, 0.25, 0.25); }
   waveClear() { this.tone(880, 0.12, 'triangle', 0.2); this.tone(1320, 0.3, 'triangle', 0.2, 0.1); }
-  hurt()     { this.tone(180, 0.12, 'sawtooth', 0.25); }
-  death()    { this.tone(300, 0.6, 'sawtooth', 0.3); this.tone(150, 0.9, 'sine', 0.3, 0.1); }
+  // ---- 中弹（#266，玩家和 NPC 共用） ----
+  // 一次掉血占满血的比例 → 第几档（1 轻伤 ~ 4 重伤），见 config.js 的 hurtTiers
+  tier(frac) { return 1 + Game.Config.audio.samples.hurtTiers.filter((t) => frac >= t).length; }
+  // 记一次中弹没死：key 是谁（'player' 或那个 NPC），frac 这一下掉了满血的几成，where() 返回 { distance, pan }（玩家自己不传）。
+  // 第一发之后 hurtWindow 秒内的伤害加在一起，到点按总数放一次：连发扫到 3 发每发 10%，算一次 30%
+  hurt(key = 'player', frac = 0.25, where = null) {
+    if (!this.ctx) return;
+    let p = this.pendingHurt.get(key);
+    if (!p) {
+      p = { frac: 0 };
+      this.pendingHurt.set(key, p);
+      p.timer = setTimeout(() => this.flushHurt(key), Game.Config.audio.samples.hurtWindow * 1000);
+    }
+    p.frac += frac;
+    p.where = where;
+  }
+  // 这段时间里死了：不放中弹声，只放击毙声
+  cancelHurt(key) {
+    const p = this.pendingHurt.get(key);
+    if (p) { clearTimeout(p.timer); this.pendingHurt.delete(key); }
+  }
+  flushHurt(key) {
+    const p = this.pendingHurt.get(key);
+    if (!p) return;
+    this.pendingHurt.delete(key);
+    const w = p.where ? p.where() : null;
+    this.playHurt(this.tier(p.frac), w);
+  }
+  // 放第 n 档：击中声 hit-n + 人声 pain-n。w = { distance, pan } 是 NPC，按距离变轻变闷；玩家自己录音没下完时用合成的"咚"
+  playHurt(n, w = null) {
+    const S = Game.Config.audio.samples, d = w ? w.distance : 0;
+    if (d > S.hurtHear) return;
+    const k = w ? this.gain('npcHurt') / (1 + d / 8) : 1, o = { pan: w ? w.pan : 0, cutoff: d ? this.muffle(d) : 0 };
+    const ok = this.sample('hit-' + n, { ...o, vol: this.gain('hit') * k, rate: this.jitter() });
+    if (!ok) { if (!w) this.tone(180, 0.12, 'sawtooth', 0.25); return; }
+    this.sample('pain-' + n, { ...o, vol: this.gain('pain') * k, delay: 0.04, rate: this.jitter() });
+  }
+  // 被击毙：重击 + 惨叫，过 fallDelay 秒倒地。w 同上（NPC）；玩家自己录音没下完时用合成的两声低音
+  death(w = null) {
+    const S = Game.Config.audio.samples, d = w ? w.distance : 0, pan = w ? w.pan : 0;
+    if (d > S.hurtHear) { this.bodyFall(d, pan); return; }
+    const k = w ? this.gain('npcHurt') / (1 + d / 8) : 1, cutoff = d ? this.muffle(d) : 0;
+    const hit = this.sample('death-hit', { vol: this.gain('deathHit') * k, pan, cutoff });
+    const cry = this.sample(this.variant('death-cry'), { vol: this.gain('deathCry') * k, pan, cutoff, delay: 0.05, rate: this.jitter() });
+    if (hit || cry || w) this.bodyFall(d, pan);
+    else { this.tone(300, 0.6, 'sawtooth', 0.3); this.tone(150, 0.9, 'sine', 0.3, 0.1); }
+  }
+
+  // ---- 子弹和身体（#264，录音，没下完就不响） ----
+  // 子弹打中墙、地面、道具：metal 金属表面换成"当"的一声。越远越轻越闷
+  impact(metal, distance, pan = 0) {
+    const name = metal ? 'impact-metal' : this.variant('impact');
+    this.sample(name, { vol: this.gain('impact') / (1 + distance / 6), pan, cutoff: this.muffle(distance), rate: this.jitter() });
+  }
+  // 子弹从耳边擦过："咻"。near 0 ~ 1：越贴着头越响
+  whiz(pan, near = 1) {
+    this.sample(this.variant('whiz'), { vol: this.gain('whiz') * (0.4 + 0.6 * near), pan, rate: 0.9 + Math.random() * 0.25 });
+  }
+  // 弹壳落地：开枪后过一会儿（狙击是拉栓退壳时）
+  casing(delay) {
+    const [a, b] = Game.Config.audio.samples.casingDelay;
+    this.sample(this.variant('casing'), { vol: this.gain('casing'), pan: (Math.random() - 0.5) * 0.6, delay: delay ?? a + Math.random() * (b - a), rate: this.jitter() });
+  }
+  // 有人阵亡倒地（布娃娃落地的时候）
+  bodyFall(distance, pan = 0) {
+    this.sample(this.variant('fall'), { vol: this.gain('fall') / (1 + distance / 8), pan, cutoff: this.muffle(distance), delay: Game.Config.audio.samples.fallDelay, rate: this.jitter() });
+  }
   hit()      { this.tone(900, 0.05, 'square', 0.12); }
   headshot() { this.tone(1400, 0.08, 'sine', 0.35); this.tone(2100, 0.14, 'sine', 0.3, 0.05); }
   empty()    { this.click(0, 0.25); }
@@ -234,8 +323,14 @@ Game.Audio = class Audio {
   cash()     { this.tone(1700, 0.05, 'sine', 0.15); this.tone(2550, 0.1, 'sine', 0.13, 0.05); }   // 买到东西 / 拿到赏金
   bounce(v)  { this.click(0, Math.min(0.35, 0.05 + v * 0.03)); }
 
+  // 手雷：两种爆炸随机挑，按距离变轻变闷；远了再叠一层远处的爆炸录音当回声（#264）。
+  // 远爆录音不能替换近爆：它的能量几乎全在 200Hz 以下，笔记本 / 手机扬声器放不出来，换过去就一下听不见了（#272）
   explosion(distance) {
-    if (this.sample('frag', { vol: this.gain('explosion') / (1 + distance / 10), cutoff: this.muffle(distance), rate: this.jitter() })) return;
+    const o = { cutoff: this.muffle(distance), rate: this.jitter() }, k = 1 / (1 + distance / 10);
+    if (this.sample(this.variant('frag'), { ...o, vol: this.gain('explosion') * k })) {
+      if (distance > Game.Config.audio.samples.fragFar) this.sample('frag-far', { ...o, vol: this.gain('explosionFar') * k });
+      return;
+    }
     const vol = 1.4 / (1 + distance / 10);
     this.noiseBurst(1200, 80, 0.9, vol);
     this.tone(90, 0.7, 'sine', vol * 0.8);

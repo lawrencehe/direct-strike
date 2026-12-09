@@ -18,7 +18,7 @@
 | `docs/performance.md` | 三角面和阴影的开销、每类资产的面数标准、减面的做法和坑、还没做的优化（`tools/tri-report.mjs`） |
 | `docs/devmode.md` | 开发者模式：真机录帧数据和画面、上传、分析 |
 | `docs/tools.md` | 工具链安装和用法、开发机限制 |
-| `docs/macmini.md` | Mac mini 执行机：常驻连接、OSS 中转和密钥、体检（`tools/mac.sh doctor`）、出问题怎么办 |
+| `docs/macmini.md` | Mac mini 执行机（暂时下线）：常驻连接、OSS 中转和密钥、体检（`tools/mac.sh doctor`）、出问题怎么办 |
 | `docs/ui.md` | 界面流程、全屏规则、玩家设置、视觉规范 |
 | `docs/maps.md` | 地图格式（布局层、玩法实体、编号、网格坐标） |
 | `docs/blender-maps.md` / `docs/blender-lessons.md` | Blender 地图工具（负责人在 Blender 改地图 → 游戏里试玩 → 上传）；给负责人的 Blender 课 |
@@ -34,11 +34,12 @@
 ## 开发工具
 
 - 工具链在 `tools/`，安装用 `tools/setup.sh`。
-- 做负责人指定的 issue 用 `/issue`，验证用 `/verify`，模型用 `/glb`，图片用 `/img`，骨骼动画用 `/rig`，AI 生成底模用 `/tripo`，地图用 `/map`，提交推送部署一条龙用 `/deploy`，回滚和线上排查用 `/rollback`，分析真机录像用 `/analyze`，Mac mini 体检、OSS 密钥、连不上或变慢用 `/macmini`。命令和参数速查见 `docs/tools.md`。
-- 改完代码或资源要先跑 `/verify`，玩法逻辑的改动再写针对性测试（`docs/testing.md`）。全套回归测试是 `tools/mac.sh node tools/run-tests.mjs`（含性能预算），`ship.sh` 推送前自动跑，不过不上线。
+- 做负责人指定的 issue 用 `/issue`，验证用 `/verify`，模型用 `/glb`，图片用 `/img`，骨骼动画用 `/rig`，AI 生成底模用 `/tripo`，地图用 `/map`，提交推送部署一条龙用 `/deploy`，回滚和线上排查用 `/rollback`，分析真机录像用 `/analyze`，Mac mini（暂时下线）体检、OSS 密钥、连不上或变慢用 `/macmini`。命令和参数速查见 `docs/tools.md`。
+- 改完代码或资源要先跑 `/verify`，玩法逻辑的改动再写针对性测试（`docs/testing.md`）。全套回归测试是 `tools/regress.sh`（含性能预算），`ship.sh` 推送前自动跑，不过不上线。
   **发现新问题就补测试**：修 bug 时判断能不能用脚本自动复现，能就补一条检查（先失败、修好后通过），不能就在 PR 里说明、开 `待确认`（`docs/testing.md` 的"回归测试"，#180）。
-- 这台机器没有 GPU：截图和报错可信，帧率不可信。**浏览器验证和测试默认放到 Mac mini 上跑**（`tools/mac.sh node tools/verify.mjs`，真 GPU，大文件经阿里云 OSS 中转，#176），开发机的 CPU 留给写代码；
-  Mac 能不能用、慢在哪先 `tools/mac.sh doctor`（`/macmini`，`docs/macmini.md`，#233）；Mac 连不上时退到 astra（`tools/astra.sh …`，新加坡、没有 GPU，#158），都不行再在本机跑（`docs/tools.md`）；影响性能的改动（模型、贴图、特效、渲染、每帧逻辑）发版前在 Mac mini 上和 `main` 比一次帧率（`docs/workflow.md`）。真机上的帧率、动画和手感问题，让负责人用游戏里的开发者模式录下来上传，
+- 这台机器没有 GPU：截图和报错可信，帧率不可信。**浏览器验证和测试放到执行机上跑，默认用哪台只写在 `tools/runners.conf`**（#271，`docs/tools.md` 的"执行机怎么选"），开发机的 CPU 留给写代码：
+  verify、截图、单个测试用 `tools/run.sh node tools/…`（现在是 astra，新加坡、没有 GPU，#158）；全套回归测试用 `tools/regress.sh`（Colab 的 T4 优先，跑不成自动退 astra）；
+  影响性能的改动（模型、贴图、特效、渲染、每帧逻辑）发版前用 `tools/colab/fps.sh` 和 `main` 比一次（`docs/workflow.md`）。Mac mini 暂时下线，恢复后只改 `runners.conf`。真机上的帧率、动画和手感问题，让负责人用游戏里的开发者模式录下来上传，
   再用 `/analyze <编号>`（`tools/devlog/analyze.mjs`）看报告、曲线和视频帧（`docs/devmode.md`）。
 
 ## 约定
@@ -55,8 +56,9 @@
 - 发版时版本号改两处：`README.md` 标题和 `index.html` 的 `<small>vX.Y</small>`。
 - `refer/` 是用户的创意草图和参考图（按 `guns/`、`props/`、`ui/` 等分类），已 gitignore，不要删、不要提交；源头在负责人云盘的 `refer/`，`tools/drive.sh refer pull` 同步。用户说"看图"就是指这里，动手前先看图。
 - 项目方向：1v1 对战框架优先，创意玩法由用户自己加，不要擅自扩展玩法。
-- **枪械、人物、地图一律用 Blender 建模导出 glb，不再用 JS 几何体或 Canvas 画贴图。** 建模脚本和母版放 `assets-src/<分类>/<名字>/`（资产总表 `assets-src/README.md`），原始大文件放它的 `raw/`：不进 git，放负责人的 Google Drive（`tools/drive.sh`，`docs/tools.md` 的"云盘"）。先渲染预览图给用户确认再接进游戏，预览图和其他要负责人确认的截图、样音等小文件一样，发到负责人的私人消息通道（配置只在开发机全局，不进仓库），大文件（50 MB 以上）和要长期留的才传云盘 `outbox/`（文件名带 issue 编号），会话里告诉负责人发了什么。特效和 UI 除外。详见 `docs/decisions.md`；一个东西用 JS 几何体、Blender 脚本还是 Tripo 做的判断标准见 `docs/art-sources.md` 的"一个东西用哪种方式做"。
+- **枪械、人物、地图一律用 Blender 建模导出 glb，不再用 JS 几何体或 Canvas 画贴图。** 建模脚本和母版放 `assets-src/<分类>/<名字>/`（资产总表 `assets-src/README.md`），原始大文件放它的 `raw/`：不进 git，放负责人的 Google Drive（`tools/drive.sh`，`docs/tools.md` 的"云盘"）。先渲染预览图给用户确认再接进游戏，预览图和其他要负责人确认的截图、样音等小文件一样，发到负责人的私人消息通道（配置只在开发机全局，不进仓库），大文件（50 MB 以上）和要长期留的才传云盘 `outbox/`（文件名带 issue 编号），会话里告诉负责人发了什么。特效和 UI 除外。详见 `docs/decisions.md`。
   Tripo（AI 生成 3D）只出底模，必须进 Blender 修整；花积分前先报价、负责人同意再跑（`/tripo`，#72）。
+  **按零件分工**（#268）：规则的形体、玩家贴近看的部位、要碰撞要复用的用脚本建，外露的棱倒角、贴图分块、做旧有重点；Tripo 只出不规则的零件或当母版，不一次生成整个大件（`docs/art-sources.md` 的“代码建模和 AI 生成怎么分”）。
 - 新资源加地图时按地图拆分、按需加载，首次下载体积保持小。资源用 CC0 / MIT / CC BY 4.0，登记在 `assets/LICENSES.md`；CC BY 要写清署名（作者、链接、授权、改动），不用 NC / ND / SA。
 - 可调数值放进 `js/config.js`，带中文注释。
 

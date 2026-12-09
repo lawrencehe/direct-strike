@@ -316,15 +316,31 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
     打飞哪块网格看 `hitFx.helmetMeshes`：乌克兰士兵是 `Hats`（头盔），特种兵的头盔和身体是一整块网格拆不出来，打飞的是面罩 `vanguard_visor`；野战兵、重装兵、未来战士（Tripo 生成，#222）是一整块网格，爆头不打飞东西，要的话得在 Blender 里把头盔拆成单独网格再加进 `helmetMeshes`。
     以后换人物模型，头盔要做成独立网格，名字加进这个列表。
     烘出来的是不带蒙皮的网格，着色器要另编译：形象下载好后 `Game.Character.precompileHelmets` 先编译，免得第一次爆头卡一下。
-- **音效**（`audio.js`）：Web Audio。枪声、换弹、手雷 / 闪光爆炸放 `assets/sound/` 的录音（#45），其他是实时合成的。
-  - `init()`（点开始时）后台 `fetch` + `decodeAudioData` 全部录音，不等；`sample(名字, {vol, pan, cutoff, rate})` 还没解码好就返回 `false`，
-    每个方法据此退回原来的合成声，所以网络慢或下载失败也照样有声音。
-  - 自己开枪：`config.loadout` 里每把枪的 `sound` 是录音前缀，`<sound>-1 / -2` 随机挑一发、音高抖 ±4%；NPC 开枪放 `<sound>-far`（中距录音，自带回声尾巴），
-    按距离衰减音量、加低通变闷（`audio.samples.muffle`），并分左右声道。爆炸同样按距离变闷。
-  - 录音由 `assets-src/sound/build.py`（`blender -b --python …`，用 Blender 自带的 aud 读写音频，不用装 ffmpeg）从原始素材切出来：
-    找起音、剪空白、淡出、叠层、峰值归一化到 -1 dBFS，压成 96 kbps 单声道 mp3。各段的相对音量在 `config.js` 的 `audio.samples.gain` 调，不改文件。
-    原始枪声库（329 MB）在 `assets-src/sound/raw/Prepared SFX Library/`，不进 git、放云盘（`tools/drive.sh pull sound`）；其他小素材在 `assets-src/sound/source/` 进仓库。
-  - 开发机没有声卡，好不好听只能负责人真机听；`tools/tests/real-sfx.mjs` 只保证每段解码成功、起音在开头、接线对。
+- **音效**（`audio.js`）：Web Audio。枪声、换弹、手雷 / 闪光爆炸、弹着点、子弹擦耳、弹壳、倒地、脚步放 `assets/sound/` 的录音（#45、#264），提示音是实时合成的。
+  - 输出链：各个声音 → `master`（音量）→ `limiter`（DynamicsCompressor，`audio.limiter`）→ `post`（总低通，死了变闷）→ `clipper`（WaveShaper 软削波）→ 扬声器（#260）。
+    枪声和爆炸做得很响，几个叠在一起会削顶；压缩器起效要几毫秒，最开头一下还会冒过 1，所以最后再接一道软削波兜底（不开过采样，过采样的滤波会冒过上限）。
+  - `init()`（点开始时）后台 `fetch` + `decodeAudioData` 全部录音，不等；`sample(名字, {vol, pan, cutoff, rate, delay})` 还没解码好就返回 `false`，
+    枪声、换弹、爆炸、脚步据此退回原来的合成声，所以网络慢或下载失败也照样有声音；#264 新加的几种（弹着点、擦耳、弹壳、倒地、中弹）没有合成声，没下完就不响。
+    `variant(名字)` 在 `名字-1`、`名字-2`… 里随机挑一个已经解码好的（只认数字后缀，`impact` 不会挑到 `impact-metal`）。
+  - 自己开枪：`config.loadout` 里每把枪的 `sound` 是录音前缀，`<sound>-1 / -2` 随机挑一发、音高抖 ±4%，音量 = `gain.shot` × `soundGain[sound]`（狙击更响，#260）；NPC 开枪放 `<sound>-far`（中距录音，自带回声尾巴），
+    按距离衰减音量、加低通变闷（`audio.samples.muffle`），并分左右声道。爆炸同样按距离变闷，超过 `fragFar` 米再叠一层远处的爆炸录音当回声（#264）。**只能叠、不能换**：远爆录音的能量几乎全在 200Hz 以下，笔记本 / 手机扬声器放不出来，换过去在小扬声器上一下轻了约 15 dB，扔远一点就像没声（#272）；挑远处版本的录音时先看它 200Hz 以上还剩多少（`tools/tests/real-sfx.mjs` 按模拟小扬声器量跨过 `fragFar` 的响度）。
+  - 子弹和身体（#264）：自己的子弹打中墙 / 地面 / 道具，`weapon.addDecal` 调 `impactSound`（金属表面换"当"的一声，按镜头左右分声道）；开枪后 `casingDelay` 秒弹壳落地（栓动枪在拉栓退壳时）。
+    NPC 的子弹走 `bots.fireRay` → `bulletSounds`：打在离你 `impactHear` 米内的墙上有声；弹道上离你眼睛最近的点在起点和终点之间、离你不到 `whizRadius` 米就"咻"一声（打中你的不响，走中弹声）。
+    有人阵亡（NPC 在 `Bot.takeDamage` 里、玩家在 `audio.death`）过 `fallDelay` 秒放倒地声。
+  - 中弹（#266，玩家和 NPC 共用一套）：一次掉血占满血的比例按 `hurtTiers`（25% / 50% / 75%）分四档，第 n 档放击中声 `hit-n` + 人声 `pain-n`，越重越痛苦。
+    **连发合并**：`audio.hurt(谁, 比例, 位置)` 不马上放，第一发之后 `hurtWindow` 秒（0.2）内的伤害加在一起，到点按总数定档放一次（3 发各 10% 算一次 30%），所以中弹声比画面晚这么久；用 `setTimeout` 到点，不靠游戏循环。
+    这段时间里死了就 `cancelHurt`，只放击毙声 `audio.death`：重击 `death-hit` + 惨叫 `death-cry-*` + 过 `fallDelay` 秒倒地。
+    玩家：`player.takeDamage` 先调 `onDamage` 再调 `onDeath`，`main.js` 的 `onDamage` 只在没死时记 `hurt`。NPC：`Bot.takeDamage` → `bots.hurtSound` / `deathSound`，到点时按那时离玩家的距离和方向（`earOf`）变轻变闷、分左右，超过 `hurtHear` 米听不到。
+  - 怎么找素材、怎么剪、怎么处理：`art-sources.md` 的"六、音效"。
+  - 录音由 `assets-src/sound/build.py`（`blender -b --python …`，用 Blender 自带的 aud 读写音频，不用装 ffmpeg）从 Sonniss 合集的原始录音切出来（#264，为什么见 `decisions.md`）：
+    找起音、剪一发 / 一步 / 一个动作（连发录音里只有最后一发的尾巴没被下一发盖住，别的发取开头 0.17 秒接最后一发的尾巴）、高通去次声、
+    枪声用快速恢复的限幅压掉开头几毫秒的尖峰、把起音后 300ms 的响度拉到约 -16 dBFS（几把枪一样响，谁更响在 `soundGain` 调）；自己开枪的再加衰减包络 `decay`：起音后保持 0.10 秒、之后按 0.07 秒的时间常数指数衰减（狙击 0.15 / 0.14），把场地回声收掉，否则 0.2 ~ 0.35 秒内响度几乎不降、步枪 0.1 秒一发时 4 ~ 5 发的尾巴叠在一起发糊（#274，负责人从三档样音里选的）；NPC 的 `-far` 不加，远处的回声就是"远"。然后淡出、峰值归一化到 -1 dBFS，立体声的保留立体声。
+    **不加任何合成层和失真**（v0.97 的合成层是杂音的来源）。各段的相对音量在 `config.js` 的 `audio.samples.gain` / `soundGain` 调，不改文件。
+    **坑**：aud 的 mp3 编码器最后一帧会写出满幅的垃圾采样，播放到结尾"咔"一声（v0.97 的立体声文件都有）；`build.py` 在末尾补 50ms 静音避开。
+    原始录音（33 个 wav，约 70 MB）在 `assets-src/sound/raw/sonniss/`，不进 git、放云盘（`tools/drive.sh pull sound`）；云盘丢了用 `python3 -I assets-src/sound/fetch.py` 从镜像重新下（只取用到的文件，见脚本开头）。
+    淘汰的素材存档在云盘根目录的 `archive/sound/`（不在 `assets-raw/` 下，`drive.sh` 不管、清单里没有）：`v0.97/` 是 v0.97 的成品 mp3、小素材和 build.py，`sonniss-candidates/` 是试过没选用的 Sonniss 候选；v0.97 的原始枪声库还在 `assets-raw/sound/raw/Prepared SFX Library/`。
+  - 好不好听只能负责人听（样音发给负责人确认）；`tools/tests/real-sfx.mjs` 保证每段解码成功、起音在开头、结尾没有"咔"、接线对，
+    枪声和爆炸起音后 300ms 的响度不低于下限，并在输出链最后接探头：几个响声叠在一起不削顶、枪声比击杀提示音响（#260）；自己开枪的录音在峰值 20 dB 以内的时间不超过 0.3 秒（狙击 30 dB、0.4 秒，#274）。
 
 ## 已知的坑
 

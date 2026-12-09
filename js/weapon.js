@@ -23,6 +23,7 @@
 // 松开 = 挥臂（swing），出手的瞬间握片弹开，引信才开始倒计时。
 // ============================================================
 const _world = new THREE.Matrix4(), _inst = new THREE.Matrix4(), _ray = new THREE.Raycaster(), _n = new THREE.Vector3();
+const _sv = new THREE.Vector3(), _right = new THREE.Vector3();   // impactSound 用
 
 Game.Weapon = class Weapon {
   constructor({ scene, camera, weaponCamera, player, audio, hud, effects, shootables, grenades }) {
@@ -500,7 +501,7 @@ Game.Weapon = class Weapon {
     const p = this.cycleProgress(gun);
     if (p === null) return;
     const [a, , c] = gun.cfg.boltRack;
-    if (this.cycleCue === 0 && p >= a) { this.audio.rackBack(); this.cycleCue = 1; }
+    if (this.cycleCue === 0 && p >= a) { this.audio.rackBack(); this.audio.casing(0.3); this.cycleCue = 1; }
     if (this.cycleCue === 1 && p >= c) { this.audio.rackForward(); this.cycleCue = 2; }
   }
 
@@ -620,11 +621,19 @@ Game.Weapon = class Weapon {
     this.flashTimer = 0.04;
     gun.flash.rotation.z = Math.random() * Math.PI;
     this.audio.shot(this.current);
+    if (!cfg.boltRack) this.audio.casing();   // 弹壳落地（#264）；栓动枪拉栓时才退壳，见 playCycleCues
     this.refreshHud();
   }
 
   // 打中墙、道具、地面（#259）：贴弹孔，冒一小团表面颜色的尘土和几粒碎屑（金属是火星）。
   // 静止物体的弹孔进 effects.holes（一个 InstancedMesh，一次绘制）；靶子会倒，弹孔挂在靶子上跟着走
+  // 弹着点的声音（#264）：按离镜头的距离衰减，按在镜头左边还是右边分声道
+  impactSound(point, metal) {
+    const v = _sv.copy(point).sub(this.camera.position), d = v.length();
+    const right = _right.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    this.audio.impact(metal, d, d > 0.01 ? right.dot(v) / d : 0);
+  }
+
   addDecal(hit, dir) {
     if (!hit.face) return;
     const visual = hit.object.userData.visual;
@@ -636,6 +645,7 @@ Game.Weapon = class Weapon {
       const real = _ray.intersectObjects(visual, true).find((h) => h.face && h.object.visible && h.object.material.visible !== false);
       if (!real) {
         this.effects.impact(hit.point, _n.copy(dir).negate(), dir, Game.Effects.surfaceInfo(null).color, false);
+        this.impactSound(hit.point, false);
         return;
       }
       hit = real;
@@ -652,6 +662,7 @@ Game.Weapon = class Weapon {
     const fx = Game.Config.impactFx;
     const surf = Game.Effects.surfaceInfo(mat);
     this.effects.impact(hit.point, normal, dir, surf.color, surf.metal > fx.metalness);
+    this.impactSound(hit.point, surf.metal > fx.metalness);
     if (mat && (mat.alphaTest > 0 || mat.transparent)) return;   // 伪装网这种镂空的：只冒尘土，不留弹孔
 
     if (!obj.userData.target) { this.effects.addHole(hit.point, normal); return; }

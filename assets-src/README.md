@@ -20,7 +20,7 @@ assets-src/<分类>/<名字>/
   加了或改了原始文件：`tools/drive.sh push <前缀>`，再提交 `raw.md5`。云盘的配置和规则见 `docs/tools.md` 的"云盘"。
 - 脚本生成的中间母版（未压缩的 glb、烘焙图）放 `tools/out/` 或脚本旁边（`.gitignore` 里列了），随时能重新生成，不备份。
 - 还没接进游戏的备选模型也按这个结构放这里，不放 `assets/`（`assets/` 整个发布）。
-- 地图共用的东西放地图目录：`maps/<地图>/fetch_textures.py` 和它下载的 `raw/`（Poly Haven 原图）；道具的公共脚本放 `maps/<地图>/props/`（`build.sh`、`lib.py`）。
+- 地图共用的东西放地图目录：`maps/<地图>/fetch_textures.py` 和它下载的 `raw/`（Poly Haven 原图）；道具的公共脚本放 `maps/<地图>/props/`（`build.sh`、`lib.py`、`rebake.py`、`tripo_fix.py`）。
 
 ## 资产总表
 
@@ -46,10 +46,10 @@ assets-src/<分类>/<名字>/
 | `maps/yard/props/ammo-crate.glb` | `maps/yard/props/ammo-crate/` | `build.py`（`../rebake.py`：凸包低模 400 面，贴图从高模烘，#238），入口 `build.sh crate` | `model.glb`（Tripo） | 同上 |
 | `maps/yard/props/steel-drum.glb` | `maps/yard/props/steel-drum/` | `build.py`（`../rebake.py`：体素重建低模 400 面，贴图从高模烘，#238），入口 `build.sh drum` | `model.glb`（Tripo，文字生成） | 同上 |
 | `maps/yard/props/tire-*.glb` | `maps/yard/props/tire/` | `build.py`（几种轮胎一个脚本，高模烘法线），入口 `build.sh tire` | `tire-*.glb`（Tripo Studio 网页生成，几百万面）、`*_normal_bake.png`；codex 参考图在 `ref/`（提示词和记录在 `ref/gen/`，原图在 `raw/ref-gen/`） | 同上（#219） |
-| `maps/yard/props/military-truck.glb` | `maps/yard/props/military-truck/` | `build.py`，入口 `build.sh truck` | `model.glb`（Tripo 四视角，任务号见 `tripo.json`；第一版 `model-v1-54bd7297.glb` / `tripo-v1.json`）；codex 生成的五视图参考图在 `ref/`（提示词和记录在 `ref/gen/`，原图和没选上的在 `raw/ref-gen/`），`sheet.jpeg`、`back-src.jpeg` 是负责人原来的图，`v1-*.png` 是第一版从原图裁的四视角 | 同上（#155、#173） |
+| `maps/yard/props/military-truck.glb` | `maps/yard/props/military-truck/` | `build.py`：车身纯脚本建模、烘做旧贴图（#268），破损贴图由 `damage_tex.py` 从 codex 生成的图处理出来（`ref/dmg/`，改了原图才要重跑），篷布从 Tripo 底模里切出来重新烘贴图；入口 `build.sh truck` | `model.glb`（Tripo 四视角整车，任务号见 `tripo.json`，现在只用它的篷布；第一版 `model-v1-54bd7297.glb` / `tripo-v1.json`）；codex 生成的五视图参考图在 `ref/`（提示词和记录在 `ref/gen/`，原图和没选上的在 `raw/ref-gen/`），`sheet.jpeg`、`back-src.jpeg` 是负责人原来的图，`v1-*.png` 是第一版从原图裁的四视角；锈的贴图用 `maps/yard/raw/` 的 Poly Haven 原图 | 车身脚本重新生成；篷布要 `model.glb`，花 Tripo 积分重新生成形状会变（#155、#173） |
 | `maps/yard/textures/`、`env.hdr` | `maps/yard/` | `fetch_textures.py` | Poly Haven 2k 原图 | 脚本自动重新下载 |
 | `weather/rain-dusk/sky.webp` | `weather/` | `fetch_weather.py` | Poly Haven HDRI（本地没留） | 脚本自动重新下载 |
-| `sound/*.mp3` | `sound/` | `build.py`（`blender -b --python`） | `Prepared SFX Library/`（329 MB，CC0 枪声库）；小素材在 `source/`（进 git） | 重新下载（链接在 LICENSES.md） |
+| `sound/*.mp3` | `sound/` | `build.py`（`blender -b --python`） | `sonniss/`（Sonniss #GameAudioGDC 合集里用到的 33 个 wav，约 70 MB，#264） | `fetch.py` 从镜像重新下载 |
 | `brand/`、`ui/` | —— | 负责人给的图 / 游戏截图 | logo 原图在云盘 `refer/brand/` | —— |
 
 **备选、还没接进游戏的**：`models/human/russian_soldier/`（没有骨骼，#19）、`models/arm/sawnoff/`（锯短霰弹枪，带手臂和动画）、`models/arm/fps-arms/`（另一套第一人称手臂），都只有 `raw/`。
