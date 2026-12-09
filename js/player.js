@@ -146,7 +146,9 @@ Game.Player = class Player {
     const len = Math.hypot(wx, wz);
     if (len > 0) { wx /= len; wz /= len; }  // 斜着走不能比直走快
 
-    let speed = input.isAction('sprint') ? cfg.sprintSpeed : cfg.walkSpeed;
+    // 按住慢走（#277）：比奔跑优先，两个一起按就是慢走；慢走没有脚步声（bots.js 的 updateSteps 看 slowWalk）
+    this.slowWalk = input.isAction('walk');
+    let speed = this.slowWalk ? cfg.slowWalkSpeed : input.isAction('sprint') ? cfg.sprintSpeed : cfg.walkSpeed;
     speed *= this.speedScale;   // 开镜时 weapon.js 调低（#110）
     if (this.crouchT > 0) speed = speed + (cfg.crouchSpeed - speed) * this.crouchT;
 

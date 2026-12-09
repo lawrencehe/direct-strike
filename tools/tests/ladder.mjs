@@ -114,7 +114,7 @@ const dirs = await p.evaluate(() => {
     upW: at(0.8, ['KeyW']),
     downW: at(-1.0, ['KeyW']),
     flatS: at(0, ['KeyS']),
-    crouchW: at(0, ['KeyW', 'ShiftLeft'], 0.4, true),
+    crouchW: at(0, ['KeyW', 'ControlLeft'], 0.4, true),
   };
 });
 check(dirs.idle.on && Math.abs(dirs.idle.dy) < 0.01, '半空不按键：挂着不动', dirs.idle);

@@ -371,12 +371,16 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   - 测试：`tools/tests/hit-reaction.mjs`。
 - **新加按键动作会和玩家存的改键撞键。** `Input.loadBindings` 拿默认键补上存档里没有的动作，再用 `dedupeBindings` 去重（#94）。
   测试脚本用的都是默认改键，撞键测不出来，要像 `tools/tests/key-conflict.mjs` 那样把存档写进 `localStorage` 再读。
+  改默认键也靠它迁移：#277 把蹲从 Shift 改成 Ctrl、Shift 给了新加的慢走，旧存档里蹲还是 Shift，和慢走的默认键撞上，慢走用着默认键留下 Shift，蹲退回默认的 Ctrl。
+  `Input.ACTIONS` 的顺序也是开发者模式按键位掩码的位序，录像的 `meta.actions` 记着当时的顺序，中间插动作不影响旧录像。
 - **全屏和指针锁定都要用户手势。** `input.lock(fullscreen)` 在按钮的 click 里同步发出两个请求，中间不能 `await`，否则第二个会被拒。
   **顺序必须是先锁鼠标、再请求全屏**：Chrome 里全屏请求会用掉这次手势，玩家按 Esc 退出锁定后再锁又必须有手势，反过来写锁鼠标就被拒。
   锁定失败 `input.js` 会自动重试一次（正在进全屏就等 `fullscreenchange`），还不行才提示。
   全屏挂在 `document.documentElement` 上（不是 canvas），否则 HUD 和菜单不在全屏里。
 - **全屏时接管键盘（Keyboard Lock，只有 Chrome / Edge）。** `input.syncKeyboardLock` 在进全屏后调 `navigator.keyboard.lock()`：
   短按 Esc 交给页面（`input.js` 自己 `exitPointerLock` 进暂停，全屏保留），长按才退全屏；浏览器快捷键在全屏里不生效。
+  Ctrl+W / T / N / Tab 是浏览器保留的组合键，`preventDefault` 拦不住，只有 Keyboard Lock 能拦；其余带 Ctrl / Alt 的、F5、F3 在对局里由 keydown `preventDefault`，
+  再加对局中的 `beforeunload` 确认兜底（`docs/ui.md` 的"全屏对局里浏览器的快捷键全部失效"，#277）。Ctrl 是蹲键，这三层少一层都可能蹲着走一下页面就没了。
   没有这个接口的浏览器按 Esc 仍会同时退出全屏和锁定，点"继续"再进。系统级快捷键（Mac 的 ⌘+空格、⌘+Tab）哪个浏览器都拦不住。
   真机上 ⌘+空格 弹出聚焦搜索时页面不一定失焦，所以"失焦自动暂停"没触发（#26），要另找信号判断误触（#52）。
   没选"把 Esc 换成别的暂停键"：没有 Keyboard Lock 的浏览器里 Esc 一样会退出锁定，换键解决不了（#6）。

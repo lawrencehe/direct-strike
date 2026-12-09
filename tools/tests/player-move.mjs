@@ -1,5 +1,5 @@
 // 玩家移动的回归测试（#180）：走、跑、蹲、跳、撞墙，数值读 config.js 的 player
-//   1. 走路 / 奔跑（CapsLock）/ 下蹲（Shift）的速度和 walkSpeed / sprintSpeed / crouchSpeed 一致
+//   1. 走路 / 奔跑（CapsLock）/ 慢走（Shift，#277）/ 下蹲（Ctrl，#277）的速度和 walkSpeed / sprintSpeed / slowWalkSpeed / crouchSpeed 一致
 //   2. 下蹲：眼睛高度从 eyeHeight 降到 crouchEyeHeight，松开站起来
 //   3. 跳：最高约 jumpSpeed² / 2g，落回地面
 //   4. 撞集装箱：停在箱壁外（身体半宽），不穿过去
@@ -43,16 +43,20 @@ const walk = await p.evaluate(() => speedWith([]));
 check(Math.abs(walk.v - C.walkSpeed) < C.walkSpeed * 0.05, `走路 ${C.walkSpeed} m/s`, walk);
 const sprint = await p.evaluate(() => speedWith(['CapsLock']));
 check(Math.abs(sprint.v - C.sprintSpeed) < C.sprintSpeed * 0.05, `奔跑（CapsLock）${C.sprintSpeed} m/s`, sprint);
-const crouch = await p.evaluate(() => speedWith(['ShiftLeft']));
+const slow = await p.evaluate(() => speedWith(['ShiftLeft']));
+check(Math.abs(slow.v - C.slowWalkSpeed) < C.slowWalkSpeed * 0.05, `慢走（Shift）${C.slowWalkSpeed} m/s`, slow);
+const slowSprint = await p.evaluate(() => speedWith(['ShiftLeft', 'CapsLock']));
+check(Math.abs(slowSprint.v - C.slowWalkSpeed) < C.slowWalkSpeed * 0.05, 'Shift 和 CapsLock 一起按：慢走优先', slowSprint);
+const crouch = await p.evaluate(() => speedWith(['ControlLeft']));
 check(Math.abs(crouch.v - C.crouchSpeed) < C.crouchSpeed * 0.05, `下蹲走 ${C.crouchSpeed} m/s`, crouch);
 
 // 2. 蹲下 / 站起的眼睛高度（站着不动量，不带走路的镜头晃动）
 const eyes = await p.evaluate(() => {
   placeAt(0, 21);
   const stand = game.camera.position.y - game.player.position.y;
-  hold('ShiftLeft'); tick(0.5);
+  hold('ControlLeft'); tick(0.5);
   const down = game.camera.position.y - game.player.position.y;
-  release('ShiftLeft'); tick(0.5);
+  release('ControlLeft'); tick(0.5);
   const up = game.camera.position.y - game.player.position.y;
   return [stand, down, up].map((v) => +v.toFixed(3));
 });
