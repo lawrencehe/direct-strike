@@ -62,7 +62,7 @@ cd $WT && git checkout -q <已有分支> && git pull -q --ff-only     # 接着�
 ## 3. 开发
 
 按 `CLAUDE.md` 和 `docs/workflow.md` 的"每次改动的步骤"：改代码（数值进 `config.js`）→ `tools/run.sh node tools/verify.mjs`（/verify）必须"问题: 0" →
-玩法逻辑写针对性测试（修 bug 能自动复现的就补一条检查，#180）→ 影响性能的改动用 `tools/colab/fps.sh` 和 `main` 比帧率（`docs/workflow.md` 第 2 步）→ 看截图 → 结果融进主题文档（标 `（#N）`）。版本号改两处（`README.md` 第一行、`index.html` 的 `<small>`），
+玩法逻辑写针对性测试（修 bug 能自动复现的就补一条检查，#180）→ 影响性能的改动用 `tools/fps.sh` 和 `main` 比帧率（`docs/workflow.md` 第 2 步）→ 看截图 → 结果融进主题文档（标 `（#N）`）。版本号改两处（`README.md` 第一行、`index.html` 的 `<small>`），
 `docs/status.md` 直接写成上线后的样子。遗留的、要真机确认的，各开一条 issue（`待确认` / `bug` / `想法`，写"来源：#N"）。
 负责人中途改的要求，简短记在 issue 评论里。
 

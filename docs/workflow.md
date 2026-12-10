@@ -78,7 +78,7 @@
 `tools/deploy-lock.sh` 是一把全机共用的锁（`~/.cache/direct-strike/deploy.lock`，所有 worktree 共用）：
 - `ship.sh` 提交完就排队，拿到锁才做 合并 main → 回归测试 → 推送 → 合并 PR → 部署 → tag / Release → 关 issue，脚本退出才放。
   回归测试也在锁里，测过的就是合并了最新 `main`、马上要上线的代码。排队时打印"⏳ 发布排队：前面是谁（版本、分支、目录、开始时间）"，轮到了打印"✓ 轮到发布了"。
-  一次发布约 20 分钟（大半是回归测试：Colab 约 15 分钟，退到 astra 约 40 分钟，#271），排在第三个就要等四十分钟上下，**在 Claude Code 里跑 `ship.sh` 要给足超时**（`/deploy` 里写了）。
+  一次发布约 10 分钟（回归测试在 GitHub 的 Mac 上约 6 分钟；退到 Colab 约 15、astra 约 40 分钟，#271、#284），排在后面要等前面的跑完，**在 Claude Code 里跑 `ship.sh` 要给足超时**（`/deploy` 里写了）。
   默认最多等 150 分钟（`DEPLOY_LOCK_WAIT` 秒），超了报错退出、什么都没推送。回归测试每跑完一个打一行，排队、测试中都看得到进度（#281）。锁的行为有测试：`tools/tests/deploy-lock.mjs`。
 - 拿到锁后发现自己的新版本号已经被前面的发布用了（tag 已存在），`ship.sh` 停下，换下一个版本号再跑。
 - `deploy.sh` 单独跑也排队；`ship.sh` 里调用时不重复拿锁。回滚部署旧 tag 用 `tools/deploy-lock.sh "$WT/deploy.sh"` 包一层（旧版本的 `deploy.sh` 没有锁）。
@@ -123,10 +123,10 @@ v0.11：手雷按住拉环、飞行轨迹，枪和投掷物都加上手
 2. 跑验证：`tools/run.sh node tools/verify.mjs`（Claude Code 里是 `/verify`，在默认执行机上跑，现在是 astra，`tools.md` 的"执行机怎么选"，#271；astra 连不上时 `tools/run.sh --on local …`），必须"问题: 0"。
    改动涉及玩法逻辑时，再写一个针对性的测试脚本，见 `testing.md`。
    **修 bug 时判断要不要补一条测试**（#180）：能用脚本自动复现的就补（先失败、修好后通过），复现不了的在 PR 里说明、开 `待确认`；
-   测试跟不上需求的改动就在同一个 PR 里改对。全套回归测试 `tools/regress.sh`（Colab 约 15 分钟，跑不成退 astra，含性能预算），`ship.sh` 推送前会自动跑（`testing.md` 的"回归测试"）。
+   测试跟不上需求的改动就在同一个 PR 里改对。全套回归测试 `tools/regress.sh`（GitHub 的 Mac 约 6 分钟，跑不成退 Colab、astra，含性能预算），`ship.sh` 推送前会自动跑（`testing.md` 的"回归测试"）。
    **发版前判断要不要和 `main` 比帧率**（负责人要求）：开发机和 astra 没有 GPU，帧率和画面性能测不准。改了会影响渲染性能或真 GPU 下表现的东西——
-   模型、贴图、灯光阴影、特效、着色器、大量物体、每帧跑的逻辑——发版前跑 `tools/colab/fps.sh`（Colab 的 T4 上分支和 `main` 轮流量固定机位画一帧几毫秒，约 6 分钟，#271），
-   差超过 10% 先查清再发（10% 以内是误差，`tools.md` 的"比帧率"）。Mac mini 恢复后也可以在 Mac 上比（`macmini.md`）。
+   模型、贴图、灯光阴影、特效、着色器、大量物体、每帧跑的逻辑——发版前跑 `tools/fps.sh`（GitHub 的 Mac 上分支和 `main` 交替量固定机位画一帧几毫秒，约 4 分钟；跑不成退 Colab，#271、#284），
+   看最后的"结论"：变慢超过 3% 而且几台方向一致，先查清再发（退到 Colab 时 10% 以内是误差，`tools.md` 的"比帧率"）。Mac mini 恢复后也可以在 Mac 上比（`macmini.md`）。
    只改文档、界面文字、数值、工具脚本的不用。测了什么、结果写进提交正文和 PR。
 3. 把结果融进 `docs/` 里对应的主题文档（现在怎么工作、为什么、坑，标 `#N`；改原文，不追加"补充"）；有结构变化的话更新 `README.md`。
    遗留和待确认开成 issue；更新 `status.md`（要上线就直接写成上线后的版本）。提交正文写清改了什么、怎么验证的，它就是 PR 说明。
@@ -141,7 +141,7 @@ tools/ship.sh -m 提交信息文件              # 沿用当前版本
 tools/ship.sh -m 提交信息文件 --no-deploy  # 只推送不部署
 ```
 
-它会改版本号、跑 verify（只改文档时跳过）、提交、**先把 `main` 合进分支**、**跑全套回归测试**（`tools/regress.sh`，Colab 优先、跑不成退 astra；不过就停下、不推送，#180、#271）、推送分支、建 PR 并在 GitHub 上合并进 `main`、从 `main` 部署、检查线上、
+它会改版本号、跑 verify（只改文档时跳过）、提交、**先把 `main` 合进分支**、**跑全套回归测试**（`tools/regress.sh`，GitHub 的 Mac 优先、跑不成退 Colab、astra；不过就停下、不推送，#180、#271）、推送分支、建 PR 并在 GitHub 上合并进 `main`、从 `main` 部署、检查线上、
 打 tag、建 Release、`-c` 的 issue 关闭并标 `已上线`、Milestone 的 issue 都关了就关掉 Milestone，最后回到原分支。参数见脚本开头。
 
 合并 `main` 进分支（#47）：只在 `README.md`、`index.html`、`docs/status.md` 冲突时自动解决（取分支的），

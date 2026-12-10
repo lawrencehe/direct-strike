@@ -25,7 +25,12 @@ const api = spawn('python3', [path.join(ROOT, 'server/api.py'), '--static', ROOT
 let apiLog = '';
 api.stderr.on('data', (d) => { apiLog += d; });
 api.stdout.on('data', (d) => { apiLog += d; });
-await new Promise((r) => setTimeout(r, 800));
+// 等接口服务起来：连得上才往下走，最多 20 秒。原来固定等 0.8 秒，GitHub 的 Mac 上 Python 冷启动偶尔更慢，连不上（#284）
+for (let t0 = Date.now(); ; ) {
+  try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch {}
+  if (Date.now() - t0 > 20000) { console.log('FAIL 接口服务 20 秒内没起来\n' + apiLog.slice(-1500)); api.kill(); process.exit(1); }
+  await new Promise((r) => setTimeout(r, 200));
+}
 
 const g = await openGame({ width: 1280, height: 720, url: `http://127.0.0.1:${PORT}/` });
 const p = g.page;

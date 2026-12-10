@@ -26,18 +26,19 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
   '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.glb': 'model/gltf-binary', '.json': 'application/json', '.ico': 'image/x-icon' };
 
-export function startServer() {
+// root：从哪个目录出文件（默认这个仓库；tools/gh/ab-bench.mjs 同时开基准和当前两个）
+export function startServer(root = ROOT) {
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     // 资源清单每次现算（线上由 deploy.sh 生成），测试走的是和线上一样的"清单 + 本地缓存"路径（#85）
     if (rel === '/assets/manifest.json') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(buildManifest(ROOT)));
+      res.end(JSON.stringify(buildManifest(root)));
       return;
     }
-    const file = path.join(ROOT, rel === '/' ? 'index.html' : rel);
+    const file = path.join(root, rel === '/' ? 'index.html' : rel);
     // 防止 ../ 跳出项目目录
-    if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.writeHead(404); res.end(); return;
     }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
