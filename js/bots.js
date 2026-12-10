@@ -174,6 +174,7 @@ Game.Bots = (function () {
       this.nadeCooldown = rand(1, 3);
       this.lookAway = 0;               // 丢完闪光背过身的剩余时间
       this.retreatT = 0;               // 丢完烟后撤的剩余时间
+      this.wallbang = null;            // 隔墙扫射（#102）：{ pos 朝哪打（推算的位置，胸口高度）, t 还扫几秒 }
       this.nadeChecked = false;        // 这次丢失视线后是否已经考虑过丢雷
       this.bleedTime = 0;              // 尸体还要流多久的血
       this.pooled = false;             // 血泊是不是已经开始渗了
@@ -358,6 +359,13 @@ Game.Bots = (function () {
         faceYaw = yawTo(dx, dz);
         mx = -dx; mz = -dz;
         speed = cfg.runSpeed;
+      } else if (this.wallbang) {
+        // 隔墙扫射（#102）：站着朝推算的位置点射，扫完（或者他死了、自己没子弹了）就去搜
+        const wb = this.wallbang;
+        wb.t -= dt;
+        faceYaw = yawTo(wb.pos.x - this.pos.x, wb.pos.z - this.pos.z);
+        if (wb.t <= 0 || !foe || !foe.alive || this.outOfAmmo()) this.endWallbang();
+        else this.updateFiring(dt, faceYaw);
       } else if (this.state === 'patrol') {
         // 队友（#187）：离玩家太远就跑回去，跑到近处再在玩家附近的巡逻点之间走动
         const lead = this.mgr.leaderOf(this), S = Game.Config.squad;
@@ -508,6 +516,7 @@ Game.Bots = (function () {
           this.reaction = rand(ab.reactionTime[0], ab.reactionTime[1]) * (this.cover && seen === this.foe ? 0.5 : 1);
         }
         this.foe = this.intelOf = seen;
+        this.wallbang = null;   // 又看见了：不用隔墙打了
         this.seesPlayer = true;
         this.hasIntel = true;
         this.nadeChecked = false;
@@ -523,7 +532,8 @@ Game.Bots = (function () {
         this.seesPlayer = false;
         this.burstLeft = 0;
         this.nadeDelay = rand(cfg.nadeDelay[0], cfg.nadeDelay[1]);
-        if (this.foe && this.foe.alive) this.startSearch(this.guessPlayer(ab.predictTime));   // 去目标多半躲到的地方，不是他消失的地方
+        // 他躲到打得穿的东西后面了：先隔着打一阵（#102），打完再去搜；否则直接去他多半躲到的地方，不是他消失的地方
+        if (this.foe && this.foe.alive) { if (!this.tryWallbang()) this.startSearch(this.guessPlayer(ab.predictTime)); }
         else { this.state = 'patrol'; this.waypoint = null; }
       } else if (this.guessing && this.mgr.hunts()) {
         // 正往推算的出生点走，半路看到队友在交火：改去那边（#216）
@@ -564,9 +574,41 @@ Game.Bots = (function () {
       this.nadeChecked = false;
     }
 
+    // 隔墙扫射（#102）：交战中刚看不见目标时调。推算他躲到哪（最后看见的位置往前推一点），从眼睛到那里中间只隔着打得穿的东西、
+    // 穿过去还剩 minPower 以上，就按 wallbangChance 朝那里点射 time 秒。返回开没开始
+    tryWallbang() {
+      const W = Game.Config.bots.wallbang, foe = this.foe;
+      if (!foe || !foe.alive || this.mgr.ghost(foe) || this.outOfAmmo()) return false;
+      if (Math.random() >= this.ab.wallbangChance) return false;
+      const at = this.guessPlayer(W.lead);
+      at.y += foe.height * W.aimHeight;
+      const eye = new THREE.Vector3(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z);
+      const dir = at.clone().sub(eye);
+      const dist = dir.length();
+      if (dist > W.maxDist || dist < 0.5) return false;
+      const power = this.gun[this.weapon].penetration ?? 1;
+      const shot = Game.Ballistics.trace(eye, dir.normalize(), this.mgr.obstacles, power, dist);
+      // 打不穿；或者中间什么都没隔（那是转出视野、钻进烟里，不是躲到东西后面）；或者穿过去没剩多少
+      if (shot.stop || !shot.passes.length || shot.mul < W.minPower) return false;
+      this.wallbang = { pos: at, t: rand(W.time[0], W.time[1]) };
+      this.state = 'combat';
+      this.burstLeft = 0;
+      this.reaction = W.delay;
+      return true;
+    }
+
+    endWallbang() {
+      this.wallbang = null;
+      this.burstLeft = 0;
+      const foe = this.foe;
+      if (foe && foe.alive) this.startSearch(this.guessPlayer(this.ab.predictTime));
+      else { this.state = 'patrol'; this.waypoint = null; }
+    }
+
     // 开始（或重新）搜索：先去 pos（推算 / 听到的玩家位置）
     startSearch(pos) {
       const M = Game.Config.bots.memory;
+      this.wallbang = null;   // 有了新线索（听到枪声、扫完了）就不再隔墙打（#102）
       const via = this.state === 'search' && this.flanking && Math.hypot(pos.x - this.searchOrigin.x, pos.z - this.searchOrigin.z) < M.keepFlank
         ? this.searchPos.clone() : this.flankPoint(pos);   // 又听到差不多的位置：接着走原来的绕路点，不来回改主意
       this.state = 'search';
@@ -1157,15 +1199,20 @@ Game.Bots = (function () {
 
       // 瞄准目标胸口到脖子之间的某一点；枪法好的有一定概率直接瞄头（#154）
       const ab = this.ab;
-      const aim = foe.position.clone();
-      if (Math.random() < ab.headChance) aim.y += foe.height - 0.12;   // 头是顶上 0.25 米，瞄正中
-      else aim.y += rand(cfg.aimHeight[0], cfg.aimHeight[1]) * foe.height;   // 玩家蹲下时瞄准点也跟着降低
+      const wb = this.wallbang;
+      let aim;
+      if (wb) aim = wb.pos.clone();   // 隔墙扫射（#102）：看不见人，朝推算的位置打
+      else {
+        aim = foe.position.clone();
+        if (Math.random() < ab.headChance) aim.y += foe.height - 0.12;   // 头是顶上 0.25 米，瞄正中
+        else aim.y += rand(cfg.aimHeight[0], cfg.aimHeight[1]) * foe.height;   // 玩家蹲下时瞄准点也跟着降低
+      }
       const dir = aim.sub(muzzle).normalize();
 
-      // 散布：目标跑得越快、自己在移动，就越打不准；枪法、跟枪、身法越好越准（#154）
-      const playerMove = Math.min(1, foe.horizontalSpeed() / Game.Config.player.walkSpeed);
+      // 散布：目标跑得越快、自己在移动，就越打不准；枪法、跟枪、身法越好越准（#154）；隔墙打更散
+      const playerMove = wb ? 0 : Math.min(1, foe.horizontalSpeed() / Game.Config.player.walkSpeed);
       const selfMove = this.vel.length() > 0.5 ? ab.selfMoveSpread : 1;
-      const spread = ab.spread * (1 + playerMove * ab.moveSpreadMul) * selfMove;
+      const spread = ab.spread * (1 + playerMove * ab.moveSpreadMul) * selfMove * (wb ? cfg.wallbang.spreadMul : 1);
 
       // 在垂直于 dir 的平面上随机偏一点
       const offset = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1));
@@ -1254,6 +1301,8 @@ Game.Bots = (function () {
       if (cl) {
         this.aimPoint.set(this.pos.x - cl.nx, this.pos.y + 10, this.pos.z - cl.nz);
         this.model.aimAt(this.aimPoint);
+      } else if (this.wallbang && !this.throwing) {
+        this.model.aimAt(this.aimPoint.copy(this.wallbang.pos));   // 隔墙扫射：枪口对着推算的位置（#102）
       } else if (this.state === 'combat' && foe && !this.throwing && this.lookAway <= 0) {
         this.aimPoint.copy(foe.position);
         this.aimPoint.y += 0.76 * foe.height;
@@ -1814,10 +1863,14 @@ Game.Bots = (function () {
       bot.shotAt = this.clock;
       this.shots.set(bot, { pos: bot.pos.clone(), t: this.clock });
       const maxDist = 120;
+      const gunCfg = bot.gun[bot.weapon], power = gunCfg.penetration ?? 1;
+      // 墙和道具：打得穿的穿过去，停在打不穿的东西上（#102，ballistics.js）；人在哪个距离上，伤害就按飞到那里剩下的穿透力打折
+      const shot = Game.Ballistics.trace(origin, dir, this.obstacles, power, maxDist);
+      const wall = shot.stop;
+      const wallDist = shot.stopDist;
+      const mulAt = (d) => Game.Ballistics.powerAt(shot, power, d) / power;
       this.raycaster.set(origin, dir);
       this.raycaster.far = maxDist;
-      const wall = this.raycaster.intersectObjects(this.obstacles, false)[0];
-      const wallDist = wall ? wall.distance : maxDist;
 
       // 小队对战里出生保护中的人（#191）子弹穿过去：不挡子弹，也不能给队友当肉盾
       const hitPlayer = this.player.team !== bot.team && !this.ghost(this.player) ? this.raycaster.ray.intersectBox(this.player.getBox(), new THREE.Vector3()) : null;
@@ -1832,7 +1885,7 @@ Game.Bots = (function () {
       if (other) {
         end = other.point;
         const t = other.object.userData.bot, part = other.object.userData.part, gun = bot.gun[bot.weapon];
-        const r = t.takeDamage(gun.damage[part] * Game.Config.bots.damageMul, {
+        const r = t.takeDamage(gun.damage[part] * Game.Config.bots.damageMul * mulAt(other.distance), {
           part, point: other.point.clone(), dir: dir.clone(), force: gun.knockback ?? 1, byBot: true, attacker: bot,
         });
         if (r && !r.killed) this.effects.bloodHit(other.point, dir);   // 打死时的喷血由被打的 NPC 自己触发
@@ -1841,7 +1894,7 @@ Game.Bots = (function () {
         // 玩家只有一个碰撞盒，按打中的高度分部位：顶上 0.25 米是头，下面 45% 是腿
         const rel = hitPlayer.y - this.player.position.y;
         const part = rel > this.player.height - 0.25 ? 'head' : rel < this.player.height * 0.45 ? 'leg' : 'body';
-        const dmg = bot.gun[bot.weapon].damage[part] * Game.Config.bots.damageMul;
+        const dmg = bot.gun[bot.weapon].damage[part] * Game.Config.bots.damageMul * mulAt(origin.distanceTo(hitPlayer));   // 隔着东西打中打折（#102）
         if (this.player.protect <= 0) bot.hitsOnPlayer++;
         this.player.takeDamage(dmg, bot.pos, { part, bot });   // bot：死了以后镜头转向他、卡片上写他（#162）
       } else {

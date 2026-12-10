@@ -176,11 +176,27 @@ Game.World = (function () {
     const animated = [];   // 每帧需要更新的东西（尘埃、云）
 
     // ---------- 工具 ----------
-    function register(mesh, { collide = true, shoot = true } = {}) {
+    // pen：子弹穿透时算哪一类（#102，config.penetration.materials）；不写就按材质猜（penOf），猜不出是 solid
+    function register(mesh, { collide = true, shoot = true, pen = null } = {}) {
       mesh.updateMatrixWorld();
       if (collide) colliders.push(new THREE.Box3().setFromObject(mesh));
-      if (shoot) shootables.push(mesh);
+      if (shoot) {
+        const p = pen || penOf(mesh.material);
+        if (p) mesh.userData.pen = p;
+        shootables.push(mesh);
+      }
       return mesh;
+    }
+
+    // 材质 → 穿透类别（#102）：木头、油桶漆打得穿，其余（水泥、沙袋、铁皮…）按 solid；镂空的网 ballistics.js 自己认
+    function penOf(m) {
+      for (const [name, mat] of Object.entries(mats)) if (mat === m) return penOfName(name);
+      return null;
+    }
+    function penOfName(name) {
+      if (name === 'wood') return 'wood';
+      if (/^barrel/.test(name || '')) return 'barrel';
+      return null;
     }
 
     // y 指物体底部高度
@@ -467,7 +483,7 @@ Game.World = (function () {
       const at = (x, z) => [o.x + x * c + z * s, o.z - x * s + z * c];
       if (!node) {
         const [w, h, d] = /^deck/.test(o.pile) ? [4.6, 1.2, 0.76] : [2.2, 1.2, 0.76];
-        return addBox(turn ? d : w, h, turn ? w : d, o.x, y0, o.z, mats.wood);
+        return addBox(turn ? d : w, h, turn ? w : d, o.x, y0, o.z, mats.wood, { pen: 'solid' });   // 弹药箱堆打不穿（#102）
       }
       for (const [x, y, z, w, h, d] of nodeDs(node).boxes) {
         const [wx, wz] = at(x, z);
@@ -586,6 +602,7 @@ Game.World = (function () {
     ground.position.y = -0.02;
     ground.receiveShadow = true;
     scene.add(ground);
+    ground.userData.pen = 'ground';   // 地面打不穿（#102）
     shootables.push(ground);
     colliders.push(new THREE.Box3(new THREE.Vector3(-200, -1, -200), new THREE.Vector3(200, 0, 200)));
 
@@ -593,6 +610,7 @@ Game.World = (function () {
     yard.rotation.x = -Math.PI / 2;
     yard.receiveShadow = true;
     scene.add(yard);
+    yard.userData.pen = 'ground';
     shootables.push(yard);
 
     // 水泥浇筑区（地图的 pads；yard 现在没有，#248）
@@ -609,6 +627,7 @@ Game.World = (function () {
       pad.position.set(x, 0.004, z);
       pad.receiveShadow = true;
       scene.add(pad);
+      pad.userData.pen = 'ground';
       shootables.push(pad);
     }
 
@@ -712,7 +731,9 @@ Game.World = (function () {
           return;
         }
         if (o.shoot === false) return addBlocker(w, h, d, x, y, z);
-        addProxy(w, h, d, x, y, z);
+        const p = penOfName(o.material);   // 木头、油桶的代理方块打得穿（#102）
+        const m = addProxy(w, h, d, x, y, z);
+        if (p) m.userData.pen = p;
       },
       container(o) { addContainer(o.x, o.y || 0, o.z, o.alongZ, o.color, o.label); },
       // 集装箱外挂的直梯（#144）：x、z 是梯子中线贴着箱壁的点，rot 绕竖轴转（0 时梯子在箱壁的北面，即箱壁在梯子的 +z 一侧），
@@ -788,7 +809,7 @@ Game.World = (function () {
         if (!loaded.models.drum) return addCylinder(0.3, 0.9, o.x, 0, o.z, material(o.material));
         const drum = placeModel('drum', o.x, 0, o.z, (o.x * 2.3 + o.z * 1.7) % (Math.PI * 2), (m) => drumMaterial(m, o.material));
         drum.userData.paint = o.material;
-        addCylinder(0.3, 0.9, o.x, 0, o.z, proxyMat);
+        addCylinder(0.3, 0.9, o.x, 0, o.z, proxyMat, { pen: 'barrel' });   // 油桶打得穿（#102）
       },
       // 倒着的油桶：子弹打圆柱，挡人用方块。y 是桶身最低点的高度（码两层时上层写 0.6，#224），rot 是桶轴在水平面上的转角（不写 0.4），
       // material 是漆色（同 barrel，不写红色）
@@ -799,6 +820,7 @@ Game.World = (function () {
         lying.position.set(o.x, y0 + 0.3, o.z);
         lying.castShadow = lying.receiveShadow = !loaded.models.drum;
         scene.add(lying);
+        lying.userData.pen = 'barrel';   // 油桶打得穿（#102）
         shootables.push(lying);
         // 挡人的方块：转过角度的桶身（长 0.9、粗 0.6）在水平面上的外框
         const c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry));
@@ -839,7 +861,7 @@ Game.World = (function () {
         layers.forEach(({ cols, rows }, k) => {
           const w = cols * L + (cols - 1) * gap, d = rows * D + (rows - 1) * gap, y = k * H;
           const [bw, bd] = o.alongZ ? [d, w] : [w, d];
-          if (!loaded.models.ammoCrate) return addBox(bw, H, bd, o.x, y, o.z, mats.wood);
+          if (!loaded.models.ammoCrate) return addBox(bw, H, bd, o.x, y, o.z, mats.wood, { pen: 'solid' });   // 弹药箱装满了弹药，按实心算（#102）
           addProxy(bw, H, bd, o.x, y, o.z);
           for (let c = 0; c < cols; c++) {
             for (let r = 0; r < rows; r++) {
