@@ -146,7 +146,7 @@
       { "id": "T2", "type": "tires", "x": 7.3, "z": 3, "note": "中路 P:M15 的轮胎障碍物（#224）" },
       { "id": "A1", "type": "ammoCrates", "x": -15, "z": -19, "pile": "line_a", "note": "西北角 P:B4（#248、#283）：小绿箱码三层，2.2 × 0.76、高 1.2 的下蹲掩体，乱但严实，长边东西向挡南北两面" },
       { "id": "A2", "type": "ammoCrates", "x": 15, "z": 15, "pile": "line_b", "note": "东道 P:Q21（#248、#283）：和 A1 一样" },
-      { "id": "TR1", "type": "truck", "x": 15.5, "z": -4.3, "color": "#2f5d8c" }
+      { "id": "TR1", "type": "truck", "x": 15.5, "z": -5, "color": "#2f5d8c" }
     ],
     "backdrop": {
       "buildings": [

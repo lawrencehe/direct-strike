@@ -160,7 +160,7 @@ S8、S9 往墙边挪了半米，离集装箱留出 1 米：出生点周围 0.6 �
 | `ammoCrates` | `x`、`z`、`pile`，可选 `y`、`rot` | 一堆弹药箱（#283）：`pile` 是整堆模型的名字——`line_a` / `line_b` 是地上的下蹲掩体（2.2 × 0.76、高 1.2），`deck_a` / `deck_b` 是中央平台台上的（4.6 长、高 1.2，`y: 1.4`）。长边默认沿 x，`rot` 转（只认 90° 的倍数）。见下面"道具模型"的弹药箱堆。不写 `pile` 是旧的三层台阶堆（`layers`、`alongZ`，Tripo 模型，地图里不用了） |
 | `cableReel` | `x`、`z` | 电缆盘（yard 已换成弹药箱，#98） |
 | `palletStack` | `x`、`z` | 木托盘堆加木箱（方块拼的，yard 已经去掉，换成两层弹药箱，#224） |
-| `truck` | `x`、`z`，可选 `color` | 军用卡车（模型，#155），车头朝北，长 7.2、高 3；`color` 只给模型加载失败时退回的平头货车用 |
+| `truck` | `x`、`z`，可选 `color` | 军用卡车（模型，#155），车头朝北，长 7.2、高 3；yard 里 TR1 车尾离 C5 北面约 0.2 米，挪动时别插进集装箱（`map-check` 的穿插会报，#287）；`color` 只给模型加载失败时退回的平头货车用 |
 
 `box` 可用的材质：`asphalt`、`dirt`、`concrete`、`concreteDark`、`sandbag`、`wood`、`metal`、`metalDark`、`rubber`、`barrelRed`、`barrelBlue`、`barrelGrey`。
 
