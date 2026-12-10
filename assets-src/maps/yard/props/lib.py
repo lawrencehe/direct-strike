@@ -319,6 +319,176 @@ def final_material(name, diff, rough, nor, metallic=0.0):
     return mat
 
 
+def paint_impacts(ob, img, shots, rng, ppm_min=40):
+    """弹坑（#283）：烘好的颜色贴图上一个个画上去（程序噪声打出来的坑太规整）。
+    shots：[(起点, 方向)]，从外面朝物体打射线，打中的那个面上画一个坑。
+    每个坑：中间黑洞、一圈崩掉表层露出的里层（边缘不圆）、外面一圈火药熏的灰。
+    平面多边形的 UV 是仿射的：取它三个顶点解出面内坐标 → (u, v) 的映射，坑的位置换成像素。返回画了几个"""
+    import numpy as np
+    from mathutils.bvhtree import BVHTree
+    me = ob.data
+    uvl = me.uv_layers.active.data
+    bvh = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices for p in me.polygons])
+    S = img.size[0]
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(S, S, 4)
+    done = 0
+    for (o, d, fresh_rgb) in shots:
+        hit = bvh.ray_cast(Vector(o), Vector(d), 20.0)
+        if hit[0] is None:
+            continue
+        p = me.polygons[hit[2]]
+        n = p.normal
+        ids = list(p.loop_indices)
+        A = [me.vertices[me.loops[i].vertex_index].co for i in ids[:3]]
+        B = [uvl[i].uv for i in ids[:3]]
+        e1 = (A[1] - A[0]); e2 = (A[2] - A[0])
+        t1 = e1.normalized(); t2 = n.cross(t1)
+        M = np.array([[e1.dot(t1), e2.dot(t1)], [e1.dot(t2), e2.dot(t2)]])
+        if abs(np.linalg.det(M)) < 1e-9:
+            continue
+        q = hit[0] - A[0]
+        a, b = np.linalg.solve(M, [q.dot(t1), q.dot(t2)])
+        u = B[0].x + a * (B[1].x - B[0].x) + b * (B[2].x - B[0].x)
+        v = B[0].y + a * (B[1].y - B[0].y) + b * (B[2].y - B[0].y)
+        k = np.linalg.solve(M, [1, 0])              # 面内走 1 米，UV 走多远（图块可能转过，两个分量都算）
+        ppm = math.hypot(k[0] * (B[1].x - B[0].x) + k[1] * (B[2].x - B[0].x), k[0] * (B[1].y - B[0].y) + k[1] * (B[2].y - B[0].y)) * S
+        if ppm < ppm_min:
+            continue
+        r = rng.uniform(0.016, 0.032) * ppm
+        R = int(r * 2.6) + 2
+        cx, cy = u * S, v * S
+        x0, x1 = max(0, int(cx - R)), min(S, int(cx + R))
+        y0, y1 = max(0, int(cy - R)), min(S, int(cy + R))
+        if x1 <= x0 or y1 <= y0:
+            continue
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        dx, dy = xx - cx, yy - cy
+        dist = np.sqrt(dx * dx + dy * dy)
+        ang = np.arctan2(dy, dx)
+        ph = [rng.uniform(0, 6.28) for _ in range(3)]
+        edge = r * (1 + 0.12 * np.sin(5 * ang + ph[0]) + 0.1 * np.sin(7 * ang + ph[1]) + 0.08 * np.sin(11 * ang + ph[2]))
+        blk = px[y0:y1, x0:x1, :3]
+        soot = np.clip(1 - (dist - edge) / (r * 1.5), 0, 1) * (dist > edge * 0.9)
+        blk *= (1 - 0.3 * soot)[..., None]
+        chip = (dist < edge).astype(np.float32)
+        fresh = np.array(fresh_rgb, dtype=np.float32) * (0.85 + 0.3 * np.random.default_rng(done).random(dist.shape, dtype=np.float32))[..., None]
+        blk[:] = blk * (1 - chip[..., None]) + fresh * chip[..., None]
+        core = np.clip(1 - dist / (r * 0.38), 0, 1)
+        blk *= (1 - 0.92 * np.clip(core * 2, 0, 1))[..., None]
+        done += 1
+    img.pixels.foreach_set(px.ravel())
+    img.update()
+    img.save()
+    return done
+
+
+# 打射线的方向：上半球为主，略带一点向下（cull_hidden 用）
+_DIRS = []
+for _i in range(64):
+    _z = 1 - 2 * (_i + 0.5) / 64
+    _r = math.sqrt(max(0.0, 1 - _z * _z))
+    _a = math.pi * (3 - math.sqrt(5)) * _i
+    if _z > -0.25:
+        _DIRS.append(Vector((_r * math.cos(_a), _r * math.sin(_a), _z)))
+
+
+def cull_hidden(bm):
+    """删掉从外面任何方向都看不见的面（压住的、贴着的、贴地的，#132、#283）：面中心和每个顶点沿法线挪一点往外打射线，
+    有一条 5 米内没碰到东西（也没往下打到地面）就算看得见"""
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    bm.faces.ensure_lookup_table()
+    bm.normal_update()
+    bvh = BVHTree.FromBMesh(bm)
+    dead = []
+    for f in bm.faces:
+        n = f.normal
+        seen = False
+        for p in [f.calc_center_median()] + [v.co for v in f.verts]:
+            c = p + n * 0.006
+            for d in _DIRS:
+                if d.dot(n) < 0.05 or (d.z < 0 and c.z + d.z * 5 < 0):
+                    continue
+                if bvh.ray_cast(c, d, 5.0)[0] is None:
+                    seen = True
+                    break
+            if seen:
+                break
+        if not seen:
+            dead.append(f)
+    bmesh.ops.delete(bm, geom=dead, context='FACES_ONLY')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+
+
+def shade(ob, tints, ground=True, mud_h=0.3, tag='part', ao_lo=0.32, mud=(0.42, 0.34, 0.25)):
+    """做旧烘进顶点色（glTF 的 COLOR_0，three.js 乘到贴图上，#283）：AO × 每块（按面属性 tag 的编号取 tints）的深浅
+    × 贴地沾泥 × 朝上的面落浮土。ground：垫一块地面烘 AO（墙根压暗）"""
+    import random
+    me = ob.data
+    sc = bpy.context.scene
+    gp = None
+    if ground:
+        bpy.ops.mesh.primitive_plane_add(size=30)
+        gp = bpy.context.active_object
+    ao = me.color_attributes.new('ao', 'FLOAT_COLOR', 'POINT')
+    me.color_attributes.active_color = ao
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = 48
+    others = [o for o in sc.objects if o is not ob and o is not gp]
+    for o in others:
+        o.hide_render = True
+    bpy.ops.object.select_all(action='DESELECT')
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    print('烘焙 AO → 顶点色', ob.name, flush=True)
+    bpy.ops.object.bake(type='AO', target='VERTEX_COLORS', use_clear=True)
+    for o in others:
+        o.hide_render = False
+    if gp:
+        bpy.data.objects.remove(gp)
+    vt = [0] * len(me.vertices)
+    att = me.attributes[tag].data
+    for p in me.polygons:
+        for vi in p.vertices:
+            vt[vi] = att[p.index].value
+    rr = random.Random(len(me.vertices))
+    col = me.color_attributes.new('Col', 'BYTE_COLOR', 'POINT')
+    for vi, v in enumerate(me.vertices):
+        a = ao.data[vi].color[0]
+        a = ao_lo + (1 - ao_lo) * min(1.0, a * 1.15)
+        c = Vector(tints[vt[vi]])
+        low = max(0.0, 1 - v.co.z / mud_h) if ground else 0.0
+        c = c.lerp(Vector(mud), 0.6 * low)
+        up = max(0.0, v.normal.z - 0.55) / 0.45
+        c = c.lerp(Vector((0.95, 0.9, 0.8)), 0.3 * up * rr.uniform(0.4, 1.0))
+        c = c * a
+        col.data[vi].color = (min(c.x, 1), min(c.y, 1), min(c.z, 1), 1.0)
+    me.color_attributes.remove(me.color_attributes['ao'])
+    me.color_attributes.active_color = me.color_attributes['Col']
+    me.color_attributes.render_color_index = me.color_attributes.active_color_index
+    me.attributes.remove(me.attributes[tag])
+
+
+def tex_times_vcol(mat, img_node):
+    """预览用：颜色贴图 × 顶点色接到 Base Color。导出前用 tex_only 改回直接接贴图（glTF 认不出乘法节点，顶点色作为 COLOR_0 单独导出）"""
+    nt = mat.node_tree
+    bs = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    ca = nt.nodes.new('ShaderNodeVertexColor'); ca.layer_name = 'Col'
+    mul = nt.nodes.new('ShaderNodeMix'); mul.data_type = 'RGBA'; mul.blend_type = 'MULTIPLY'
+    mul.inputs['Factor'].default_value = 1.0
+    nt.links.new(img_node.outputs['Color'], mul.inputs[6]); nt.links.new(ca.outputs['Color'], mul.inputs[7])
+    nt.links.new(mul.outputs[2], bs.inputs['Base Color'])
+    mat['tex_node'] = img_node.name
+
+
+def tex_only(mat):
+    nt = mat.node_tree
+    t = nt.nodes.get(mat.get('tex_node', ''))
+    if t:
+        bs = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+        nt.links.new(t.outputs['Color'], bs.inputs['Base Color'])
+
+
 def export_glb(objs, path):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
