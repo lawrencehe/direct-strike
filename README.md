@@ -1,4 +1,4 @@
-# Direct-Strike v1.09
+# Direct-Strike v1.10
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -180,9 +180,10 @@ direct-strike/
     ├── main.js       入口：打开网页只建首页，进入战斗才下载资源、创建对象；模式切换、全屏和锁鼠标、游戏循环
     ├── input.js      键盘鼠标输入、指针锁定、按键绑定（改键 + 保存）
     ├── physics.js    ★ 方块碰撞 + 自动上台阶（玩家和 NPC 共用）
+    ├── ballistics.js 子弹穿透：一条射线穿过哪些东西、扣多少穿透力、停在哪（玩家和 NPC 共用）
     ├── nav.js        NPC 寻路：按碰撞盒把地图划成格子（含台阶、平台），A* 算路线再拉直成几个拐角
     ├── player.js     ★ 视角、移动、跳跃、生命值、重生
-    ├── weapon.js     ★ 切枪、射线射击、散布、后坐力、伤害、换弹、打中墙和道具（弹孔位置）、投掷动作、枪模动画
+    ├── weapon.js     ★ 切枪、射线射击（穿透交给 ballistics.js）、散布、后坐力、伤害、换弹、打中墙和道具（弹孔位置）、投掷动作、枪模动画
     ├── grenades.js   投掷物丢出去之后的事：反弹、爆炸伤害、致盲、烟团
     ├── gunmodel.js   枪模和手臂：AK、手臂加载 glb；手枪、手雷还是基础几何体 + Canvas 贴图（逐步换成 glb）
     ├── truck.js      平头货车（基础几何体 + Canvas 贴图），只在军用卡车模型加载失败时顶上

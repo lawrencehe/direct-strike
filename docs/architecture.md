@@ -112,6 +112,15 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
 ## 各系统要点
 
 - **碰撞**（`physics.js`）：只有轴对齐方块。玩家和 NPC 都是"分轴移动 + 自动上台阶"，台阶上限 `player.stepHeight`。
+- **子弹穿透**（#102，`ballistics.js`，数值在 `config.penetration` 和各枪的 `penetration`）：挡人（`colliders`）、挡子弹（`shootables`）是两套，子弹只看后者。
+  玩家（`weapon.fire`）和 NPC（`Manager.fireRay`）开枪都走 `Ballistics.trace`：射线和所有物体的交点从近到远过一遍，打到人（判定盒、靶子）就停；
+  打到东西按 `enter + 厚度 × perMeter` 扣穿透力，扣得起就穿过去，扣不起就停。打中人时伤害 × 剩下的穿透力 / 枪的穿透力（`mul`；NPC 那边人和墙分开算，用 `powerAt(距离)`）。
+  **厚度**：从入口沿射线往前一个物体直径，再反着对这一个物体打一条射线，碰到的第一个面就是出口——代理方块（`proxyMat`）只有正面，正着打碰不到背面；双面的网反着打碰到同一个面，厚度 0。
+  非凸的东西（轮胎圆环）这样量会把中间的空当也算进去，偏厚，反正都是打不穿的 solid。
+  **分类**：`userData.pen`（`world.js` 的 `register(mesh, { pen })`，或按材质 `penOf`：木头 `wood`、油桶漆 `barrel`）；地面 `ground`；镂空材质（铁丝网、伪装网）自动 `net`；其余 `solid`，只有擦边几厘米能过。
+  看不见的代理方块没有材质，加新道具要打得穿就得登记 `pen`（油桶的圆柱代理就是这样）。弹药箱堆用木头材质画兜底方块，但负责人定按实心算，写了 `pen: 'solid'`。
+  打穿的东西入口、出口都调 `weapon.addDecal`（出口用反向射线那个交点，弹孔、尘土落在背面）；NPC 的子弹没有弹孔，和以前一样。
+  NPC 的视线（`hasLineOfSight`）和手雷的遮挡**没改**：打得穿的油桶、铁丝网照样挡 NPC 视线、挡爆炸。
 - **爬梯子**（#144，`player.js` 的 `climbLadder`，参数在 `config.ladder`）：梯子不是碰撞盒，是 `world.ladders` 里的判定范围（梯子中线左右 `halfWidth`、离箱壁 `reach` 内、脚底在底和"顶 - `topMargin`"之间），身体中心进了范围就挂上，没有重力。
   手感照 CS（Source 引擎的算法）：想走的方向按视线算（含上下），朝箱壁走的那部分换成往上，再加上视线本身的上下分量，所以平视按 W 往上、往下看超过 45° 按 W 往下、S 反过来；
   横向分量照走，挪出梯子宽度就掉下去。站在地上往下 / 往后就是正常走路。爬的时候身体往箱壁贴（离箱壁半径 + 2 厘米）。
@@ -189,7 +198,10 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   - **NPC 打谁**：`Manager.foesOf(a)` 是 a 对方队里活着的玩家和 NPC。`perceive` 在看得见的敌人里挑最近的当 `bot.foe`，正在打的那个距离打 `targetStick` 折（别的近很多才换，不来回甩），换目标也要重新反应一下；
     开枪、追击、推算位置、丢雷、枪口抬高都对着 `foe`（`currentFoe()`：盯着的死了就换最近的）。NPC 有和玩家同名的 `position / velocity / height / horizontalSpeed() / getBox()`，眼睛位置用 `Manager.eyeOf`，
     所以 AI 不用分目标是玩家还是 NPC。`seesPlayer` 这个名字沿用下来，意思是"看得见目标"。对决和波次里敌人只有玩家，行为和以前一样。
-  - **子弹**：`fireRay` 先找墙，再看先打到谁——玩家（一个碰撞盒，按高度分部位）或对方 NPC 的判定盒（`aliveMeshes(keep)`，按判定盒的部位算伤害，`hit.attacker` 是开枪的 NPC）。同队的穿过去。
+  - **子弹**：`fireRay` 先用 `Ballistics.trace` 算墙（打得穿的穿过去，停在打不穿的上，#102），再看先打到谁——玩家（一个碰撞盒，按高度分部位）或对方 NPC 的判定盒（`aliveMeshes(keep)`，按判定盒的部位算伤害，`hit.attacker` 是开枪的 NPC），伤害按飞到那里剩下的穿透力打折。同队的穿过去。
+  - **隔墙扫射**（#102，`tryWallbang`，参数 `bots.wallbang`，概率 `wallbangChance` 随战术）：交战中刚看不见目标（`perceive` 里"丢失视线、不是自己躲掩体"那一支），推算他在哪（`guessPlayer(lead)`，胸口偏下），
+    用同一个 `trace` 从眼睛打过去：中间隔着东西、全打得穿、剩下 `minPower` 以上，就进 `bot.wallbang`，站着朝那一点点射 `time` 秒（`shoot` 瞄 `wallbang.pos`，散布乘 `spreadMul`），完了 `endWallbang` 去搜。
+    瞄的是推算的位置，对方挪开就打空；又看见了、听到新动静（`startSearch`）就停。打不穿（集装箱、沙袋……）的照旧直接去搜。
     玩家的 `shootables` 里不放队友的判定盒（`refreshShootables`），所以玩家打不到队友。NPC 开枪时对方的 NPC 听得见（`hear(pos, src)`），玩家开枪只有敌方 NPC 听得见。
   - **手雷**：`grenades.explodeFrag` 跳过 `bots.friendly(丢雷的人, 被炸的人)` 为真的（小队对战、`friendlyFire` 关着、同队、不是自己），自己的雷照样炸自己；对决和波次照旧（波次里 NPC 的雷还会炸到别的 NPC）。闪光不分敌我。
   - **被打的反应**：`takeDamage` 看 `hit.attacker`（没写时 `byBot` 以外都算玩家），是敌人就警觉、转头去找他，自己人的雷不算。
