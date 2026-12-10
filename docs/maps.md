@@ -157,7 +157,7 @@ S8、S9 往墙边挪了半米，离集装箱留出 1 米：出生点周围 0.6 �
 | `ammoCrates` | `x`、`z`，可选 `alongZ`、`layers`、`cover` | 一堆弹药箱：三层台阶（6 + 4 + 1 个），占地约 1.24 × 1.02、高约 1 米，每层一个碰撞方块。`layers: 2` 只码下面两层（0.68 米，障碍物，#224）。`cover: true` 是下蹲掩体（A1、A2，#248）：一格大（2 × 2）、高 1.2 的实心方堆，尺寸在 `config.js` 的 `props.crateCover`，见下面"道具模型"的弹药箱 |
 | `cableReel` | `x`、`z` | 电缆盘（yard 已换成弹药箱，#98） |
 | `palletStack` | `x`、`z` | 木托盘堆加木箱（方块拼的，yard 已经去掉，换成两层弹药箱，#224） |
-| `truck` | `x`、`z`，可选 `color` | 军用卡车（模型，#155），车头朝北，长 7.2、高 3；`color` 只给模型加载失败时退回的平头货车用 |
+| `truck` | `x`、`z`，可选 `color` | 军用卡车（模型，#155），车头朝北，长 7.2、高 3；yard 里 TR1 车尾离 C5 北面约 0.2 米，挪动时别插进集装箱（`map-check` 的穿插会报，#287）；`color` 只给模型加载失败时退回的平头货车用 |
 
 `box` 可用的材质：`asphalt`、`dirt`、`concrete`、`concreteDark`、`sandbag`、`wood`、`metal`、`metalDark`、`rubber`、`barrelRed`、`barrelBlue`、`barrelGrey`。
 
