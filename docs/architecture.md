@@ -145,7 +145,7 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   出生保护：`player.protect` / `bot.protect` 是剩余秒数，`bots.protectTime()` 按模式给（对决、波次 `spawnProtect.time`，小队对战 `spawnProtect.squad.time`），
   玩家 `reset(秒数)` 时设（`protectMax` 记总时长，盾牌的倒计时环用），NPC 构造时设，各自 `update` 里扣。
   小队对战里还有三条（#191）：走出无敌范围（出生点周围 `spawnProtect.squad.radius` 米；NPC 的中心是 `bot.home`——这条命实际出生时站的位置，开局错开过的按错开后的算，#202；玩家是 `player.spawn`）就清零，在 `Manager.update` 的小队分支里查；
-  扔雷也清零（玩家 `weapon.onThrow`，NPC `startThrow`）；玩家跳起来（离地、往上的速度超过 1）、NPC 自己跳（`bot.jumped`，#223）也清零，同样在小队分支里查（跳起来眼睛能越过出生点的沙袋墙）；保护中的人是"幽灵"（`Manager.ghost(a)`）——
+  扔雷也清零（玩家 `weapon.onThrow`，NPC `startThrow`）；玩家跳起来（离地、往上的速度超过 1）、NPC 自己跳（`bot.jumped`，#223）也清零，同样在小队分支里查（跳起来眼睛能越过出生点的砖墙）；保护中的人是"幽灵"（`Manager.ghost(a)`）——
   身体半透明（`model.setGhost(opacity)`，只改这个 NPC 自己克隆的材质 `flashMats`，枪的材质是共用的不动），子弹穿过去（玩家的 `shootables` 里没有它，`fireRay` 跳过它，挡不了队友的子弹），
   NPC 不把它当目标（`foesOf(a, true)` 去掉幽灵，`currentFoe` 也不再盯着）。幽灵的个数变了 `Manager` 调 `onChange` 刷新 `shootables`。
   无敌范围画成出生点上的一根光柱（#203，`bots.js` 的 `SpawnField`，参数 `spawnProtect.squad.field`）：`Manager.updateFields` 给每个幽灵（玩家和 NPC）在它的中心立一根、不跟人走，
@@ -348,7 +348,7 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   新造型要用 PBR 材质时也要调 `tileUV`，否则一个面只铺一张、纹理随物体大小拉伸（#50）。
 - **Poly Haven 的接口拒绝 Python 默认的 User-Agent（403）**，`fetch_textures.py` 用 curl 取（#50）。
 - **同一个道具模型摆很多份用 `InstancedMesh`**（`world.js` 的 `instanced`，卡车货斗里的货，#155）：每个实例的矩阵要乘上网格在模型里的 `matrixWorld`（压缩过的 glb 靠节点变换还原顶点）；
-  r149 的 `InstancedMesh` 按原网格的包围球做视锥剔除，摆远了会被错剔，要 `frustumCulled = false`；`userData.prop` 别写成 `ammoCrate` / `drum`，`map-props.mjs` 按它数地图里的道具。
+  r149 的 `InstancedMesh` 按原网格的包围球做视锥剔除，摆远了会被错剔，要 `frustumCulled = false`；`userData.prop` 别写成 `ammoCrate` / `drum`，`map-props.mjs` 按它数地图里的道具（整堆的弹药箱是 `ammoPile`、出生点砖墙是 `brickWall`，#283）。
 
 - **枪模场景的光很亮。** 无贴图的非金属件亮度大约被放大 10 倍，所以 `gunmodel.js` 里的颜色看起来都很暗：
   想要屏幕上的某个颜色，把线性值除以 10 再填。文件里有注释。

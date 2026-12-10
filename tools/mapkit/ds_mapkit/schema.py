@@ -26,7 +26,10 @@ OBJECTS = {
     'sandbags':    dict(label='沙袋墙', shape='inst', rot=('alongZ', 1, 'flip'), fields=['len', 'h?', 'x', 'y?', 'z', 'alongZ?', 'flip?'], size=(3, 0.9, 0.6)),
     'barrel':      dict(label='油桶', shape='inst', rot=None, fields=['x', 'z', 'material'], size=(0.6, 0.9, 0.6)),
     'barrelLying': dict(label='倒着的油桶', shape='inst', rot='rot', fields=['x', 'y?', 'z', 'rot?', 'material?'], size=(0.9, 0.6, 0.6)),
-    'ammoCrates':  dict(label='弹药箱堆', shape='inst', rot=('alongZ', 1), fields=['x', 'z', 'alongZ?', 'layers?', 'cover?'], size=(1.24, 1.02, 1.02)),
+    # 弹药箱堆（#283）：pile 是整堆模型的节点名（line_a / line_b 地上的下蹲掩体，deck_a / deck_b 中央平台台上的），rot 只认 90° 的倍数；
+    # 不写 pile 的是旧的三层台阶堆（layers、cover、alongZ），地图里已经不用了
+    'ammoCrates':  dict(label='弹药箱堆', shape='inst', rot='rot', fields=['x', 'y?', 'z', 'rot?', 'pile?', 'alongZ?', 'layers?', 'cover?'], size=(2.2, 1.2, 0.76)),
+    'brickWall':   dict(label='砖墙（出生点掩体）', shape='inst', rot='rot', fields=['x', 'z', 'rot?'], size=(5, 2, 0.36)),
     'tires':       dict(label='轮胎障碍物', shape='inst', rot=None, fields=['x', 'z'], size=(2.2, 0.7, 2.2)),
     'palletStack': dict(label='木托盘堆', shape='inst', rot=None, fields=['x', 'z'], size=(1.2, 1.6, 1.0)),
     'cableReel':   dict(label='电缆盘', shape='inst', rot=None, fields=['x', 'z'], size=(1.5, 1.1, 1.5)),
@@ -72,15 +75,15 @@ MATERIALS = {
 BARREL_PAINTS = ['barrelRed', 'barrelBlue', 'barrelGrey']
 SANDBAG_LENS = [2, 3, 4, 5]
 # 沙袋墙高度（#141）：0.9 是默认的齐腰墙（不写进文件），1.5 是站着能看过去、蹲下挡住的高墙，游戏里是 len_<长>_h15 模型
-# 2.0 是单边收坡的出生点掩体（len_5_h20，陡面朝南、flip 朝北，#191），1.2 是下蹲掩体（len_3_h12、len_4_h12，#224）
+# 2.0 是以前单边收坡的出生点掩体（#191，现在出生点换成砖墙 brickWall，#283），1.2 是下蹲掩体（len_3_h12、len_4_h12，#224）
 SANDBAG_HEIGHTS = [0.9, 1.2, 1.5, 2.0]
 # 存在 Blender 文件里的编号：只往后加、不重排，以前存的 .blend 打开后高度不变（1.2 是后加的，#246）
 SANDBAG_HEIGHT_IDS = {0.9: 0, 1.5: 1, 2.0: 2, 1.2: 3}
 # 有模型的墙（长, 高）：别的组合游戏里退回方块（docs/maps.md 的 sandbags，#224）
-SANDBAG_MODELS = [(3, 1.2), (4, 1.2), (5, 2.0)]
+SANDBAG_MODELS = [(3, 1.2), (4, 1.2)]
 
 # 物体类型的显示顺序（Blender 面板上"添加"按钮）
-ADD_OBJECTS = ['container', 'jersey', 'sandbags', 'barrel', 'barrelLying', 'ammoCrates', 'tires', 'palletStack', 'truck', 'lampPost', 'box', 'blocker']
+ADD_OBJECTS = ['container', 'jersey', 'sandbags', 'brickWall', 'barrel', 'barrelLying', 'ammoCrates', 'tires', 'palletStack', 'truck', 'lampPost', 'box', 'blocker']
 ADD_ENTITIES = ['spawn', 'nav', 'target', 'note']
 
 

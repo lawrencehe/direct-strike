@@ -48,6 +48,7 @@ Blender：打开自带的地图 / 上次导出的 JSON
 | `  fields.py` / `ui.py` | 物体身上的属性（`obj.ds`）；侧栏面板和按钮 |
 | `tools/mapkit/build.sh` | 打包：插件代码 + `decode-props.mjs` 还原的道具模型 + `maps/*.json` → `ds_mapkit.zip`，插件版本 = 游戏版本 + 打包时间；`ds_mapkit.json` 记版本、打包时间和内容哈希（不含版本号） |
 | `tools/mapkit/decode-props.mjs` | 游戏的 glb 是 meshopt 压缩 + 量化的，Blender 读不了，还原成普通 glb、贴图缩到 512 转 png |
+| `tools/mapkit/sync-platform.mjs` | 中央平台的碰撞是建模脚本按同一组尺寸写出的（`central-platform/colliders.json`），这个脚本把它写进 `maps/yard.json` 的 `M1`（排版和插件导出的一样），#283 |
 | `tools/mapkit/test_blender.py` | Blender 里跑的测试（由 `tools/tests/mapkit.mjs` 调用） |
 | `tools/tests/mapkit.mjs` | 完整测试：打包 → 装进临时 Blender → 往返逐字节相同 → 模拟编辑 → map-check → 游戏里载入、上传、换回 |
 | `tools/mapkit/安装说明.txt` | 和 zip 一起放云盘的安装、用法简版 |
@@ -89,7 +90,7 @@ Blender：打开自带的地图 / 上次导出的 JSON
 
 - **插件不认识的取值导出时会丢**（#246）：沙袋墙的高度、长度和油桶的漆色在 Blender 里是下拉选项（`schema.py` 的 `SANDBAG_HEIGHTS`、`SANDBAG_LENS`、`BARREL_PAINTS`），
   地图文件里出现列表之外的值，打开时退回默认、导出就没了。地图格式加了取值要同步加进去；`SANDBAG_HEIGHT_IDS` 是存在 .blend 里的编号，只往后加不重排。
-  沙袋墙哪些长高组合有模型在 `SANDBAG_MODELS`，别的导出时提醒"显示成方块"。倒着的桶的漆色可以不写（红色），原来写了或改过颜色才写。
+  沙袋墙哪些长高组合有模型在 `SANDBAG_MODELS`，别的导出时提醒"显示成方块"。弹药箱堆的 `pile`（#283）是文字：`line_a` / `line_b` 地上的，`deck_a` / `deck_b` 中央平台台上的，写别的游戏里退回一个方块；砖墙（`brickWall`）和弹药箱堆的朝向写成 `rot`，只认 90° 的倍数。倒着的桶的漆色可以不写（红色），原来写了或改过颜色才写。
 - **测试脚本跟着地图走**：`tools/mapkit/test_blender.py` 里用的是 yard 现有的编号（SB2、B1、C1…），地图删改了这些物体测试要跟着改；
   `mapkit.mjs` 用 `--python-exit-code` 跑它，脚本中途报错算失败（以前 Blender 照样退出 0，后面的检查没跑也当成通过）。
 - **插件版本号是"游戏版本 + 打包时间"**（`0.61.202612010921`）：Blender 的仓库只认版本号变大才算更新，同一个游戏版本里重打的包也得更大；

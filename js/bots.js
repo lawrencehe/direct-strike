@@ -817,7 +817,14 @@ Game.Bots = (function () {
         list.push({ p, score: d + Math.max(0, fd - pf) });
       }
       list.sort((a, b) => a.score - b.score);
-      for (const { p } of list.slice(0, C.candidates)) {
+      // 挨着的几个掩体点结果差不多：挑候选时彼此隔开 0.45 米以上，检查的 C.candidates 个点才铺得开，不会全挤在同一段墙角（#283）
+      const picked = [];
+      for (const { p } of list) {
+        if (picked.length >= C.candidates) break;
+        if (picked.some((q) => Math.abs(q.x - p.x) < 0.45 && Math.abs(q.z - p.z) < 0.45)) continue;
+        picked.push(p);
+      }
+      for (const p of picked) {
         const r = this.mgr.coverTest(p, T);
         if (!r) continue;
         return { x: p.x, y: p.y, z: p.z, kind: p.kind, peek: r.peek || null, side: r.side || 0,
