@@ -4,7 +4,7 @@
 #   container、jersey、ladder（集装箱外挂直梯，#144）是纯 Blender 建模，脚本在本目录
 #   sandbag 是沙袋墙：TripoSG（Colab）出四种袋子，assets-src/maps/yard/props/sandbag/build.py 随手垒成墙、烘贴图（#132；#283 颜色压深）
 #   ammo 是弹药箱堆（A1、A2 和中央平台台上的掩体，台上那两堆带沙袋底座）：assets-src/maps/yard/props/ammo-box/build.py（#283）
-#   brick 是出生点的砖墙（SB4、SB6）：assets-src/maps/yard/props/brick-wall/build.py（#283）
+#   brick 是出生点的砖墙（BW1、BW2）：assets-src/maps/yard/props/brick-wall/build.py（#283）
 #   platform 是中央战术平台：Tripo 底模，修整脚本在 assets-src/maps/yard/props/central-platform/build.py
 #   crate 是旧的弹药箱（Tripo 底模，assets-src/maps/yard/props/ammo-crate/build.py）：只用在卡车货斗里（#283 地上的堆换成 ammo）
 #   drum 是油桶：Tripo 底模，修整脚本在 assets-src/maps/yard/props/steel-drum/build.py（#98）

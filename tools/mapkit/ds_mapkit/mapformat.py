@@ -106,7 +106,7 @@ def grid_size(m):
 # ---------- 编号 ----------
 # 物体类型 → 编号前缀。同一前缀里按数字递增，新加的物体取最大的数字 + 1
 PREFIX = {
-    'lampPost': 'L', 'model': 'M', 'container': 'C', 'jersey': 'J', 'sandbags': 'SB', 'barrel': 'B', 'barrelLying': 'B',
+    'lampPost': 'L', 'model': 'M', 'container': 'C', 'jersey': 'J', 'sandbags': 'SB', 'brickWall': 'BW', 'barrel': 'B', 'barrelLying': 'B',
     'tires': 'T', 'ammoCrates': 'A', 'palletStack': 'P', 'truck': 'TR', 'box': 'X', 'blocker': 'K', 'proxy': 'X',
     'cableReel': 'R', 'ladder': 'LD',
     'pad': 'PAD', 'puddle': 'PUD', 'stain': 'STN', 'fence': 'F', 'building': 'BG', 'crane': 'CR', 'waterTower': 'WT',

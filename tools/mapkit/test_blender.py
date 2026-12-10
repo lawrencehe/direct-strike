@@ -86,8 +86,8 @@ m1 = objs['M1']
 check(abs(m1['x'] - (m1_0['x'] + 1)) < 1e-6 and m1['colliders'] == m1_0['colliders'], '平台挪了，碰撞的相对坐标不变', m1['colliders'][0])
 check(ents['S2'].get('start') is True and 'start' not in ents['S1'], '开局点换成 S2', (ents['S1'], ents['S2']))
 check(objs['SB2']['len'] == 4 and objs['B1']['material'] == 'barrelGrey', '沙袋长度、倒着的油桶的漆色', (objs['SB2'], objs['B1']))
-check(objs['SB2'].get('h') == 1.5 and objs['SB4']['type'] == 'brickWall' and 'rot' not in objs['SB4'] and abs(objs['SB6'].get('rot', 0) - 3.1416) < 1e-3,
-      '沙袋高度：改成 1.5 写进文件；出生点的砖墙转过来的 rot 原样导出（#191、#283）', (objs['SB2'], objs['SB4'], objs['SB6']))
+check(objs['SB2'].get('h') == 1.5 and objs['BW1']['type'] == 'brickWall' and 'rot' not in objs['BW1'] and abs(objs['BW2'].get('rot', 0) - 3.1416) < 1e-3,
+      '沙袋高度：改成 1.5 写进文件；出生点的砖墙转过来的 rot 原样导出（#191、#283）', (objs['SB2'], objs['BW1'], objs['BW2']))
 check(objs['A1'].get('pile') == 'line_a' and objs['A4'].get('pile') == 'deck_b' and abs(objs['A4'].get('rot', 0) - 3.1416) < 1e-3,
       '弹药箱堆的 pile、rot 原样导出（#283）', (objs['A1'], objs['A4']))
 check(objs['SB3'].get('h') == 1.2 and objs['B2'].get('material') == 'barrelGrey', '没动过的下蹲掩体高 1.2、倒着的桶的漆色原样导出（#246）', (objs['SB3'], objs['B2']))
