@@ -117,7 +117,7 @@
       { "id": "T2", "type": "tires", "x": 7.3, "z": 3, "note": "中路 P:M15 的轮胎障碍物（#224）" },
       { "id": "A1", "type": "ammoCrates", "x": -15, "z": -19, "cover": true, "note": "西北角 P:B4（#248）：大弹药箱码成一格大、1.2 米高的下蹲掩体" },
       { "id": "A2", "type": "ammoCrates", "x": 15, "z": 15, "cover": true, "note": "东道 P:Q21（#248）：大弹药箱码成一格大、1.2 米高的下蹲掩体" },
-      { "id": "TR1", "type": "truck", "x": 15.5, "z": -4.3, "color": "#2f5d8c" }
+      { "id": "TR1", "type": "truck", "x": 15.5, "z": -5, "color": "#2f5d8c" }
     ],
     "backdrop": {
       "buildings": [
