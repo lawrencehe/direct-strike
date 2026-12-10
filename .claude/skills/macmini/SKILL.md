@@ -6,7 +6,7 @@ argument-hint: "[体检 | 密钥 | 连接 | 出了什么问题]"
 
 # Mac mini
 
-**暂时下线**（#271）：日常的执行机现在是 astra、全套测试和比帧率在 Colab（`docs/tools.md` 的"执行机怎么选"）。负责人说 Mac 恢复了：先体检，
+**暂时下线**（#271）：日常的执行机现在是 astra、全套测试和比帧率在 GitHub 托管的 macOS（跑不成退 Colab，`docs/tools.md` 的"执行机怎么选"）。负责人说 Mac 恢复了：先体检，
 都正常再把 `tools/runners.conf` 的 `RUN_ON` 改回 `mac`、`TESTS_ON` 前面加上 `mac`，提交（`docs/macmini.md` 开头那段跟着改）。
 在线时日常的 verify、测试、Blender 渲染都在 Mac mini 上跑（`tools/mac.sh …`）。和它有关的东西都收在一处：
 入口 `tools/mac.sh`，脚本在 `tools/macmini/`，文档 `docs/macmini.md`（机器、常驻连接、一条 SSH 做完、OSS 中转、OSS 密钥、Tailscale、体检阈值、出问题对照表都在那里）。

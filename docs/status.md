@@ -7,8 +7,8 @@
 
 | | 版本 | 说明 |
 |---|---|---|
-| 线上 https://game.lightup.host | v1.05 | 从 `main` 部署（2026-12-09） |
-| `main` | v1.05 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
+| 线上 https://game.lightup.host | v1.07 | 从 `main` 部署（2026-12-10） |
+| `main` | v1.07 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
 
 ## 进行中
 
@@ -18,7 +18,8 @@ Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收
 
 - 开发机（GCP 新加坡，4 核 12G，无 GPU）是主力，写代码、部署；浏览器验证和测试放执行机，默认用哪台写在 `tools/runners.conf`（#271，`tools.md` 的"执行机怎么选"）：
   verify、截图、单个测试在 astra（负责人的新加坡机器，4 核 ARM 24G，无 GPU，`tools/run.sh`，verify 约 1 分钟，#158）；
-  全套回归测试在 Colab 的 T4（`tools/regress.sh`，约 15 分钟，含每次开机装环境；Colab 跑不成自动退 astra，约 40 分钟）；和 `main` 比帧率也在 Colab（`tools/colab/fps.sh`，约 6 分钟）。
+  全套回归测试和比帧率在 GitHub 托管的 macOS（虚拟 M1，有 Metal 虚拟 GPU，公开仓库免费，#284）：`tools/regress.sh` 拆几份同时跑约 6 分钟，`tools/fps.sh` 两边交替量约 4 分钟、误差约 ±3%；
+  只用免费的，发现要付费就停下等负责人同意（`tools.md` 的"GitHub 执行机"）。GitHub 跑不成退 Colab 的 T4（全套约 15 分钟、比帧率约 6 分钟），再退 astra（全套约 40 分钟）。执行机只跑测试，发布在开发机上。
   Colab 是负责人 Google AI Pro 订阅带的算力（每月 200 单元，全套测试一次约 0.3 ~ 0.4），也跑图生模型、Cycles 渲染（#130）。astra 上 Blender 5.3 跑在容器里，只能 Cycles CPU；执行机按槽位并行，astra 同时 2 个（#253）。
 - 租的 Mac mini（M4，真 GPU，上海，`tools/mac.sh`）**暂时下线**（#271）。工具、文档（`docs/macmini.md`、`/macmini`）和它用的阿里云 OSS 中转都留着，恢复后改 `tools/runners.conf` 切回来。
 - 负责人的 Google Drive（5 TB）有一个项目文件夹，做开发机和负责人之间的中转：负责人在 `inbox/` 给大文件，Claude 把要大家看的模型出预览图和转台视频放 `share/`，Blender 地图工具放 `mapkit/`（#151）；
