@@ -24,7 +24,7 @@
 （自带的 `/ship` 只建 PR、盯 CI，不合并也不部署）。加新命令时在 `.claude/skills/<名字>/SKILL.md` 里写 `name`、`description`（Claude 靠它判断什么时候自动用）
 和 `argument-hint`，正文里用 `$ARGUMENTS` 接参数，再补进上面这张表。
 
-## 执行机怎么选（#271）
+## 执行机怎么选（#271、#284）
 
 开发机没有 GPU，浏览器验证和测试都放到执行机上跑。**默认用哪台只写在 `tools/runners.conf` 一处**，下面这几条命令照着它走，平时不用想在哪跑：
 
@@ -32,22 +32,25 @@
 |---|---|---|---|
 | verify、截图（`/verify`） | `tools/run.sh node tools/verify.mjs [参数]` | astra | 约 1 分钟 |
 | 单个测试 | `tools/run.sh node tools/tests/xxx.mjs` | astra | 大多 40 ~ 100 秒 |
-| 全套回归测试（`ship.sh` 推送前自动跑） | `tools/regress.sh [--only a,b]` | Colab，跑不成自动退 astra | Colab 约 15 分钟、astra 约 40 分钟 |
-| 和 `main` 比帧率（影响性能的改动发版前） | `tools/colab/fps.sh [基准]` | Colab | 约 6 分钟 |
-| 临时换一台 | `tools/run.sh --on local …`、`tools/regress.sh --on astra` | astra / mac / local / colab | |
+| 全套回归测试（`ship.sh` 推送前自动跑） | `tools/regress.sh [--only a,b]` | GitHub 的 Mac，跑不成退 Colab、再退 astra | GitHub 约 6 分钟、Colab 约 15 分钟、astra 约 40 分钟 |
+| 和 `main` 比帧率（影响性能的改动发版前） | `tools/fps.sh [基准]` | GitHub 的 Mac，跑不成退 Colab | GitHub 约 4 分钟、Colab 约 6 分钟 |
+| 临时换一台 | `tools/run.sh --on gh …`、`tools/regress.sh --on astra`、`tools/fps.sh --on colab` | astra / gh / mac / local / colab | |
 
-- **为什么这样分**（#271 实测）：astra 一直在线、不花钱，但没有 GPU、全套要 39 分钟；Colab 的 T4 全套 12 分钟，加上每次开机装环境 3 分钟（会话关掉就清空，要 Blender 时 6 分钟），
-  但要开得到显卡、登录有效，一次约 0.3 ~ 0.4 单元。所以要等结果的日常活放 astra，一次性的大活放 Colab，Colab 不行自动退 astra。
-- **Mac mini 恢复后**：`tools/runners.conf` 里 `RUN_ON=mac`、`TESTS_ON="mac colab astra"`，别的脚本、skill 都不用改。
-- 帧率只有真 GPU 上的才有意义，现在只有 Colab：`fps.sh` 固定机位量画一帧的毫秒数，前后差 10% 以内算误差（下面"Colab GPU"的"比帧率"）。手感和玩家显示器上的帧率照旧靠开发者模式录（`devmode.md`）。
+- **为什么这样分**（#271、#284 实测）：astra 一直在线、不花钱，verify 约 1 分钟，但没有 GPU、全套要 39 分钟，所以放要马上看结果的日常活；
+  GitHub 的 Mac（下面"GitHub 执行机"）有 GPU、免费、几台同时跑，全套拆开 5 分半，但每次要推临时分支、排队、装环境，单跑一个 verify 要 2 分钟，比 astra 慢，所以放全套测试和比帧率；
+  Colab 的 T4 全套 12 分钟加开机装环境 3 分钟，要开得到显卡、登录有效，一次约 0.3 ~ 0.4 单元，现在当 GitHub 跑不成时的后备。三台都留着，按情况换：改 `runners.conf`，或者命令上加 `--on`。
+- **Mac mini 恢复后**：`tools/runners.conf` 里 `RUN_ON=mac`，`TESTS_ON`、`FPS_ON` 前面按需加上 `mac`，别的脚本、skill 都不用改。
+- 帧率只有真 GPU 上的才有意义：GitHub 的 Mac（误差约 ±3%，下面"GitHub 执行机"的"比帧率"）和 Colab 的 T4（误差约 10%，"Colab GPU"的"比帧率"）。手感和玩家显示器上的帧率照旧靠开发者模式录（`devmode.md`）。
+- **发布不在执行机上**：执行机只跑测试，合并、部署、打 tag 都在开发机上（`ship.sh`，发布排队锁也只管这台机器，#263）。部署要服务器密钥，GitHub 的日志是公开的，密钥不往那边放。
 
 ## 算力资源一览（#125、#130）
 
 | 资源 | 在哪 | 主要干什么 | 怎么用 | 花费 |
 |---|---|---|---|---|
 | 开发机 | GCP 新加坡，4 核 12G，无 GPU | 写代码、跑 Blender 脚本、部署、GitHub | 直接用 | 固定 |
-| astra | 负责人的新加坡机器，4 核 ARM 24G，无 GPU | **日常的执行机**：verify、截图、单个测试（帧率不可信）；全套测试在 Colab 跑不成时的后备；开发机内存不够时跑 Blender（5.3，Docker 容器里，只能 Cycles CPU） | `tools/run.sh …`（默认就是它）、`tools/astra.sh …`（下面"astra"） | 负责人已有 |
-| Colab GPU | Google 机房，NVIDIA T4 / L4 | **全套回归测试**（`tools/regress.sh` 优先用它）、**比帧率**（`tools/colab/fps.sh`）；图生模型（TripoSG）、贴图、Cycles 渲染 | 下面"Colab GPU" | AI Pro 每月 200 单元，T4 每小时 1.24；全套测试一次约 0.3 ~ 0.4、比帧率一次约 0.15、生成一个模型约 0.03 |
+| astra | 负责人的新加坡机器，4 核 ARM 24G，无 GPU | **日常的执行机**：verify、截图、单个测试（帧率不可信）；全套测试在 GitHub 和 Colab 都跑不成时的后备；开发机内存不够时跑 Blender（5.3，Docker 容器里，只能 Cycles CPU） | `tools/run.sh …`（默认就是它）、`tools/astra.sh …`（下面"astra"） | 负责人已有 |
+| GitHub 执行机 | GitHub 托管的 macOS（虚拟 M1、3 核 7 GB，Metal 虚拟 GPU），美国机房 | **全套回归测试**（`tools/regress.sh` 优先用它，拆几份同时跑）、**比帧率**（`tools/fps.sh`）；也能跑 verify、单个测试、截图 | `tools/gh/runner.mjs`（下面"GitHub 执行机"） | 公开仓库不计分钟费 |
+| Colab GPU | Google 机房，NVIDIA T4 / L4 | GitHub 跑不成时的**全套回归测试**、**比帧率**（`tools/colab/fps.sh`）；图生模型（TripoSG）、贴图、Cycles 渲染 | 下面"Colab GPU" | AI Pro 每月 200 单元，T4 每小时 1.24；全套测试一次约 0.3 ~ 0.4、比帧率一次约 0.15、生成一个模型约 0.03 |
 | Mac mini | 租的 Apple M4，上海，`ssh macmini` | **暂时下线**（#271）。在的时候是日常执行机：verify、测试、截图，帧率对比、Blender Metal 渲染 | `tools/mac.sh …`，`/macmini`（`macmini.md`） | 月租 |
 | 阿里云 OSS | 上海的桶 `direct-strike`，开了传输加速 | 开发机 ↔ Mac 的文件中转（`tools/remote.sh` 自动用）；Mac 下线期间不用 | `macmini.md` 的"OSS 中转" | 按量，每月几块钱 |
 | Tripo | 云服务 | AI 生成底模，开源模型效果不够时用 | `/tripo`，先报价 | 积分，按次 |
@@ -162,9 +165,10 @@ Blender 读不了 meshopt 压缩过的文件，所以母版不能省。Blender �
 ```bash
 node tools/verify.mjs                                 # 验证游戏
 node tools/tests/<需求>.mjs                           # 某个需求的针对性测试（见 docs/testing.md）
-tools/regress.sh                                       # 全套回归测试 + 性能预算，Colab 约 15 分钟（跑不成退 astra）；ship.sh 推送前自动跑（#180、#271）
+tools/regress.sh                                       # 全套回归测试 + 性能预算，GitHub 的 Mac 约 6 分钟（跑不成退 Colab、astra）；ship.sh 推送前自动跑（#180、#271、#284）
 tools/run.sh node tools/tri-report.mjs                 # 三角面统计：每类道具多少面、几个机位一帧画多少、阴影占多少（#238，docs/performance.md）
-tools/colab/fps.sh                                     # 在 Colab 的 T4 上和 main 比渲染开销（#271）
+tools/fps.sh                                           # 和 main 比渲染开销：GitHub 的 Mac 约 4 分钟，跑不成退 Colab（#284）
+node tools/gpu-probe.mjs                               # 这台机器的浏览器 WebGL 走的是真 GPU 还是软件渲染（名字 + 测速，#284）
 tools/ship.sh -v v0.13 -m 提交信息文件 -c 6 --tag      # 提交、建 PR 并入 main、部署、打 tag、建 Release（见 docs/workflow.md）；别的会话在发布时排队等（#263）
 tools/deploy-lock.sh 命令 参数…                      # 拿着全机共用的发布锁运行一条命令（回滚部署旧 tag 时用，#263）
 node tools/map-check.mjs [--map 文件]                 # 检查地图，生成俯视图（格式见 docs/maps.md）
@@ -227,7 +231,7 @@ node tools/verify.mjs
 ## astra（日常的执行机）
 
 负责人的一台新加坡机器（Oracle 云，4 核 ARM Neoverse-N1、24 GB，Oracle Linux 9），通过 tailscale 用 `ssh astra` 登录（#158）。
-和开发机同城：延迟约 6 ms，同步约 40 MB/s。Mac mini 下线后是**日常的执行机**（`tools/run.sh` 默认就是它，#271），全套回归测试在 Colab 跑不成时也退到这里。
+和开发机同城：延迟约 6 ms，同步约 40 MB/s。Mac mini 下线后是**日常的执行机**（`tools/run.sh` 默认就是它，#271），全套回归测试在 GitHub 和 Colab 都跑不成时退到这里。
 它没有 GPU，截图和报错可信，帧率不可信。全套在这里约 39 分钟（一个测试 40 ~ 100 秒），`mapkit` 跑不了（Blender 在容器里，见下面），`tools/regress.sh` 在这里自动跳过它。
 
 ```bash
@@ -275,6 +279,48 @@ tools/mac.sh node tools/verify.mjs        # 在 Mac 上跑 verify
 tools/mac.sh doctor                       # 体检：连接、Mac 的 CPU / 内存 / 磁盘、OSS
 tools/mac.sh oss-key status               # OSS 密钥在不在、能不能用
 ```
+
+## GitHub 执行机（macOS，#284）
+
+GitHub Actions 托管的 macOS 机器：苹果芯片的虚拟机（`Apple M1 (Virtual)`，3 核、7 GB），Chromium 的 WebGL 走 Metal 虚拟显卡
+（渲染器显示 `ANGLE Metal Renderer: Apple Paravirtual device`），比软件渲染快 100 倍以上，画面和真 Mac 一样（负责人看过截图）。
+**公开仓库不计分钟费**，同时最多 5 台（免费账户的上限，多了排队）。机器在美国，但开发机不直接连它：推代码、拿结果都走 GitHub，不怕跨境网络（Mac mini 就是网络不通才下线的）。
+
+```bash
+tools/run.sh --on gh node tools/verify.mjs --modes menu,duel   # 一台 Mac 跑一条命令，tools/out/ 拷回 tools/out/gh/（约 2 分钟）
+tools/regress.sh --on gh                                       # 全套测试拆几份同时跑（默认就是它），日志在 tools/out/gh/tests/
+tools/fps.sh                                                   # 和 main 比渲染开销（默认就是它），结果在 tools/out/gh/fps/fps.json
+node tools/gh/runner.mjs tests --shards 3 --only cover,ladder   # 直接调：cmd / tests / fps 三种，参数见脚本开头
+```
+
+- **怎么触发**：`tools/gh/runner.mjs` 把当前 worktree（含没提交的改动，gitignore 的不带）做成一个快照提交，加一份任务说明 `.runner.json`，
+  推到临时分支 `runner/<时间>-<种类>-<进程号>`，`.github/workflows/runner.yml` 被推送触发；一台跑完下载一台的附件（`tools/out/`），全部跑完删掉临时分支（任务记录留在 Actions 里）。
+  不用 `workflow_dispatch`：它要求工作流先在 `main` 上，开发分支上改的工作流和测试就用不了。每台跑的是 `tools/gh/job.sh`。
+- **只用免费的**（负责人定）：免费的条件是仓库公开、用标准规格的托管机器（`macos-latest` 这类，不是 `-large` / `-xlarge`）。免费时 Claude 自己决定用不用；
+  **发现要付费就停下，负责人同意了才继续**。`runner.mjs` 跑前查仓库是不是公开的、工作流里的机器是不是标准规格、以前有没有发现过计费，
+  跑完查 GitHub 记的这次计费时长（`actions/runs/<id>/timing` 的 `billable`，现在每次都是 0），不是 0 就写下 `~/.cache/direct-strike/gh-billable`，
+  之后都不再用（退出码 3，测试自动退到 Colab / astra），直到负责人同意：删掉这个文件，或者设 `GH_RUNNER_PAID_OK=1`。
+- **退出码**：`cmd` 是命令自己的；`tests` 0 通过、1 有失败；没跑成（推不上去、GitHub 没起任务、某台没拿回结果）是 3，`regress.sh`、`fps.sh` 据此换下一台。
+- **实测**：排队一般 12 ~ 16 秒（5 台都占着时要等前面的跑完）；装环境约 30 秒（npm 和 Playwright 的浏览器有缓存）；verify 49 秒；
+  全套测试拆 4 份 + mapkit 一份，**从推送到出结果 5 分 29 秒**，全部通过。
+- **拆份**：按上次在这里跑的用时（`tools/out/gh/tests/summary.json`）把最长的先放进最空的那份，默认 4 份（`--shards`）。
+  `mapkit` 要 Blender：和 Colab 一样，改了地图工具、地图、地图载入才跑（`BLENDER=1` 强制），单独一份 `brew install --cask blender`（约 2 分钟）。
+- **只在 Linux 跑的测试**：`deploy-lock` 测的是开发机上的发布排队锁（`flock`，macOS 没有这个命令），发布只在开发机上，所以在 Mac 上记"跳过"（`run-tests.mjs` 的 `SUITE`）。
+- **性能预算的帧率门槛单独定**：`perf-budget` 在 GitHub 的 Mac 上要求对决平均帧率 ≥ 10（实测 16.8；Mac mini 是 ≥ 50），机器之间能差 70%，只拦成倍的退步（`testing.md` 的"性能预算"）。
+- **bash 是 3.2**：macOS 自带的 bash 太老，`$变量` 后面紧跟中文时会把中文的字节当成变量名的一部分（报 unbound variable），`job.sh` 里一律写 `${变量}`。
+- **公开**：日志、附件、临时分支别人都看得到。只跑测试、截图、测速，不放密钥，不碰开发者模式录的数据；没 gitignore 的文件会被快照带上去（和 `ship.sh` 的 `git add -A` 一样）。
+- Linux 的托管机器没有 GPU（SwiftShader），一个 verify 要 9 分钟，比 astra 还慢，不用。
+
+### 比帧率（`tools/fps.sh` → `runner.mjs fps`）
+
+默认 3 台 Mac，每台上**基准和当前两个浏览器同时开着**（`tools/gh/ab-bench.mjs`），对决地图里 4 个固定机位（和 `render-bench`、`perf-budget` 一样，NPC 藏起来），
+一个机位这边画 30 帧、马上那边画 30 帧，来回 20 轮，每轮算一次"当前 ÷ 基准"，取中位数；3 台再取中位数。两边用的都是当前的 `tools/`，只有游戏代码和资源不同。一次约 4 分钟。
+
+- **为什么这样量**：这些 Mac 是和别人共用物理机的虚拟机，忙闲一阵一阵的。先整段跑基准、再整段跑当前（Colab 的 `render-bench` 做法）时，
+  同一份代码比自己能差 15% 以上、单台几轮之间差到 60%；隔一秒就换边，两边碰上的忙闲几乎一样，比值就稳了。不同机器之间绝对值能差 70%，只比同一台上的比值。
+- **怎么看**：看最后的"结论"一行。同一份代码比自己：中位数 +0.8%，三台 -2.6% ~ +2.8%、有正有负；阴影贴图 2048 → 4096：中位数 +5.5%，三台都是正的。
+  所以**合计差 3% 以内、或者几台方向不一致，算误差**；超过 3% 而且几台方向一致才算真变了。拿不准就 `--machines 5` 重跑。
+- 绝对数是虚拟 M1 的（一个机位 9 ~ 14 毫秒），不代表玩家的电脑，只看前后差多少。
 
 ## Colab GPU（NVIDIA 的临时执行机）
 
@@ -331,6 +377,8 @@ colab --auth=adc run --gpu T4 script.py            # 一条命令：开机、跑
 - `colab exec` 跑在 Jupyter 内核里：Playwright 的同步接口在里面用不了，脚本一律用 `subprocess` 调；默认 30 秒没输出就超时，长任务都加 `--timeout 0`。
 
 ### 比帧率（`tools/colab/fps.sh`，#271）
+
+一般用 `tools/fps.sh`，GitHub 的 Mac 跑不成才到这里（`tools/fps.sh --on colab` 指定）。
 
 `tools/colab/fps.sh [基准，默认 origin/main]`：当前 worktree 和基准在同一台 T4 上轮流跑 3 轮，主要看 `tools/render-bench.mjs`——
 对决地图里 4 个固定机位、NPC 藏起来，每个机位画 60 帧（每帧 `readPixels` 等 GPU 画完）取中位数，轮流量 5 遍取最小，得到"画一帧几毫秒"；再各跑一次 verify 看整局帧率作参考。两边用的都是当前的 `tools/`（同一把尺子）。结果在 `tools/out/colab/fps/fps.json`。
@@ -411,7 +459,7 @@ tools/drive.sh mapkit                  # Blender 地图工具打包传到 mapkit
 
 开发机是 GCP 实例（`e2-custom-4-12288`）：4 核 12G，x86_64，无 GPU、无显示器。跑浏览器测试时 SwiftShader 会把 4 核占满，所以测试放执行机（上面"执行机怎么选"，#176、#158、#271）。
 
-- **没有 GPU。** WebGL 靠 SwiftShader 软件渲染，帧率只有个位数，启动可达 40 秒，这些都不代表玩家体验。日常验证放 astra，全套测试和比帧率放 Colab（Mac mini 暂时下线）；NVIDIA 的活用 Colab；手感和玩家显示器上的帧率靠开发者模式录数据（`devmode.md`）。
+- **没有 GPU。** WebGL 靠 SwiftShader 软件渲染，帧率只有个位数，启动可达 40 秒，这些都不代表玩家体验。日常验证放 astra，全套测试和比帧率放 GitHub 的 Mac（跑不成退 Colab，Mac mini 暂时下线）；NVIDIA 的活用 Colab；手感和玩家显示器上的帧率靠开发者模式录数据（`devmode.md`）。
 - **指针锁定没有真实测试。** 工具直接把 `game.input.locked` 设为真。
 - **Ubuntu 26.10** 不在 Playwright 官方支持列表里，目前实测能用，升级 Playwright 后要留意。
 - `npm audit` 有 4 个中等级别提示，来自 gltf-transform CLI 的依赖（minimatch）。工具只在本地运行，不会发布到线上。

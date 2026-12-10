@@ -17,7 +17,8 @@ argument-hint: "[模式…] [线上] [尺寸] [本机]"
 - 默认：`tools/run.sh node tools/verify.mjs …`（下面的命令前面都加 `tools/run.sh`），在 `tools/runners.conf` 的 `RUN_ON` 那台上跑，现在是 **astra**，
   截图拷回 `tools/out/astra/verify/`，整个 verify 约 1 分钟。几个会话同时用会自动排队（astra 2 个槽位）。
 - `本机` → `tools/run.sh --on local node tools/verify.mjs …`，截图在 `tools/out/verify/`。astra 连不上（`ssh astra` 超时）时也退回本机，并告诉负责人。
-- 要比帧率不用 verify：`tools/colab/fps.sh`（Colab 的 T4，约 6 分钟）。
+- 要比帧率不用 verify：`tools/fps.sh`（GitHub 的 Mac 上和 `main` 交替量，约 4 分钟；跑不成退 Colab，#284）。
+- 想在真 GPU 上截图：`tools/run.sh --on gh node tools/verify.mjs …`（GitHub 的 Mac，约 2 分钟，截图在 `tools/out/gh/verify/`）。
 
 ```bash
 node tools/verify.mjs                                   # 默认 menu,range,duel，1280x720

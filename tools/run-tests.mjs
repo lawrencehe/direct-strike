@@ -26,6 +26,7 @@ const SUITE = {
   'sandbag-ghost-rec': { manual: '只录视频，人看（#133）' },
   'mac-link': { manual: '要从开发机真连 Mac mini，改 tools/macmini/link.sh 时手动跑（#199）' },
   'mapkit': { timeout: 600 },
+  'deploy-lock': { only: 'linux', why: '测的是开发机上的发布排队锁（flock），发布只在开发机上（#263、#284）' },
 };
 
 function arg(name) {

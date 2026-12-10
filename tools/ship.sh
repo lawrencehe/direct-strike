@@ -126,7 +126,7 @@ sync_main() {
 }
 
 # ---- 3b. 回归测试（#180）：推送前把 tools/tests/ 全跑一遍（含性能预算），不过就不推送 ----
-# 在哪跑由 tools/regress.sh 按 tools/runners.conf 定（现在 Colab 优先、跑不成退 astra，#271）。约 15 分钟（astra 约 40 分钟）
+# 在哪跑由 tools/regress.sh 按 tools/runners.conf 定（现在 GitHub 的 Mac 优先，跑不成退 Colab、再退 astra，#271、#284）。GitHub 约 6 分钟（Colab 约 15、astra 约 40 分钟）
 # 比的是和 origin/main 的差别：只改了文档就跳过
 run_tests() {
   git fetch -q origin main
@@ -136,11 +136,11 @@ run_tests() {
   if [ -z "$changed" ] || ! grep -qvE '^(docs/|\.claude/|.*\.md$)' <<<"$changed"; then echo "· 跳过回归测试（只改了文档）"; return 0; fi
   # 边跑边打印（#281）：每个测试跑完打一行，完整输出存 tools/out/ship-regress.log；以前收进变量跑完才出，Colab 上 15 分钟没动静像卡住了。
   # 9>&-：不把发布锁的文件描述符传给 regress.sh，它万一留下后台进程也不会一直占着锁（#263）
-  echo "· 回归测试（tools/regress.sh，Colab 约 15 分钟，退到 astra 约 40 分钟），每跑完一个打一行："
+  echo "· 回归测试（tools/regress.sh，GitHub 的 Mac 约 6 分钟，退到 Colab 约 15、astra 约 40 分钟），每跑完一个打一行："
   local log=tools/out/ship-regress.log; mkdir -p tools/out
   set +e
   tools/regress.sh 9>&- 2>&1 | tee "$log" \
-    | grep --line-buffered -E '^(✓|✗|·) |^     FAIL|^\[regress\] |^\[colab\] (开机|没改|开不了|colab|代码传|环境没|没拿回|没有)|槽位都在用|独占' \
+    | grep --line-buffered -E '^(✓|✗|·) |^     FAIL|^\[regress\] |^\[gh\] |^\[colab\] (开机|没改|开不了|colab|代码传|环境没|没拿回|没有)|槽位都在用|独占' \
     | sed -u 's/^/    /'
   rc=${PIPESTATUS[0]}
   set -e
@@ -148,7 +148,7 @@ run_tests() {
   local where; where=$(echo "$out" | grep '^\[regress\] 执行机' | tail -1 | sed 's/^\[regress\] //')
   if [ $rc = 0 ]; then echo "✓ 回归测试：$(echo "$out" | grep '^回归测试' | tail -1 | sed 's/^回归测试：//')（$where）"; return 0; fi
   [ $rc = 1 ] && die "回归测试没通过（已经提交，没推送）：修好再跑；$where，完整输出在 $log"
-  die "回归测试没跑成（退出码 $rc，Colab 和 astra 都不行？）：按 docs/testing.md 的\"回归测试\"排查，在别处跑完全套再加 --skip-tests；输出在 $log"
+  die "回归测试没跑成（退出码 $rc，GitHub、Colab 和 astra 都不行？）：按 docs/testing.md 的\"回归测试\"排查，在别处跑完全套再加 --skip-tests；输出在 $log"
 }
 
 # ---- 3. 并入 main 并推送（分支也推，分支不删） ----

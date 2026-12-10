@@ -38,8 +38,11 @@
 - 改完代码或资源要先跑 `/verify`，玩法逻辑的改动再写针对性测试（`docs/testing.md`）。全套回归测试是 `tools/regress.sh`（含性能预算），`ship.sh` 推送前自动跑，不过不上线。
   **发现新问题就补测试**：修 bug 时判断能不能用脚本自动复现，能就补一条检查（先失败、修好后通过），不能就在 PR 里说明、开 `待确认`（`docs/testing.md` 的"回归测试"，#180）。
 - 这台机器没有 GPU：截图和报错可信，帧率不可信。**浏览器验证和测试放到执行机上跑，默认用哪台只写在 `tools/runners.conf`**（#271，`docs/tools.md` 的"执行机怎么选"），开发机的 CPU 留给写代码：
-  verify、截图、单个测试用 `tools/run.sh node tools/…`（现在是 astra，新加坡、没有 GPU，#158）；全套回归测试用 `tools/regress.sh`（Colab 的 T4 优先，跑不成自动退 astra）；
-  影响性能的改动（模型、贴图、特效、渲染、每帧逻辑）发版前用 `tools/colab/fps.sh` 和 `main` 比一次（`docs/workflow.md`）。Mac mini 暂时下线，恢复后只改 `runners.conf`。真机上的帧率、动画和手感问题，让负责人用游戏里的开发者模式录下来上传，
+  verify、截图、单个测试用 `tools/run.sh node tools/…`（现在是 astra，新加坡、没有 GPU，#158）；全套回归测试用 `tools/regress.sh`（GitHub 托管的 macOS 优先，跑不成退 Colab 的 T4、再退 astra，#284）；
+  影响性能的改动（模型、贴图、特效、渲染、每帧逻辑）发版前用 `tools/fps.sh` 和 `main` 比一次（GitHub 的 Mac，跑不成退 Colab，`docs/workflow.md`）。Mac mini 暂时下线，恢复后只改 `runners.conf`。
+  执行机只跑测试，发布（合并、部署、打 tag）一直在开发机上。
+  **GitHub 执行机只用免费的**（负责人定，#284）：免费时 Claude 自己决定用不用；发现要付费（仓库不再公开、要用收费规格的机器、GitHub 记了计费时长）就停下，**负责人同意后才继续**（`docs/tools.md` 的"GitHub 执行机"）。
+  真机上的帧率、动画和手感问题，让负责人用游戏里的开发者模式录下来上传，
   再用 `/analyze <编号>`（`tools/devlog/analyze.mjs`）看报告、曲线和视频帧（`docs/devmode.md`）。
 
 ## 约定
