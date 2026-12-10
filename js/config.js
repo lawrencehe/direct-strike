@@ -200,6 +200,7 @@ Game.Config = {
       // 打中不同部位的伤害（NPC 生命值 100）
       damage: { head: 100, body: 34, leg: 25 },
       knockback: 1,          // 打死人时的冲击力系数（布娃娃）
+      penetration: 2,        // 穿透力（#102）：穿过东西时按 penetration.materials 扣，扣完子弹就停；打中人按剩下的比例打折伤害
     },
 
     // 副武器：半自动，一次扣扳机一发。伤害低一些，换弹快
@@ -221,6 +222,22 @@ Game.Config = {
       recoilYaw: 0.008,
       damage: { head: 100, body: 26, leg: 18 },
       knockback: 0.75,
+      penetration: 1,        // 穿透力（#102）：手枪弱，穿得过网、擦边，油桶只能打穿边上
+    },
+  },
+
+  // 子弹穿透（#102，js/ballistics.js）：子弹是一条射线，穿过每个挡子弹的东西都要扣穿透力：
+  //   扣多少 = enter（进出一次的固定代价）+ 穿过的厚度（米）× perMeter，扣到不够就停在那个东西上。
+  //   打中人时伤害 × 剩下的穿透力 / 枪的穿透力（没穿过东西就是满伤害）。枪的穿透力是 weapons.*.penetration（AK / M4 2、手枪 1、狙击 4）。
+  //   负责人定的范围是"保守"：木头、网、油桶打得穿；集装箱、卡车、沙袋、水泥、砖墙、隔离墩、弹药箱堆都算 solid，只有擦边（AK 约 8 厘米以内）能过去。
+  //   哪个东西算哪一类在 world.js 登记（userData.pen）；没登记的按 solid，镂空的材质（铁丝网、伪装网）自动算 net
+  penetration: {
+    materials: {
+      net:    { enter: 0.05, perMeter: 0 },    // 铁丝网、伪装网：几乎不减
+      wood:   { enter: 0.2, perMeter: 3 },     // 木头：30 厘米的木箱扣 1.1，AK 打穿后剩一半
+      barrel: { enter: 0.3, perMeter: 1.2 },   // 油桶（薄铁皮）：正穿一个（0.6 米）扣约 1，AK 打穿一个剩一半、两个打不穿；手枪只穿得过桶边
+      solid:  { enter: 0, perMeter: 25 },      // 实心的：AK 能穿 8 厘米、手枪 4、狙击 16，就是擦个边能过，正面打不穿
+      ground: { enter: Infinity, perMeter: 0 }, // 地面：打不穿
     },
   },
 
@@ -468,7 +485,20 @@ Game.Config = {
         stepHear:     { stat: 'awareness', range: [0.5, 1.1] },        // 听脚步的灵敏度：脚步传多远（footstep.radius）乘几（#216）
         recallChance: { stat: 'tactics', range: [0.3, 1] },            // 重生后记不记得上次敌人在哪、绕过去清点的概率（#216）
         coverChance:  { stat: 'tactics', range: [0.2, 0.9] },          // 交战中每次考虑（cover.think）时去找掩体的概率；换弹、血少时翻倍（#223）
+        wallbangChance: { stat: 'tactics', range: [0.15, 0.85] },      // 目标刚躲到打得穿的东西后面时，隔着它扫射的概率（#102）
       },
+    },
+    // 隔墙扫射（#102，bots.js 的 tryWallbang）：交战中刚看不见目标（不是自己躲掩体），推算他在哪；
+    // 从眼睛到那一点中间只隔着打得穿的东西（penetration.materials，比如油桶、铁丝网），而且穿过去还剩 minPower 以上，就按 wallbangChance 朝那里点射一阵，再去搜。
+    // 瞄的是推算的位置不是真实位置，所以对方挪了就打空；打得穿不穿 NPC 心里有数（老兵都知道油桶挡不住子弹）
+    wallbang: {
+      lead: 0.3,             // 瞄准点：从最后看见的位置沿他当时的速度往前推几秒（碰到墙就停）
+      aimHeight: 0.6,        // 瞄准点高度：对方身高的几成（胸口偏下，蹲着也打得到）
+      time: [1.2, 2.2],      // 扫多久（秒）
+      delay: 0.25,           // 看不见到开第一枪要多久（秒）
+      minPower: 0.3,         // 穿过去至少还剩几成穿透力（= 伤害）才值得打
+      spreadMul: 1.8,        // 散布乘几：看不见人，打得比平时散
+      maxDist: 30,           // 超过这个距离不隔墙打（米）
     },
     firstWave: 2,         // 波次模式：第一波几个敌人
     perWave: 1,            // 每波多几个
@@ -657,6 +687,7 @@ Game.Config = {
         recoilYaw: 0.01,
         damage: { head: 100, body: 100, leg: 70 },   // 打头、打身体一枪死，打腿 70
         knockback: 1.8,
+        penetration: 4,        // 穿透力（#102）：狙击强，一次能打穿三个油桶，擦边能多过一点
         crosshair: false,      // 不开镜时不显示准星（开镜看镜里的十字线）
         // 瞄准镜：右键（keys.aim）开 / 关。开枪后拉栓时自动退出，拉完自动回到镜里；换弹、切枪、死了就关掉
         scope: {

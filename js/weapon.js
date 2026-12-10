@@ -586,11 +586,19 @@ Game.Weapon = class Weapon {
       .normalize()
       .applyQuaternion(this.camera.quaternion);
 
-    // 2. 发射射线，取第一个碰到的物体
+    // 2. 发射射线：穿得过的东西穿过去，停在人或打不穿的东西上（#102，ballistics.js）
     this.raycaster.set(this.camera.position, dir);
-    const hit = this.raycaster.intersectObjects(this.shootables, false)[0];
+    const power = cfg.penetration ?? 1;
+    const shot = Game.Ballistics.trace(this.camera.position, dir, this.shootables, power, 120);
+    const hit = shot.stop;
 
-    if (this.onBullet) this.onBullet(this.camera.position, dir, hit ? hit.distance : 120);   // 擦到 NPC 身边会暴露位置（#216）
+    if (this.onBullet) this.onBullet(this.camera.position, dir, shot.stopDist);   // 擦到 NPC 身边会暴露位置（#216）
+
+    // 打穿的东西：入口、出口都冒尘土、留弹孔（出口按反着打进去算）
+    for (const p of shot.passes) {
+      this.addDecal(p.hit, dir, this.raycaster.ray);
+      if (p.exit && p.thick > 0.01) this.addDecal(p.exit, dir.clone().negate(), p.exitRay);
+    }
 
     this.hud.recordShot();
     if (hit) {
@@ -600,7 +608,9 @@ Game.Weapon = class Weapon {
         this.hud.recordHit(head, false);
         head ? this.audio.headshot() : this.audio.hit();
       } else if (info.bot && info.part) {
-        const result = info.bot.takeDamage(cfg.damage[info.part], {
+        // 隔着东西打中：伤害按剩下的穿透力打折（#102）
+        const dmg = shot.mul >= 1 ? cfg.damage[info.part] : Math.max(1, Math.round(cfg.damage[info.part] * shot.mul));
+        const result = info.bot.takeDamage(dmg, {
           part: info.part, point: hit.point.clone(), dir: dir.clone(), force: cfg.knockback,
         });
         if (result) {
@@ -612,7 +622,7 @@ Game.Weapon = class Weapon {
           }
         }
       }
-      if (!info.bot) this.addDecal(hit, dir);   // 打中人冒血，打中别的留弹孔、冒尘土
+      if (!info.bot) this.addDecal(hit, dir, this.raycaster.ray);   // 打中人冒血，打中别的留弹孔、冒尘土
     }
 
     // 3. 后坐力和效果
@@ -634,13 +644,14 @@ Game.Weapon = class Weapon {
     this.audio.impact(metal, d, d > 0.01 ? right.dot(v) / d : 0);
   }
 
-  addDecal(hit, dir) {
+  // ray：打中 hit 的那条射线（hit.distance 从它的起点算）；打穿后的出口是从背面反着打的射线（#102）
+  addDecal(hit, dir, ray) {
     if (!hit.face) return;
     const visual = hit.object.userData.visual;
     if (visual) {
       // 打中的是看不见的代理方块：沿同一条射线在它前后 1.5 米内找模型真正的表面（只测这一个模型，每发一次）。
       // 找不到（从沙袋缝、车底空当穿进代理）就在代理上冒一团尘土，不留弹孔
-      _ray.ray.copy(this.raycaster.ray);
+      _ray.ray.copy(ray);
       _ray.near = Math.max(0, hit.distance - 1.5); _ray.far = hit.distance + 1.5;
       const real = _ray.intersectObjects(visual, true).find((h) => h.face && h.object.visible && h.object.material.visible !== false);
       if (!real) {
