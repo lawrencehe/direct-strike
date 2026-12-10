@@ -444,6 +444,38 @@ Game.World = (function () {
       return ds || { move: 0.6, shoot: [[0, 0.9, 0.6, parseFloat(node.name.split('_')[1]) || 3]] };
     }
 
+    // 套一层组摆模型节点：压缩过的 glb 靠节点自己的位移和缩放还原顶点坐标，不能直接改节点的 position
+    function placeNode(node, x, y, z, rot, prop) {
+      const obj = new THREE.Group();
+      obj.userData.prop = prop;
+      obj.add(node.clone());
+      obj.position.set(x, y, z);
+      obj.rotation.y = rot;
+      obj.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+      scene.add(obj);
+      return obj;
+    }
+    const nodeDs = (node) => (typeof node.userData.ds === 'string' ? (node.userData.ds = JSON.parse(node.userData.ds)) : node.userData.ds);
+
+    // 弹药箱堆（#283）：assets-src/maps/yard/props/ammo-box/build.py 码好的整堆模型，按节点名（o.pile）取。
+    // line_a / line_b 是地上的下蹲掩体（2.2 × 0.76、高 1.2，A1、A2），deck_a / deck_b 是中央平台台上南北两沿的（4.6 长、高 1.2）。
+    // 堆的规则"可以乱、不能透"（docs/maps.md 的"掩体和障碍物"）：碰撞是每个箱子一个方块（userData.ds.boxes，[x, 底, z, 宽, 高, 深]），
+    // 和画面一致。rot 只认 90° 的倍数（方块不转）
+    function ammoPile(o) {
+      const y0 = o.y || 0, rot = o.rot || 0, c = Math.cos(rot), s = Math.sin(rot), turn = Math.abs(s) > 0.5;
+      const M = loaded.models.ammoPile, node = M && M.getObjectByName(o.pile);
+      const at = (x, z) => [o.x + x * c + z * s, o.z - x * s + z * c];
+      if (!node) {
+        const [w, h, d] = /^deck/.test(o.pile) ? [4.6, 1.2, 0.76] : [2.2, 1.2, 0.76];
+        return addBox(turn ? d : w, h, turn ? w : d, o.x, y0, o.z, mats.wood);
+      }
+      for (const [x, y, z, w, h, d] of nodeDs(node).boxes) {
+        const [wx, wz] = at(x, z);
+        addProxy(turn ? d : w, h, turn ? w : d, wx, y0 + y, wz);
+      }
+      placeNode(node, o.x, y0, o.z, rot, 'ammoPile');
+    }
+
     // 集装箱：alongZ=false 时长边沿 x 轴。y 指底部高度（叠放时传 C_H）
     const containerModelMats = {};
     function addContainer(x, y, z, alongZ, color, label) {
@@ -792,31 +824,10 @@ Game.World = (function () {
       // 一堆弹药箱（Tripo 模型，#98）：三层台阶，底层 2 × 3、中层 2 × 2、顶上 1 个，占地约 1.24 × 1.02、高约 1 米。
       // alongZ 时整堆转 90°。碰撞是每层一个看不见的方块（挡人挡子弹），没加载上模型就把这些方块用木头材质画出来
       // layers 只码几层（#224：码两层 0.68 米，是跳得上去的障碍物）
-      // cover: true 是下蹲掩体（#248）：同一个箱子模型拉成长条大木箱（像步枪箱），码成一格大（Config.props.crateCover）的实心方堆，
-      // 两层各 3 个并排、上层转 90° 压着下层的缝；每堆只有 6 个箱子，比原来 11 个小箱子面数还少。碰撞是整堆一个方块
+      // 写了 pile 的是脚本码好的整堆（#283，A1、A2 和中央平台台上的下蹲掩体），见上面的 ammoPile；yard 里的弹药箱现在都是这种
       ammoCrates(o) {
+        if (o.pile) return ammoPile(o);   // #283：脚本码好的整堆（A1、A2 和中央平台台上）
         const L = 0.6, D = 0.33, H = 0.34, gap = 0.02;
-        if (o.cover) {
-          const { size: S, height: CH } = Game.Config.props.crateCover;
-          if (!loaded.models.ammoCrate) return addBox(S, CH, S, o.x, 0, o.z, mats.wood);
-          addProxy(S, CH, S, o.x, 0, o.z);
-          const cols = 1, rows = 3, cl = (S - gap * (cols - 1)) / cols, cd = (S - gap * (rows - 1)) / rows, ch = CH / 2;
-          let n = 0;
-          for (let k = 0; k < 2; k++) {
-            const turn = (k === 1) !== !!o.alongZ;
-            for (let c = 0; c < cols; c++) {
-              for (let r = 0; r < rows; r++) {
-                const lx = (c - (cols - 1) / 2) * (cl + gap), lz = (r - (rows - 1) / 2) * (cd + gap);
-                const [x, z] = turn ? [o.x + lz, o.z - lx] : [o.x + lx, o.z + lz];
-                const jit = ((n * 7919) % 13 - 6) * 0.004;
-                const m = placeModel('ammoCrate', x, k * ch, z, (turn ? Math.PI / 2 : 0) + ((n * 5) % 3 === 0 ? Math.PI : 0) + jit);
-                m.scale.multiply(new THREE.Vector3(cl / L, ch / H, cd / D));
-                n++;
-              }
-            }
-          }
-          return;
-        }
         const layers = [
           { cols: 2, rows: 3 },
           { cols: 2, rows: 2 },
@@ -841,6 +852,22 @@ Game.World = (function () {
             }
           }
         });
+      },
+      // 砖墙（#283，出生点 SB4、SB6 的站立掩体）：assets-src/maps/yard/props/brick-wall/build.py 的模型，长 5、厚 0.36、高 2，墙头缺砖、一头有个塌下去的豁口。
+      // 默认挨过枪的那面朝北（-z，中场），rot 转（只认 90° 的倍数）。碰撞：豁口最低处以下一整块，上面按墙头轮廓一段一个方块（userData.ds.top），子弹能从豁口上面过去
+      brickWall(o) {
+        const rot = o.rot || 0, c = Math.cos(rot), s = Math.sin(rot), turn = Math.abs(s) > 0.5;
+        const node = loaded.models.brickWall && loaded.models.brickWall.getObjectByName('brick_wall');
+        const T = 0.36;
+        const seg = (x0, x1, y0, y1) => {
+          const cx = (x0 + x1) / 2, w = x1 - x0;
+          addProxy(turn ? T : w, y1 - y0, turn ? w : T, o.x + cx * c, y0, o.z - cx * s);
+        };
+        if (!node) return addBox(turn ? T : 5, 2, turn ? 5 : T, o.x, 0, o.z, mats.concrete);
+        const ds = nodeDs(node);
+        seg(-ds.len / 2, ds.len / 2, 0, ds.low);
+        for (const [x0, x1, h] of ds.top) if (h > ds.low + 0.01) seg(x0, x1, ds.low, h);
+        placeNode(node, o.x, 0, o.z, rot, 'brickWall');
       },
       // 灯柱：灯臂朝地图中心伸
       lampPost(o) {

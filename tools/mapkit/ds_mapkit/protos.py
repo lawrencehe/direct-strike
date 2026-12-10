@@ -315,7 +315,27 @@ def _drum(c, paint, ctx, lying=False):
         n.matrix_world = src.matrix_world
 
 
+def _ammo_pile(c, pile, ctx):
+    # 整堆的弹药箱模型（#283）：按节点名取，没有模型就是一个方块（和游戏一样）
+    objs = _model_obj(ctx['map_id'], ctx['models'], 'ammoPile')
+    part = objs and next((o for o in objs if o.name.split('.')[0] == pile), None)
+    if not part:
+        w, d, h = (4.6, 0.76, 1.2) if pile.startswith('deck') else (2.2, 0.76, 1.2)
+        box(c, 'ammoPile', w, d, h, 0, 0, 0, flat_mat('ds wood', schema.MATERIALS['wood']))
+        return
+    n = part.copy()
+    n.parent = None
+    c.objects.link(n)
+    n.matrix_world = part.matrix_world
+
+
+def _brick_fallback(c, v, ctx):
+    box(c, 'brickWall', 5, 0.36, 2, 0, 0, 0, flat_mat('ds brick', (0.45, 0.22, 0.16)))
+
+
 def _ammo_crates(c, v, ctx):
+    if v:
+        return _ammo_pile(c, v, ctx)
     objs = _model_obj(ctx['map_id'], ctx['models'], 'ammoCrate')
     L, D, H, gap = 0.6, 0.33, 0.34, 0.02
     layers = [(2, 3), (2, 2), (1, 1)]
@@ -432,6 +452,7 @@ BUILDERS = {
     'barrel': _drum,
     'barrelLying': lambda c, v, ctx: _drum(c, v or 'barrelRed', ctx, lying=True),
     'ammoCrates': _ammo_crates,
+    'brickWall': _simple_model('brickWall', _brick_fallback),
     'tires': _tires,
     'palletStack': _pallets,
     'cableReel': _cable,
@@ -453,6 +474,8 @@ def key_for(kind, f):
         return f'container:{(f.get("color") or "#888888").lower()}'
     if kind == 'sandbags':
         return f'sandbags:{f.get("len", 3)}' + (f':{f["h"]}' if f.get('h') else '')
+    if kind == 'ammoCrates' and f.get('pile'):
+        return f'ammoCrates:{f["pile"]}'
     if kind in ('barrel', 'barrelLying'):
         return f'{kind}:{f.get("material", "barrelRed")}'
     if kind == 'truck':

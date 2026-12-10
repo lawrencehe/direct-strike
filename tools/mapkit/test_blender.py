@@ -42,7 +42,8 @@ check(out == text, '打开再导出和原文件逐字节相同', '' if out == te
 check(not warns and not renamed, '没有提醒、没有改编号', (warns, renamed))
 O = bpy.data.objects
 check(O['C1'].instance_collection is not None and len(O['C1'].instance_collection.all_objects) > 0, '集装箱显示的是模型', O['C1'].instance_collection.name)
-ncol = len(json.loads(text)['layout']['objects'][4]['colliders'])
+m1_0 = next(o for o in json.loads(text)['layout']['objects'] if o['id'] == 'M1')   # 平台在 objects 里的位置不写死
+ncol = len(m1_0['colliders'])
 check(len([o for o in O['M1'].children if o.ds.kind == 'collider']) == ncol, f'中央平台带着 {ncol} 个碰撞方块')
 
 # ---------- 2. 模拟编辑 ----------
@@ -82,11 +83,13 @@ check(objs['C1']['x'] == -7 and objs['C1']['z'] == 16.5 and objs['C1']['alongZ']
 check('C9' in objs and objs['C9']['z'] == 20.5 and objs['C9']['color'] == objs['C1']['color'], '复制出来的箱子编号 C9、往南 4 米', objs.get('C9'))
 check(O.get('C9') is not None, 'Blender 里的名字也改成了 C9')
 m1 = objs['M1']
-check(m1['x'] == 1.75 and m1['colliders'] == json.loads(text)['layout']['objects'][4]['colliders'], '平台挪了，碰撞的相对坐标不变', m1['colliders'][0])
+check(abs(m1['x'] - (m1_0['x'] + 1)) < 1e-6 and m1['colliders'] == m1_0['colliders'], '平台挪了，碰撞的相对坐标不变', m1['colliders'][0])
 check(ents['S2'].get('start') is True and 'start' not in ents['S1'], '开局点换成 S2', (ents['S1'], ents['S2']))
 check(objs['SB2']['len'] == 4 and objs['B1']['material'] == 'barrelGrey', '沙袋长度、倒着的油桶的漆色', (objs['SB2'], objs['B1']))
-check(objs['SB2'].get('h') == 1.5 and objs['SB4'].get('h') == 2 and 'flip' not in objs['SB4'] and objs['SB6'].get('flip') is True,
-      '沙袋高度：改成 1.5 写进文件；出生点掩体的高 2、朝北的 flip 原样导出（#191）', (objs['SB2'], objs['SB4'], objs['SB6']))
+check(objs['SB2'].get('h') == 1.5 and objs['SB4']['type'] == 'brickWall' and 'rot' not in objs['SB4'] and abs(objs['SB6'].get('rot', 0) - 3.1416) < 1e-3,
+      '沙袋高度：改成 1.5 写进文件；出生点的砖墙转过来的 rot 原样导出（#191、#283）', (objs['SB2'], objs['SB4'], objs['SB6']))
+check(objs['A1'].get('pile') == 'line_a' and objs['A4'].get('pile') == 'deck_b' and abs(objs['A4'].get('rot', 0) - 3.1416) < 1e-3,
+      '弹药箱堆的 pile、rot 原样导出（#283）', (objs['A1'], objs['A4']))
 check(objs['SB3'].get('h') == 1.2 and objs['B2'].get('material') == 'barrelGrey', '没动过的下蹲掩体高 1.2、倒着的桶的漆色原样导出（#246）', (objs['SB3'], objs['B2']))
 # 新加的倒着的桶不写漆色（默认红），改了颜色才写
 bpy.context.scene.cursor.location = (-6, -8, 0)

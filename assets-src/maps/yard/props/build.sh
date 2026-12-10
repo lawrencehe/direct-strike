@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # yard 地图道具：Blender 建模烘焙 → 压缩进 assets/maps/yard/props/（#50）
-# 用法：assets-src/maps/yard/props/build.sh [container jersey ladder sandbag platform crate drum truck tire]（不写就全做）
+# 用法：assets-src/maps/yard/props/build.sh [container jersey ladder sandbag ammo brick platform crate drum truck tire]（不写就全做）
 #   container、jersey、ladder（集装箱外挂直梯，#144）是纯 Blender 建模，脚本在本目录
-#   sandbag 是沙袋墙：TripoSG（Colab）出四种袋子，assets-src/maps/yard/props/sandbag/build.py 随手垒成墙、烘贴图（#132）
+#   sandbag 是沙袋墙：TripoSG（Colab）出四种袋子，assets-src/maps/yard/props/sandbag/build.py 随手垒成墙、烘贴图（#132；#283 颜色压深）
+#   ammo 是弹药箱堆（A1、A2 和中央平台台上的掩体，台上那两堆带沙袋底座）：assets-src/maps/yard/props/ammo-box/build.py（#283）
+#   brick 是出生点的砖墙（SB4、SB6）：assets-src/maps/yard/props/brick-wall/build.py（#283）
 #   platform 是中央战术平台：Tripo 底模，修整脚本在 assets-src/maps/yard/props/central-platform/build.py
-#   crate 是弹药箱：Tripo 底模，修整脚本在 assets-src/maps/yard/props/ammo-crate/build.py
+#   crate 是旧的弹药箱（Tripo 底模，assets-src/maps/yard/props/ammo-crate/build.py）：只用在卡车货斗里（#283 地上的堆换成 ammo）
 #   drum 是油桶：Tripo 底模，修整脚本在 assets-src/maps/yard/props/steel-drum/build.py（#98）
 #   truck 是军用卡车：车身脚本建模 + Tripo 底模里取的篷布，assets-src/maps/yard/props/military-truck/build.py（#268；要 raw/model.glb，tools/drive.sh pull maps/yard/props/military-truck）
 #   调试时 TEX=512 assets-src/maps/yard/props/build.sh container 跑得快
@@ -13,12 +15,24 @@ cd "$(dirname "$0")/../../../.."
 OUT=tools/out/props
 DST=assets/maps/yard/props
 mkdir -p "$DST"
-for p in ${@:-container jersey ladder sandbag platform crate drum truck tire}; do
+for p in ${@:-container jersey ladder sandbag ammo brick platform crate drum truck tire}; do
   if [ "$p" = sandbag ]; then
     blender -b --factory-startup --python assets-src/maps/yard/props/sandbag/build.py 2>&1 | grep -E "BAG|剔除|PART|WROTE|Error|Traceback" || true
     [ -f "$OUT/sandbag-triposg.glb" ] || { echo "✗ sandbag 没有导出"; exit 1; }
     rm -f "$DST/sandbag.glb"
     node tools/glb.mjs optimize "$OUT/sandbag-triposg.glb" "$DST/sandbag.glb" --texture-size 1024
+    continue
+  fi
+  if [ "$p" = ammo ]; then
+    blender -b --factory-startup --python assets-src/maps/yard/props/ammo-box/build.py 2>&1 | grep -E "PILE|透了|WROTE|Error|Traceback" || true
+    rm -f "$DST/ammo-box.glb"
+    node tools/glb.mjs optimize assets-src/maps/yard/props/ammo-box/ammo-box.glb "$DST/ammo-box.glb" --texture-size 1024
+    continue
+  fi
+  if [ "$p" = brick ]; then
+    blender -b --factory-startup --python assets-src/maps/yard/props/brick-wall/build.py 2>&1 | grep -E "PART|弹坑|WROTE|Error|Traceback" || true
+    rm -f "$DST/brick-wall.glb"
+    node tools/glb.mjs optimize assets-src/maps/yard/props/brick-wall/brick-wall.glb "$DST/brick-wall.glb" --texture-size 1024   # 2048 烘、1024 进游戏：首次下载小一点
     continue
   fi
   if [ "$p" = drum ]; then
@@ -45,7 +59,7 @@ for p in ${@:-container jersey ladder sandbag platform crate drum truck tire}; d
   if [ "$p" = platform ]; then
     blender -b --factory-startup --python assets-src/maps/yard/props/central-platform/build.py 2>&1 | grep -E "PART|DROP|WROTE|Error|Traceback" || true
     rm -f "$DST/central-platform.glb"
-    node tools/glb.mjs optimize assets-src/maps/yard/props/central-platform/central-platform.glb "$DST/central-platform.glb" --texture-size 2048
+    node tools/glb.mjs optimize assets-src/maps/yard/props/central-platform/central-platform.glb "$DST/central-platform.glb" --texture-size 1024
     continue
   fi
   if [ "$p" = crate ]; then
