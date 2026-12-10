@@ -1,5 +1,5 @@
 # ============================================================
-# 出生点的砖墙（#283）：SB4、SB6 原来是 2 米高的沙袋墙，负责人觉得这么薄这么高的沙袋墙现实里站不住，换成砖墙。
+# 出生点的砖墙（#283）：BW1、BW2（原来叫 SB4、SB6）原来是 2 米高的沙袋墙，负责人觉得这么薄这么高的沙袋墙现实里站不住，换成砖墙。
 #   blender -b --factory-startup --python assets-src/maps/yard/props/brick-wall/build.py
 #   GEO=1 只建几何；TEX=1024 烘小图；PREVIEW=目录 渲染预览图
 # 然后由 assets-src/maps/yard/props/build.sh brick 压缩到 assets/maps/yard/props/brick-wall.glb。
@@ -122,7 +122,13 @@ def material():
     nsep = N.n('ShaderNodeSeparateXYZ'); N.link(geo.outputs['Normal'], nsep.inputs[0])
     obj = tc.outputs['Object']
     col = d.outputs['Color']
-    col = N.mix(0.3, col, N.n('ShaderNodeRGBToBW').outputs[0] if False else (0.32, 0.27, 0.24, 1), 'MIX')   # 旧砖：压掉一些饱和度
+    col = N.mix(0.18, col, (0.32, 0.27, 0.24, 1), 'MIX')   # 旧砖：压掉一点饱和度（压多了墙头、两头发灰发白，和两面墙皮的红砖对不上）
+    # 散落的砖（豁口底下地上那几块）：一块就是一整块红砖，不用 2.5 米一张的砖墙贴图（会印上灰缝，加上落灰整块发白）
+    loose = N.math('GREATER_THAN', N.math('ABSOLUTE', y), T / 2 + BASE_OUT + 0.02)
+    col = N.mix(loose, col, N.ramp(N.noise(obj, 9.0), 0.3, 0.7, (0.10, 0.038, 0.026, 1), (0.21, 0.085, 0.055, 1)))
+    # 水泥基座：深灰的旧水泥，不是砖（原来套着砖墙贴图又被墙头落灰刷成一圈白边）
+    base = N.math('MULTIPLY', N.math('LESS_THAN', z, BASE_H + 0.002), N.math('SUBTRACT', 1.0, loose))
+    col = N.mix(base, col, N.ramp(N.noise(obj, 4.0), 0.3, 0.7, (0.065, 0.062, 0.056, 1), (0.14, 0.135, 0.12, 1)))
     # 墙根返潮发暗（两面都有）
     damp = N.math('MULTIPLY', N.ramp(z, 0.0, 0.55, (1, 1, 1, 1), (0, 0, 0, 1)).node.outputs[0] if False else N.bw(N.ramp(z, 0.12, 0.6, (1, 1, 1, 1), (0, 0, 0, 1))),
                   N.noise(obj, 3.0), clamp=True)
@@ -132,9 +138,10 @@ def material():
     sco = N.scaled_obj((14.0, 14.0, 0.8))
     streak = N.math('MULTIPLY', N.bw(N.ramp(N.noise(sco, 1.0, 2.0), 0.45, 0.7)), N.bw(N.ramp(z, 0.8, 1.95)), clamp=True)
     col = N.mix(N.math('MULTIPLY', streak, 0.55), col, (0.14, 0.12, 0.10, 1), 'MULTIPLY')
-    # 墙头落灰（朝上的面）
+    # 墙头、基座顶、散砖顶上落一点灰（朝上的面）：只是斑驳的一层、颜色是土灰，盖不住砖色。
+    # 原来是 0.55 的浅米色整片盖上去，墙头、墙根一圈、散砖在游戏里都是白的（负责人反馈）
     up = N.math('GREATER_THAN', nsep.outputs['Z'], 0.6)
-    col = N.mix(N.math('MULTIPLY', up, N.noise(obj, 6.0), clamp=True), col, (0.55, 0.50, 0.44, 1))
+    col = N.mix(N.math('MULTIPLY', N.math('MULTIPLY', up, N.noise(obj, 6.0), clamp=True), 0.45), col, (0.19, 0.165, 0.14, 1))
     # 弹坑不在节点里做（程序噪声打出来的坑太规整），烘完以后在颜色贴图上一个个画（paint_impacts）
     # 豁口一带熏黑（朝中场那面）
     bite_c = ((BITE[0] + BITE[1]) / 2, T / 2, BITE[2] + 0.1)

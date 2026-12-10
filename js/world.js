@@ -875,7 +875,7 @@ Game.World = (function () {
           }
         });
       },
-      // 砖墙（#283，出生点 SB4、SB6 的站立掩体）：assets-src/maps/yard/props/brick-wall/build.py 的模型，长 5、厚 0.36、高 2，墙头缺砖、一头有个塌下去的豁口。
+      // 砖墙（#283，出生点 BW1、BW2 的站立掩体）：assets-src/maps/yard/props/brick-wall/build.py 的模型，长 5、厚 0.36、高 2，墙头缺砖、一头有个塌下去的豁口。
       // 默认挨过枪的那面朝北（-z，中场），rot 转（只认 90° 的倍数）。碰撞：豁口最低处以下一整块，上面按墙头轮廓一段一个方块（userData.ds.top），子弹能从豁口上面过去
       brickWall(o) {
         const rot = o.rot || 0, c = Math.cos(rot), s = Math.sin(rot), turn = Math.abs(s) > 0.5;
