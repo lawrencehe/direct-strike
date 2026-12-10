@@ -123,6 +123,7 @@ GitHub 的 Mac 怎么拆份、怎么触发、只用免费的，见 `tools.md` �
 - `deploy-lock`：只在 Linux 跑。测的是开发机上的发布排队锁（`flock`，macOS 没有），发布只在开发机上，Mac 上记"跳过"。
 - `input-focus`：macOS 上的无头 Chromium 不批指针锁定（新旧无头模式都一样），在 Mac 上用模拟的锁定（请求就锁上、照样发 `pointerlockchange`），测的是游戏自己的流程；真的锁定在开发机 / astra 上跑。
 - `devlog`："录画面卡住时自动关闭"只在软件渲染（开发机、astra）下会卡住、触发保护；真 GPU（Mac、Colab）上改成查"录得动、保护没误触发"。
+  测试先起 `server/api.py` 再开页面，要等它连得上再往下走（最多 20 秒）：原来固定等 0.8 秒，GitHub 的 Mac 上 Python 冷启动偶尔更慢，页面连不上（#284）。
   "sample 不分配内存"最多量 3 次取最小：astra 上偶尔一次冒出约 4 万字节（V8 中途重新编译这类一次性分配），真要每帧分配会次次超（#271）。
 - `real-sfx`：macOS 解码 mp3 的峰值略高（`mag-in`、`rack-forward` 1.07 / 1.11），峰值上限放到 1.15。
 - `mapkit`：要 Blender。astra 的 Blender 在容器里，只看得见 `~/blender/` 下的文件，读不到测试目录，`regress.sh` 在 astra 上自动跳过它；
