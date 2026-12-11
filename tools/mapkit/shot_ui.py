@@ -14,7 +14,8 @@ mod = next(m.__name__ for m in addon_utils.modules() if m.__name__.endswith('ds_
 addon_utils.enable(mod, default_set=True)
 pkg = sys.modules[mod]
 errors = []
-EACH = ['S1', 'S4', 'N1', 'R1', 'TG5', 'B1', 'B7', 'SB1', 'J1', 'A1', 'T1', 'P1', 'TR1', 'L1', 'M1', 'collider', 'F1', 'PAD1', 'PUD1', 'STN1', 'BG1', 'CR1', 'WT1', 'region']
+# 每种类型挑一个 yard 里现有的编号（删掉的类型别留在这里：找不到会报错，界面测试失败）
+EACH = ['S1', 'S4', 'N1', 'R1', 'B1', 'B7', 'SB2', 'BW1', 'J1', 'A1', 'T1', 'TR1', 'LD1', 'L1', 'M1', 'collider', 'F1', 'BG1', 'CR1', 'WT1', 'region']
 TAB_Y = int(sys.argv[sys.argv.index('--') + 2]) if len(sys.argv) > sys.argv.index('--') + 2 else 655   # 标签的高度（窗口坐标，从下往上）
 
 
