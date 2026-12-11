@@ -67,10 +67,11 @@
         { "size": [0.3, 1.74, 0.2], "pos": [3.6, 0, -1.4], "shoot": false },
         { "size": [0.3, 1.973, 0.2], "pos": [3.3, 0, -1.4], "shoot": false },
         { "size": [0.3, 2.207, 0.2], "pos": [3, 0, -1.4], "shoot": false },
-        { "size": [0.16, 3.3, 0.16], "pos": [-2.63, 1.4, 3.43], "material": "metalDark", "note": "网棚立柱（挡人挡子弹，#74）" },
-        { "size": [0.16, 3.3, 0.16], "pos": [-2.63, 1.4, -3.43], "material": "metalDark" },
-        { "size": [0.16, 3.3, 0.16], "pos": [2.63, 1.4, 3.43], "material": "metalDark" },
-        { "size": [0.16, 3.3, 0.16], "pos": [2.63, 1.4, -3.43], "material": "metalDark" }
+        { "size": [0.1, 3.3, 0.1], "pos": [-2.63, 1.4, 3.43], "material": "metalDark", "note": "网棚立柱（挡人挡子弹，#74）" },
+        { "size": [0.1, 3.3, 0.1], "pos": [-2.63, 1.4, -3.43], "material": "metalDark" },
+        { "size": [0.1, 3.3, 0.1], "pos": [2.63, 1.4, 3.43], "material": "metalDark" },
+        { "size": [0.1, 3.3, 0.1], "pos": [2.63, 1.4, -3.43], "material": "metalDark" },
+        { "size": [0.26, 0.86, 0.56], "pos": [2.98, 0.3, 2.6], "material": "metalDark", "note": "配电箱" }
       ] },
       { "id": "A3", "type": "ammoCrates", "x": 0, "y": 1.4, "z": -3.12, "pile": "deck_a", "note": "中央平台台上北沿的下蹲掩体（#283）：小绿箱码三层，乱但严实，高 1.2" },
       { "id": "A4", "type": "ammoCrates", "x": 0, "y": 1.4, "z": 3.12, "rot": 3.1416, "pile": "deck_b", "note": "台上南沿，和北沿一样" },

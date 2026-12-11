@@ -10,4 +10,18 @@
 | `codex-side-east.txt` | 同上 | `side-east.png`（2172 × 724） | 7.3 × 1.4 米的侧面，没有弹孔、锈水和水渍多 | 东西两面（中间被楼梯挡着，按 4.2 米一段镜像铺开），楼梯的竖面 |
 | `codex-deck-top.txt` | 同上 | `deck-top.png`（1109 × 1418） | 台面俯视：中间踩暗的走道、边上积灰、油渍、裂缝、补过的地方 | 台面、楼梯踏步 |
 
-顶棚不是生成的：是旧平台（Tripo，#72）的那张伪装网，`../../extract_canopy.py` 取出来存成 `../canopy-tripo.glb`。
+
+## #300 细节：警戒线、喷字、警示牌、配电箱、伪装网（2026-12-11）
+
+负责人要"学之前的那个战术平台的模型"加警戒线、红色手喷字、和废弃集装箱场匹配的贴图，黄栏杆做旧做损；顶棚和支柱不协调，换掉旧 Tripo 的网。
+六张并行生成，都一次通过（codex 内置生图，gpt-image-2，无输入图）。原图在 `raw/ref-gen/codex/`（云盘），`../../decals.sh` 处理成 `../tex/` 下的图。
+没东西的地方要求纯品红（#FF00FF）好抠；红色喷字要求白底，按"漆在白纸上"反推出漆色和透明度，保留喷漆的毛边。
+
+| 提示词 | 原图 | 内容 | 用到哪 |
+|---|---|---|---|
+| `codex-hazard-band.txt` | `hazard-band.png`（2172 × 724） | 四条旧的黄黑斜纹警戒漆带，掉漆、锈水、熏黑各不一样 | `tex/decal/hazard-1~4.webp`：台沿一圈（每面两条拼起来），画进水泥贴图 |
+| `codex-spray-red.txt` | `spray-red.png`（1254²） | 六个红色手喷记号：KEEP OUT、DANGER、箭头、NO ENTRY、圈 X、A-02 | `tex/decal/spray-*.webp`：四面的手喷字，画进水泥贴图 |
+| `codex-signs.txt` | `signs.png`（1254²） | 模板字 A-02（带红条）、MAX LOAD 2T、BAY 07，三块旧铁警示牌 | `tex/decal-atlas.webp`：贴片（墙上的模板字、挂着的牌子） |
+| `codex-tape.txt` | `tape.png`（2172 × 724） | 四条旧的 CAUTION 警戒胶带，一条撕断 | 图集上面三条：栏杆断口的胶带 |
+| `codex-ebox.txt` | `ebox.png`（1024 × 1536） | 旧配电箱门板正视：灰绿漆、合页、把手、警示三角、一个弹孔 | `tex/ebox.webp`：配电箱门板，侧面和线管取里面的旧漆 |
+| `codex-net.txt` | `net.png`（1254²） | 俯视的旧伪装网：布条、网绳结、小网眼、两个烧焦的大洞 | `tex/net.webp`：伪装网（压暗、偏橄榄一点），一张铺 3 米 |
