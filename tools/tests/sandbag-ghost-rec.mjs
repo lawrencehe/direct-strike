@@ -32,7 +32,7 @@ const stopRec = async (name) => {
   fs.writeFileSync(path.join(dir, name + '.webm'), Buffer.from(b64, 'base64'));
   console.log('录像', name);
 };
-const views = [['sb1', 0, 17, 0, -0.15], ['sb4', 0, 21.8, 0, -0.1], ['sb2', -13.5, -8, Math.PI / 2, -0.1]];
+const views = [['sb9', -4, 11.7, Math.PI, -0.15], ['sb2', -13.5, -8, Math.PI / 2, -0.1]];   // 南排 SB9、西道 SB2（出生点的高墙换成了砖墙，#283）
 for (const [name, x, z, yaw, pitch] of views) {
   await place(x, z, yaw, pitch);
   await startRec();
