@@ -57,9 +57,10 @@ for p in ${@:-container jersey ladder sandbag ammo brick platform crate drum tru
     continue
   fi
   if [ "$p" = platform ]; then
-    blender -b --factory-startup --python assets-src/maps/yard/props/central-platform/build.py 2>&1 | grep -E "PART|DROP|WROTE|Error|Traceback" || true
+    # 水泥台 4096、楼梯和栏杆 2048、钢架 1024（#301：基准机器的 4K 屏上 1024 近看是糊的；4096 要烘二十多分钟，调试时 TEX=1024）
+    TEX="${TEX:-4096}" blender -b --factory-startup --python assets-src/maps/yard/props/central-platform/build.py 2>&1 | grep -E "PART|DROP|WROTE|Error|Traceback" || true
     rm -f "$DST/central-platform.glb"
-    node tools/glb.mjs optimize assets-src/maps/yard/props/central-platform/central-platform.glb "$DST/central-platform.glb" --texture-size 1024
+    node tools/glb.mjs optimize assets-src/maps/yard/props/central-platform/central-platform.glb "$DST/central-platform.glb" --texture-size "${TEX:-4096}"
     continue
   fi
   if [ "$p" = crate ]; then

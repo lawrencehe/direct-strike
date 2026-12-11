@@ -358,6 +358,8 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
 
 - **用了 PBR 贴图的方块不能共用几何体。** `world.js` 的 `tileUV` 按每个物体的尺寸改写 UV（真实尺寸铺贴图），材质的 `userData.tile` 记一张贴图覆盖几米；
   新造型要用 PBR 材质时也要调 `tileUV`，否则一个面只铺一张、纹理随物体大小拉伸（#50）。
+- **细节纹理是给 glb 的材质改着色**（`world.js` 的 `addDetail`，#301）：`loadAssets` 下载完后按 `Config.graphics.detail.materials` 里的材质名找，`onBeforeCompile` 里加世界坐标的三向采样。
+  改的是模型里那一份材质，`placeModel` 克隆出来的物体共用它；之后要是 `material.clone()`（像油桶换漆色那样），克隆的材质要自己再调一次。贴图只在这张地图的资源清单里有才下载，没有就不叠。
 - **Poly Haven 的接口拒绝 Python 默认的 User-Agent（403）**，`fetch_textures.py` 用 curl 取（#50）。
 - **同一个道具模型摆很多份用 `InstancedMesh`**（`world.js` 的 `instanced`，卡车货斗里的货，#155）：每个实例的矩阵要乘上网格在模型里的 `matrixWorld`（压缩过的 glb 靠节点变换还原顶点）；
   r149 的 `InstancedMesh` 按原网格的包围球做视锥剔除，摆远了会被错剔，要 `frustumCulled = false`；`userData.prop` 别写成 `ammoCrate` / `drum`，`map-props.mjs` 按它数地图里的道具（整堆的弹药箱是 `ammoPile`、出生点砖墙是 `brickWall`，#283）。

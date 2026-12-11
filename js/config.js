@@ -80,6 +80,18 @@ Game.Config = {
 
   graphics: {
     shadowMapSize: 2048,   // 阴影贴图分辨率。卡的话改成 1024
+    propAnisotropy: 8,     // 道具模型贴图的各向异性过滤（#301）：斜着看的面（台面、墙面顺着看）不发糊，和地面贴图一样用 8；按像素算开销，调高前先用 tools/fps.sh 比
+    // 细节纹理（#301）：道具烘焙贴图每米只有几百像素，贴近看会糊。近处在原贴图上再叠一层可平铺的颗粒
+    // （按世界坐标从三个方向贴，不用模型的 UV），远了淡出。贴图在 assets/maps/<地图>/textures/detail-<名字>_{lum,nor}.webp
+    detail: {
+      enabled: true,
+      // 哪些模型材质（glb 里的材质名）叠哪种细节
+      materials: { platform_base: 'concrete', platform_stairs: 'concrete' },
+      tile: { concrete: 1.2 },   // 一张细节贴图铺多少米（2048 的图铺 1.2 米 ≈ 每米 1,700 像素）
+      albedo: 1.0,               // 颜色颗粒的强度（0 = 不叠）
+      normal: 0.8,               // 凹凸颗粒的强度（0 = 不叠）
+      fade: [4, 10],             // 离镜头几米开始淡出、几米完全没有（远处像素比颗粒大，叠了只会闪）
+    },
     // 画面亮度（曝光）和环境光强度跟着天气走，在下面 weather.presets 里
   },
 

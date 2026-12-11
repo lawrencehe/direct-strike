@@ -46,6 +46,24 @@ const deck = (() => {
   return { size: q % 2 ? [d, h, w] : [w, h, d], pos: [m.x + c * k.pos[0] + s * k.pos[2], k.pos[1], m.z - s * k.pos[0] + c * k.pos[2]] };
 })();
 check(plat.length === 1, '中央战术平台用模型显示', plat.length);
+// 近看清晰（#301）：道具模型的贴图开了各向异性过滤；配置里点了名的材质叠上了细节纹理，贴图下载到了
+{
+  const G = await p.evaluate(() => {
+    const D = Game.Config.graphics.detail, out = { want: Game.Config.graphics.propAnisotropy, names: Object.keys(D.materials), aniso: [], detail: {}, size: {} };
+    game.scene.traverse((o) => {
+      if (!o.userData.prop) return;
+      o.traverse((m) => {
+        if (!m.isMesh || !m.material.map) return;
+        if (m.material.normalMap) out.aniso.push(m.material.map.anisotropy);
+        if (D.materials[m.material.name]) { out.detail[m.material.name] = !!m.material.userData.detail; out.size[m.material.name] = m.material.map.image.width; }
+      });
+    });
+    return out;
+  });
+  check(G.aniso.length > 0 && G.aniso.every((a) => a === G.want), '道具模型的贴图各向异性 = graphics.propAnisotropy', [G.want, Math.min(...G.aniso)]);
+  check(G.names.every((n) => G.detail[n]), '配置里点名的材质都叠了细节纹理', G.detail);
+  check(G.size.platform_base >= 4096, '水泥台的贴图是 4096', G.size);
+}
 if (plat[0] && deck) {
   const [w, , d] = deck.size, [x, , z] = deck.pos;
   const b = plat[0];

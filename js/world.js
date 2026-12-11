@@ -97,7 +97,62 @@ Game.World = (function () {
   // 贴图在 assets/maps/<地图>/textures/<名字>_{diff,nor,rough}.webp（颜色、法线、粗糙度），
   // environment 是环境光 HDRI（只给材质照明和反射，不当天空显示）。
   // 开局前全部下载好，build 时直接用；下载失败就退回 textures.js 画的贴图，游戏照常能玩。
-  const loaded = { surfaces: {}, env: null, models: {}, containerDiff: {} };
+  const loaded = { surfaces: {}, env: null, models: {}, containerDiff: {}, details: {} };
+
+  // 细节纹理（#301）：给道具模型的材质加一段着色。烘焙贴图管大块的颜色和做旧，这一层只管近看的颗粒：
+  // lum 是去掉大块明暗、均值 0.5 的灰度颗粒（乘在颜色上），nor 是颗粒的法线。
+  // 按世界坐标从 x / y / z 三个方向各贴一次、按面朝向混合（triplanar），所以和模型怎么展 UV 无关，换个道具不用重烘。
+  // 参数在 Config.graphics.detail；远处靠 mipmap 自动平均成"没有"，fade 再保证远处完全不叠。
+  function addDetail(mat, det, tile) {
+    if (mat.userData.detail) return;
+    mat.userData.detail = true;
+    const D = Game.Config.graphics.detail;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.detailLum = { value: det.lum };
+      sh.uniforms.detailNor = { value: det.nor };
+      sh.uniforms.detailParams = { value: new THREE.Vector4(1 / tile, D.albedo, D.normal, 0) };
+      sh.uniforms.detailFade = { value: new THREE.Vector2(D.fade[0], D.fade[1]) };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNrm;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          {
+            mat4 dm = modelMatrix;
+            #ifdef USE_INSTANCING
+              dm = modelMatrix * instanceMatrix;
+            #endif
+            vDetailPos = (dm * vec4(transformed, 1.0)).xyz;
+            vDetailNrm = mat3(dm) * objectNormal;
+          }`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          uniform sampler2D detailLum;
+          uniform sampler2D detailNor;
+          uniform vec4 detailParams;   // 1 / 铺多少米, 颜色强度, 凹凸强度
+          uniform vec2 detailFade;
+          varying vec3 vDetailPos;
+          varying vec3 vDetailNrm;`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          vec3 dP = vDetailPos * detailParams.x;
+          vec3 dW = pow(abs(normalize(vDetailNrm)), vec3(6.0));
+          dW /= dW.x + dW.y + dW.z;
+          float dK = 1.0 - smoothstep(detailFade.x, detailFade.y, length(vViewPosition));
+          {
+            float l = dW.x * texture2D(detailLum, dP.zy).g + dW.y * texture2D(detailLum, dP.xz).g + dW.z * texture2D(detailLum, dP.xy).g;
+            diffuseColor.rgb *= max(1.0 + (l * 2.0 - 1.0) * detailParams.y * dK, 0.0);
+          }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          {
+            // 三个方向的切线空间法线各自摆回世界坐标的偏移量（u、v 对着哪两根世界轴就偏到哪两根上），再转到视图空间加在法线上
+            vec2 tx = texture2D(detailNor, dP.zy).xy * 2.0 - 1.0;
+            vec2 ty = texture2D(detailNor, dP.xz).xy * 2.0 - 1.0;
+            vec2 tz = texture2D(detailNor, dP.xy).xy * 2.0 - 1.0;
+            vec3 dN = dW.x * vec3(0.0, tx.y, tx.x) + dW.y * vec3(ty.x, 0.0, ty.y) + dW.z * vec3(tz.x, tz.y, 0.0);
+            normal = normalize(normal + (viewMatrix * vec4(dN, 0.0)).xyz * detailParams.z * dK);
+          }`);
+    };
+    mat.customProgramCacheKey = () => 'detail';
+    mat.needsUpdate = true;
+  }
 
   // 道具模型（#50）：地图文件的 models 列出 物体类型 → glb（相对 assets/maps/<地图>/），
   // 有模型的类型用模型显示，碰撞和子弹仍按原来的方块（看不见的碰撞盒），所以换模型不影响走位、NPC 和地图检查。
@@ -146,8 +201,29 @@ Game.World = (function () {
         loaded.env = t;
       }));
     }
+    // 细节纹理（#301）：配置里用到的、这张地图的资源清单里有的才下载（没有清单的本地服务直接试）
+    const G = Game.Config.graphics, D = G.detail;
+    const listed = Game.Assets.under(dir + 'textures/');
+    for (const key of D.enabled ? new Set(Object.values(D.materials)) : []) {
+      const f = (kind) => `textures/detail-${key}_${kind}.webp`;
+      if (listed.length && !listed.includes(dir + f('nor'))) continue;
+      jobs.push(Promise.all([tex(f('lum')), tex(f('nor'))]).then(([lum, nor]) => {
+        lum.anisotropy = nor.anisotropy = G.propAnisotropy;
+        loaded.details[key] = { lum, nor };
+      }));
+    }
     for (const r of await Promise.allSettled(jobs)) {
       if (r.status === 'rejected') console.warn('地图材质加载失败，退回程序生成的贴图：', r.reason);
+    }
+    // 道具模型的贴图：各向异性过滤调高（GLTFLoader 默认是 1，斜着看的面会糊），配置里点了名的材质叠细节纹理（#301）
+    for (const m of Object.values(loaded.models)) {
+      m.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const mat = o.material;
+        for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) if (t) t.anisotropy = G.propAnisotropy;
+        const key = D.enabled && D.materials[mat.name];
+        if (key && loaded.details[key]) addDetail(mat, loaded.details[key], D.tile[key] || 1);
+      });
     }
   }
 
