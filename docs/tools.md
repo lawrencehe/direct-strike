@@ -166,6 +166,7 @@ Blender 读不了 meshopt 压缩过的文件，所以母版不能省。Blender �
 node tools/verify.mjs                                 # 验证游戏
 node tools/tests/<需求>.mjs                           # 某个需求的针对性测试（见 docs/testing.md）
 tools/regress.sh                                       # 全套回归测试 + 性能预算，GitHub 的 Mac 约 6 分钟（跑不成退 Colab、astra）；ship.sh 推送前自动跑（#180、#271、#284）
+tools/run.sh node tools/sharp-compare.mjs --variants 文件.json   # 同一机位的 4K 近景对比图：贴图尺寸、细节纹理几种做法各截一张（#301，用法见脚本开头；astra 上一张约 1.5 分钟）
 tools/run.sh node tools/tri-report.mjs                 # 三角面统计：每类道具多少面、几个机位一帧画多少、阴影占多少（#238，docs/performance.md）
 tools/fps.sh                                           # 和 main 比渲染开销：GitHub 的 Mac 约 4 分钟，跑不成退 Colab（#284）
 node tools/gpu-probe.mjs                               # 这台机器的浏览器 WebGL 走的是真 GPU 还是软件渲染（名字 + 测速，#284）
