@@ -6,8 +6,12 @@
 #   COLL=1     预览时叠上碰撞方块（半透明红）
 #
 # 坐标（Blender）：x 朝东、y 朝北、z 朝上；原点在台子底面中心。导出 glTF 后游戏里 x 不变、z = -y（南为 +z）。
-# 平台本体只有：水泥台、东西两道楼梯、栏杆、网棚（立柱、横梁、伪装网）。伪装网不是代码建的，是旧平台 Tripo 的那张（load_canopy、extract_canopy.py）。
+# 平台本体：水泥台、东西两道楼梯、栏杆、网棚（方钢架子 + 伪装网）、东面墙上的配电箱、贴片（模板字、警示牌、警戒胶带）。
 # 水泥四面和台面的颜色是 codex 生成的整面贴图（ref/gen/、ref/tex/），见下面"贴图和做旧"。
+# #300 加的细节：台沿一圈黄黑警戒漆带、红色手喷字（画进水泥贴图），模板字和警示牌是贴片（decal 物体，图集 ref/tex/decal-atlas.webp）；
+#   黄栏杆三处坏了（扶手断口、腰杆耷拉、立柱撞歪），断口拉警戒胶带，坏的地方锈得最重；碰撞不变（断口照样挡人）。
+#   伪装网用 Blender 布料模拟盖在横梁上（build_net），贴图是 codex 生成的俯视伪装网，破洞是透明度（alphaMode MASK）。
+#   贴花和网的图由 decals.sh 从 codex 原图处理出来。
 # 台上的掩体（沙袋墙、弹药箱）是地图里的 sandbags / ammoCrates，不在这个模型里（maps/yard.json 的 M1 旁边）。
 # 碰撞：这里的尺寸同时写出 colliders.json（坐标相对模型，游戏坐标），由 tools/mapkit 同步进 yard.json 的 M1，
 # 模型和碰撞出自同一组数，不再手量。
@@ -39,14 +43,56 @@ RAIL_H = 1.00            # 栏杆高（从台面算）
 RAIL_IN = 0.08           # 栏杆中线离台边
 POST_IN = 0.22           # 网棚立柱中心离台边
 CANOPY = 3.30            # 网棚横梁顶离台面（地面起 4.7）
-CANOPY_SAG = 0.6         # 旧 Tripo 网从四角到中间最低处垂下多少（#283；0.85 像吊床）
+NET_OVER = 0.55          # 伪装网每边比横梁多出来多少，从横梁外侧耷拉下来（#300）
+NET_STEP = 0.10          # 布料模拟的网格边长
+NET_TILE = 3.0           # 伪装网贴图一张铺多少米
+BEAM = 0.10              # 网棚方钢（立柱、横梁）边长
+BAND = 0.26              # 台沿警戒漆带的高（含台面板，#300）
 
 X0, Y0 = W / 2, D / 2
 OPEN = STAIR_W / 2 + CHEEK          # 楼梯口半宽（含挡墙），栏杆在这里断开
 RUN = STEPS * TREAD                 # 楼梯往外伸出多远
 
 COLORS = {'concrete': (0.62, 0.61, 0.58, 1), 'step': (0.50, 0.50, 0.48, 1), 'rail': (0.85, 0.66, 0.10, 1),
-          'steel': (0.22, 0.23, 0.24, 1), 'net': (0.30, 0.36, 0.20, 1)}
+          'steel': (0.22, 0.23, 0.24, 1), 'net': (0.30, 0.36, 0.20, 1), 'ebox': (0.35, 0.40, 0.33, 1), 'decal': (0.9, 0.8, 0.2, 1)}
+
+# ---- 贴花（#300）：codex 生成的图，decals.sh 处理成带透明度的 ref/tex/decal/*.webp 和贴片图集 ----
+TEXDIR = os.path.join(HERE, 'ref', 'tex')
+ATLAS = json.load(open(os.path.join(TEXDIR, 'decal-atlas.json')))
+# 每一面的横坐标 u：从外面正对这一面看，从左往右量的米数（北面从东往西、南面从西往东、东面从南往北、西面从北往南）
+# 画进水泥贴图的红色手喷字：(面, 图, 中心 u, 中心高, 宽)。东西两面中间被楼梯挡着，只有两头 2.15 米露在外面
+SPRAY = [
+    ('N', 'keep-out', 0.62, 0.66, 0.52),
+    ('N', 'x-circle', 5.18, 0.62, 0.50),
+    ('S', 'danger', 0.62, 0.74, 0.60),
+    ('S', 'arrow', 2.85, 0.36, 0.45),
+    ('S', 'a02', 5.15, 0.66, 0.62),
+    ('E', 'no-entry', 6.25, 0.70, 0.55),
+    ('W', 'arrow', 1.00, 0.62, 0.55),       # 指着楼梯
+]
+# 贴片（近看要清楚的）：模板字贴在墙面外 3 毫米 (面, 图集里的名字, 中心 u, 中心高, 宽)
+STENCIL = [
+    ('N', 'stencil-a02', 2.85, 0.66, 0.85),
+    ('S', 'stencil-bay07', 2.85, 0.78, 0.80),
+    ('W', 'stencil-maxload', 6.20, 0.95, 0.75),
+]
+EBOX = (-2.6, 0.30, 0.56, 0.84, 0.22)  # 配电箱：东面墙上，中心 y、离地、宽、高、厚
+
+
+def face_point(face, u, z, off=0.0):
+    """某一面上横坐标 u、高 z 的点（往外偏 off），和这一面从外面看的"右"方向"""
+    if face == 'N':
+        return Vector((X0 - u, Y0 + off, z)), Vector((-1, 0, 0))
+    if face == 'S':
+        return Vector((u - X0, -Y0 - off, z)), Vector((1, 0, 0))
+    if face == 'E':
+        return Vector((X0 + off, u - Y0, z)), Vector((0, 1, 0))
+    return Vector((-X0 - off, Y0 - u, z)), Vector((0, -1, 0))
+
+
+def img_size(path):
+    im = bpy.data.images.load(path, check_existing=True)
+    return im.size[0], im.size[1]
 
 
 class Part(lib.Mesh):
@@ -160,19 +206,69 @@ def build_stairs():
     return m.finish('stairs')
 
 
-def rail_run(m, a, b, top=RAIL_H, z=H, posts=True):
-    """一段栏杆：a、b 是台面上的两点（x, y），立柱间距不超过 1.5 米，扶手、腰杆、踢脚板"""
+# 栏杆坏了的地方（#300，负责人要"扶手出现断口"）：key 是 build_rails 里 runs 的序号
+#   gap (t, w)：扶手在这段的 t 处（0~1）断开 w 米，两个断头往下、往外弯
+#   droop (t, t2)：腰杆在 t 处断了，挂在 t2 那根立柱上的一截耷拉下来
+#   lean (k, d)：第 k 根立柱被撞歪，顶上往外倒 d 米，扶手和腰杆跟着弯
+# 碰撞不跟着变：断口还是挡人（拉着警戒胶带），玩家也不会从这里掉下去
+RAIL_DMG = {0: {'gap': (0.38, 0.24)}, 1: {'droop': (0.62, 0.75)}, 3: {'lean': (1, 0.17)}}
+RUST_PTS = []     # 断头、撞歪的立柱脚：做旧时这附近锈得最重（proc_material）
+TAPE = []         # 警戒胶带拴在哪：[(起点, 终点, 往外的方向)]，build_decals 用
+
+
+def pipe(m, pts, r, seg=10):
+    for p, q in zip(pts, pts[1:]):
+        m.tube(p, q, r, seg)
+
+
+def rail_run(m, a, b, out=(0, 0), dmg=None, top=RAIL_H, z=H, posts=True):
+    """一段栏杆：a、b 是台面上的两点（x, y），立柱间距不超过 1.5 米，扶手、腰杆、踢脚板。out 是朝台外的方向，dmg 见 RAIL_DMG"""
+    dmg = dmg or {}
     a, b = Vector((a[0], a[1], z)), Vector((b[0], b[1], z))
+    out = Vector((out[0], out[1], 0)); up = Vector((0, 0, 1))
     L = (b - a).length
     n = max(1, math.ceil(L / 1.5))
+    d = (b - a).normalized()
+    P = lambda t, h: a.lerp(b, t) + up * h
+    mid = top * 0.5
+    tops = [P(k / n, top) for k in range(n + 1)]
+    mids = [P(k / n, mid) for k in range(n + 1)]
+    if 'lean' in dmg:
+        k, dd = dmg['lean']
+        tops[k] = tops[k] + out * dd - up * 0.05
+        mids[k] = mids[k] + out * dd * 0.5 - up * 0.02
+        RUST_PTS.append(P(k / n, 0.05))
     if posts:
         for k in range(n + 1):
-            p = a.lerp(b, k / n)
-            m.tube(p, p + Vector((0, 0, top)), 0.03, 10)
+            p = P(k / n, 0)
+            m.tube(p, tops[k], 0.03, 10)
             m.bbox(p.x - 0.07, p.y - 0.07, z, p.x + 0.07, p.y + 0.07, z + 0.012)     # 底座
-    m.tube(a + Vector((0, 0, top)), b + Vector((0, 0, top)), 0.025, 10)
-    m.tube(a + Vector((0, 0, top * 0.5)), b + Vector((0, 0, top * 0.5)), 0.018, 8)
-    d = (b - a).normalized(); nrm = Vector((-d.y, d.x, 0)) * 0.004
+    # 扶手
+    if 'gap' in dmg:
+        t, w = dmg['gap']
+        g0, g1 = P(t, top) - d * (w / 2), P(t, top) + d * (w / 2)
+        left = [p for k, p in enumerate(tops) if k / n < t] + [g0 - d * 0.18, g0 - up * 0.10 + out * 0.05]
+        right = [g1 + d * 0.02 - up * 0.17 - out * 0.03, g1 + d * 0.20] + [p for k, p in enumerate(tops) if k / n > t]
+        pipe(m, left, 0.025); pipe(m, right, 0.025)
+        RUST_PTS.extend([left[-1], right[0]])
+        ka = max(k for k in range(n + 1) if k / n < t); kb = min(k for k in range(n + 1) if k / n > t)
+        TAPE.append((tops[ka] - up * 0.06, tops[kb] - up * 0.08, out))
+    else:
+        pipe(m, tops, 0.025)
+    # 腰杆
+    if 'droop' in dmg:
+        t, t2 = dmg['droop']
+        k2 = round(t2 * n)
+        left = [p for k, p in enumerate(mids) if k / n < t] + [P(t - 0.02, mid) - up * 0.03]
+        pipe(m, left, 0.018, 8)
+        hang = mids[k2]
+        end = P(t + 0.03, mid) - up * 0.42 + out * 0.06
+        pipe(m, [hang, hang.lerp(end, 0.5) - up * 0.03, end], 0.018, 8)
+        pipe(m, mids[k2:], 0.018, 8)
+        RUST_PTS.extend([left[-1], end])
+    else:
+        pipe(m, mids, 0.018, 8)
+    nrm = Vector((-d.y, d.x, 0)) * 0.004
     p0, p1 = a - nrm, b + nrm
     m.bbox(min(p0.x, p1.x), min(p0.y, p1.y), z + 0.012, max(p0.x, p1.x), max(p0.y, p1.y), z + 0.11)
 
@@ -181,11 +277,11 @@ def build_rails():
     """台边一圈栏杆（东西两个楼梯口断开）+ 楼梯两边的斜扶手"""
     m = Part()
     xr, yr = X0 - RAIL_IN, Y0 - RAIL_IN
-    runs = [((-xr, yr), (xr, yr)), ((-xr, -yr), (xr, -yr)),
-            ((xr, yr), (xr, OPEN)), ((xr, -OPEN), (xr, -yr)),
-            ((-xr, yr), (-xr, OPEN)), ((-xr, -OPEN), (-xr, -yr))]
-    for a, b in runs:
-        rail_run(m, a, b)
+    runs = [((-xr, yr), (xr, yr), (0, 1)), ((-xr, -yr), (xr, -yr), (0, -1)),
+            ((xr, yr), (xr, OPEN), (1, 0)), ((xr, -OPEN), (xr, -yr), (1, 0)),
+            ((-xr, yr), (-xr, OPEN), (-1, 0)), ((-xr, -OPEN), (-xr, -yr), (-1, 0))]
+    for i, (a, b, out) in enumerate(runs):
+        rail_run(m, a, b, out, RAIL_DMG.get(i))
     t = 0.10
     collide(-X0, Y0 - t, H, X0, Y0, H + RAIL_H, '栏杆：只挡人不挡子弹', shoot=False)
     collide(-X0, -Y0, H, X0, -Y0 + t, H + RAIL_H, shoot=False)
@@ -212,43 +308,248 @@ def build_rails():
 
 
 def build_frame():
-    """网棚的架子：四角立柱（带底板）、四周横梁。网是旧平台 Tripo 的那张（load_canopy），中间往下垂，没有屋脊（#283）"""
+    """网棚的架子（#300 重做，原来是细圆管、网挂在横梁下面，负责人看着不协调）：
+    方钢立柱（底板四颗螺母）、方钢横梁压在立柱顶上、中间一道东西向的横梁托网，四角各两根斜撑"""
     m = Part()
     px, py = X0 - POST_IN, Y0 - POST_IN
     top = H + CANOPY
+    hb = BEAM / 2
     for sx in (-1, 1):
         for sy in (-1, 1):
             x, y = sx * px, sy * py
-            m.tube((x, y, H), (x, y, top), 0.065, 12)
-            m.bbox(x - 0.16, y - 0.16, H, x + 0.16, y + 0.16, H + 0.02, bevel=0.005)
-            collide(x - 0.08, y - 0.08, H, x + 0.08, y + 0.08, top, None if (sx, sy) != (-1, -1) else '网棚立柱（挡人挡子弹，#74）',
+            m.bbox(x - hb, y - hb, H, x + hb, y + hb, top - BEAM, bevel=0.008)
+            m.bbox(x - 0.15, y - 0.15, H, x + 0.15, y + 0.15, H + 0.016, bevel=0.004)          # 底板
+            for bx in (-1, 1):
+                for by in (-1, 1):
+                    cx, cy = x + bx * 0.11, y + by * 0.11
+                    m.bbox(cx - 0.018, cy - 0.018, H + 0.016, cx + 0.018, cy + 0.018, H + 0.04, bevel=0.004)   # 螺母
+            # 斜撑：立柱上离横梁 0.65 米处 → 横梁下面离立柱 0.65 米处，往台子里面
+            for ix, iy in ((-sx, 0), (0, -sy)):
+                inward = Vector((ix, iy, 0))
+                p0 = Vector((x, y, top - BEAM - 0.65)) + inward * hb
+                p1 = Vector((x, y, top - BEAM)) + inward * 0.65
+                m.tube(p0, p1, 0.028, 8)
+            collide(x - hb, y - hb, H, x + hb, y + hb, top, None if (sx, sy) != (-1, -1) else '网棚立柱（挡人挡子弹，#74）',
                     material='metalDark')
-    # 四周横梁
-    for sy in (-1, 1):
-        m.tube((-px, sy * py, top), (px, sy * py, top), 0.05, 10)
+    # 横梁：四周一圈 + 中间一道（东西向）
+    for y in (-py, 0.0, py):
+        m.bbox(-px - hb, y - hb, top - BEAM, px + hb, y + hb, top, bevel=0.008)
     for sx in (-1, 1):
-        m.tube((sx * px, -py, top), (sx * px, py, top), 0.05, 10)
+        m.bbox(sx * px - hb, -py - hb, top - BEAM, sx * px + hb, py + hb, top, bevel=0.008)
     return m.finish('frame')
 
 
-def load_canopy():
-    """伪装网：旧平台（Tripo 生成，#72）的那张网（extract_canopy.py 取出来的 ref/canopy-tripo.glb，带自己的贴图），
-    负责人觉得它破洞多、形状不规则，比代码建的网好（#283）。网的四角搭在立柱顶上，按新架子拉伸；中间往下垂，最低处离台面 2.5 米以上"""
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, 'ref', 'canopy-tripo.glb'))
-    ob = next(o for o in bpy.data.objects if o not in before and o.type == 'MESH')
-    me = ob.data
-    xs = [v.co.x for v in me.vertices]; ys = [v.co.y for v in me.vertices]; zs = [v.co.z for v in me.vertices]
-    hx, hy = (max(xs) - min(xs)) / 2, (max(ys) - min(ys)) / 2
-    px, py = X0 - POST_IN + 0.15, Y0 - POST_IN + 0.15      # 网的四角盖过立柱一点
-    sz = CANOPY_SAG / (max(zs) - min(zs))
-    top = H + CANOPY + 0.07                                # 网顶压在横梁上
+def build_net(frame):
+    """伪装网（#300）：一块方格网用布料模拟盖到横梁上，沿横梁每 0.5 米绑一个点，横梁之间往下垂，四边从横梁外侧耷拉下来。
+    外沿两圈随机缺几格（边上破破烂烂），破洞和网眼是贴图的透明度（codex 生成的俯视伪装网，ref/tex/net.webp）"""
+    px, py = X0 - POST_IN, Y0 - POST_IN
+    top = H + CANOPY
+    sx, sy = px + NET_OVER, py + NET_OVER
+    nx, ny = round(2 * sx / NET_STEP), round(2 * sy / NET_STEP)
+    rng = random.Random(300)
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap')
+    V = [[bm.verts.new((-sx + 2 * sx * i / nx, -sy + 2 * sy * j / ny, top + 0.03)) for i in range(nx + 1)] for j in range(ny + 1)]
+    for j in range(ny):
+        for i in range(nx):
+            f = bm.faces.new((V[j][i], V[j][i + 1], V[j + 1][i + 1], V[j + 1][i]))
+            for lp in f.loops:
+                co = lp.vert.co
+                lp[uvl].uv = ((co.x + sx) / NET_TILE, (co.y + sy) / NET_TILE)
+    # 外沿不齐：最外一圈的点随机往里收一点（破烂的边交给贴图的透明度）
+    for j in range(ny + 1):
+        for i in range(nx + 1):
+            if i in (0, nx) or j in (0, ny):
+                c = V[j][i].co
+                c.x -= math.copysign(rng.uniform(0, 0.12), c.x) if i in (0, nx) else 0
+                c.y -= math.copysign(rng.uniform(0, 0.12), c.y) if j in (0, ny) else 0
+    me = bpy.data.meshes.new('canopy'); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new('canopy', me); bpy.context.scene.collection.objects.link(ob)
+    # 绑点：横梁正上方、每 5 格一个
+    pins = []
     for v in me.vertices:
-        v.co.x *= px / hx; v.co.y *= py / hy; v.co.z = top + v.co.z * sz
-    ob.matrix_world = ob.matrix_world.Identity(4)
-    ob.parent = None
-    ob.name = 'canopy'
-    me.name = 'canopy'
+        x, y = v.co.x, v.co.y
+        i, j = round((x + sx) / (2 * sx) * nx), round((y + sy) / (2 * sy) * ny)
+        on_x = abs(abs(x) - px) < NET_STEP * 0.55 and abs(y) <= py + 0.05 and j % 5 == 0
+        on_y = (abs(abs(y) - py) < NET_STEP * 0.55 or abs(y) < NET_STEP * 0.55) and abs(x) <= px + 0.05 and i % 5 == 0
+        if on_x or on_y:
+            pins.append(v.index)
+    vg = ob.vertex_groups.new(name='pin'); vg.add(pins, 1.0, 'REPLACE')
+    colm = frame.modifiers.new('col', 'COLLISION')
+    frame.collision.thickness_outer = 0.02
+    cl = ob.modifiers.new('cloth', 'CLOTH'); s = cl.settings
+    s.quality = 8; s.mass = 0.25
+    s.tension_stiffness = s.compression_stiffness = 30; s.shear_stiffness = 15; s.bending_stiffness = 0.05
+    s.shrink_min = -float(os.environ.get('NET_SLACK', 0.08))      # 网比跨度长一点（松着绑），横梁之间才垂得下来
+    s.vertex_group_mass = 'pin'
+    cl.collision_settings.distance_min = 0.015
+    sc = bpy.context.scene
+    frames = int(os.environ.get('NET_FRAMES', 120))
+    sc.frame_start, sc.frame_end = 1, frames
+    cl.point_cache.frame_start, cl.point_cache.frame_end = 1, frames
+    for f in range(1, frames + 1):
+        sc.frame_set(f)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True)
+    bpy.ops.object.modifier_apply(modifier=cl.name)
+    frame.modifiers.remove(colm)
+    ob.vertex_groups.clear()
+    dec = ob.modifiers.new('dec', 'DECIMATE'); dec.ratio = float(os.environ.get('NET_RATIO', 0.5))
+    bpy.ops.object.modifier_apply(modifier=dec.name)
+    for p in me.polygons:
+        p.use_smooth = True
+    zs = [v.co.z for v in me.vertices if abs(v.co.x) < px and abs(v.co.y) < py]
+    print('PART canopy 最低处离台面', round(min(zs) - H, 2), '米', flush=True)
+    mat = bpy.data.materials.new('platform_net')
+    N = lib.Nodes(mat)
+    out = N.n('ShaderNodeOutputMaterial'); bs = N.n('ShaderNodeBsdfPrincipled')
+    N.link(bs.outputs[0], out.inputs['Surface'])
+    t = N.image(os.path.join(TEXDIR, 'net.webp'))
+    N.link(t.outputs['Color'], bs.inputs['Base Color'])
+    N.link(N.math('ROUND', t.outputs['Alpha']), bs.inputs['Alpha'])       # 四舍五入：导出成 alphaMode MASK
+    bs.inputs['Roughness'].default_value = 0.95
+    mat.use_backface_culling = False
+    try:
+        mat.blend_method = 'CLIP'; mat.alpha_threshold = 0.5
+    except Exception:
+        pass
+    me.materials.append(mat)
+    return ob
+
+
+def atlas_uv(name, fu, fv):
+    """贴片图集里某一块（decal-atlas.json，像素、左上角起）的 UV：fu 左 → 右、fv 下 → 上，都是 0~1"""
+    x, y, w, h = ATLAS[name]
+    W_, H_ = ATLAS['size']
+    return ((x + fu * w) / W_, 1 - (y + (1 - fv) * h) / H_)
+
+
+def build_decals():
+    """贴片（#300）：模板字贴在水泥面外 3 毫米；警示牌是挂在栏杆、立柱上的薄板（两面，背面是锈铁）；
+    警戒胶带是栏杆断口两根立柱之间垂下来的一条，另一根断了耷拉着。全部用一张图集（ref/tex/decal-atlas.webp），透明的地方裁掉"""
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap')
+    up = Vector((0, 0, 1))
+
+    def quad(pts, uvs):
+        f = bm.faces.new([bm.verts.new(p) for p in pts])
+        for lp, uv in zip(f.loops, uvs):
+            lp[uvl].uv = uv
+
+    def plate(name, c, right, w, back=False, off=0.003, tilt=0.0):
+        x, y, iw, ih = ATLAS[name]
+        h = w * ih / iw
+        r = right.copy()
+        u_ = up.copy()
+        if tilt:
+            from mathutils import Matrix
+            nrm = right.cross(up)
+            R = Matrix.Rotation(tilt, 3, nrm)
+            r = R @ r; u_ = R @ u_
+        nrm = r.cross(u_).normalized()
+        cs = [c - r * w / 2 - u_ * h / 2, c + r * w / 2 - u_ * h / 2, c + r * w / 2 + u_ * h / 2, c - r * w / 2 + u_ * h / 2]
+        quad([p + nrm * off for p in cs], [atlas_uv(name, 0, 0), atlas_uv(name, 1, 0), atlas_uv(name, 1, 1), atlas_uv(name, 0, 1)])
+        if back:
+            quad([p - nrm * off for p in reversed(cs)], [atlas_uv('back', 0, 0), atlas_uv('back', 1, 0), atlas_uv('back', 1, 1), atlas_uv('back', 0, 1)])
+
+    def ribbon(pts, name, width, twist=0.0, u0=0.0):
+        """胶带：沿中心线 pts 的一条带子，宽度方向朝上、沿长度慢慢拧 twist 弧度；u0 是从图里哪儿开始（0~1）"""
+        from mathutils import Quaternion
+        x, y, iw, ih = ATLAS[name]
+        strip = width * iw / ih          # 图里一整条对应多少米
+        s, prev, rows = 0.0, None, []
+        for i, p in enumerate(pts):
+            if prev is not None:
+                s += (p - prev).length
+            prev = p
+            tg = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+            wd = Quaternion(tg, twist * i / (len(pts) - 1)) @ up
+            wd = (wd - tg * wd.dot(tg)).normalized()
+            fu = min(1.0, u0 + s / strip)
+            rows.append((p - wd * width / 2, p + wd * width / 2, fu))
+        for (a0, a1, fa), (b0, b1, fb) in zip(rows, rows[1:]):
+            quad([a0, b0, b1, a1], [atlas_uv(name, fa, 0), atlas_uv(name, fb, 0), atlas_uv(name, fb, 1), atlas_uv(name, fa, 1)])
+
+    for face, name, u, z, w in STENCIL:
+        c, right = face_point(face, u, z)
+        plate(name, c, right, w)
+    px, py = X0 - POST_IN, Y0 - POST_IN
+    # 东南角网棚立柱朝东那面：电的警示牌（配电箱的线从这边上去）
+    plate('plate-danger', Vector((px + BEAM / 2, -py, H + 1.45)), Vector((0, 1, 0)), 0.28)
+    # 东边楼梯口北侧的栏杆上：闲人免进
+    plate('plate-authorized', Vector((X0 - RAIL_IN + 0.03, OPEN + 0.42, H + 0.74)), Vector((0, 1, 0)), 0.30, back=True, off=0.002, tilt=0.04)
+    # 断口：两根立柱之间拉一条胶带（垂下来、拧一点），断口下面的腰杆上挂一块 NO ENTRY；另一条断了，从右边立柱耷拉下来
+    for a, b, out in TAPE:
+        o = Vector((out.x, out.y, 0))
+        pts = [a.lerp(b, f) + o * 0.035 - up * 0.12 * 4 * f * (1 - f) for f in [i / 14 for i in range(15)]]
+        ribbon(pts, 'tape-1', 0.055, twist=0.5)
+        mid = a.lerp(b, 0.42)
+        plate('plate-noentry', Vector((mid.x, mid.y, H + RAIL_H * 0.5 + 0.02)) + o * 0.03 - up * 0.14, Vector((-o.y, o.x, 0)),
+              0.28, back=True, off=0.002, tilt=-0.08)
+        hang0 = b - up * (RAIL_H * 0.5 - 0.02) + o * 0.03
+        dirn = (a - b).normalized()
+        pts = [hang0 + dirn * 0.25 * f + o * 0.04 * f - up * 0.48 * f * f for f in [i / 8 for i in range(9)]]
+        ribbon(pts, 'tape-2', 0.055, twist=1.4, u0=1 - 0.62 / (0.055 * ATLAS['tape-2'][2] / ATLAS['tape-2'][3]))
+    me = bpy.data.meshes.new('decal'); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new('decal', me); bpy.context.scene.collection.objects.link(ob)
+    mat = bpy.data.materials.new('platform_decal')
+    N = lib.Nodes(mat)
+    out = N.n('ShaderNodeOutputMaterial'); bs = N.n('ShaderNodeBsdfPrincipled')
+    N.link(bs.outputs[0], out.inputs['Surface'])
+    t = N.image(os.path.join(TEXDIR, 'decal-atlas.webp'), ext='EXTEND')
+    N.link(t.outputs['Color'], bs.inputs['Base Color'])
+    N.link(N.math('ROUND', t.outputs['Alpha']), bs.inputs['Alpha'])
+    bs.inputs['Roughness'].default_value = 0.8
+    mat.use_backface_culling = False
+    try:
+        mat.blend_method = 'CLIP'; mat.alpha_threshold = 0.5
+    except Exception:
+        pass
+    me.materials.append(mat)
+    return ob
+
+
+def build_ebox():
+    """配电箱（#300）：东面墙上，楼梯南边。方盒子 + 防雨檐 + 一根线管顺着墙爬上去钻进台沿下面。
+    规则的形体脚本建（不用 Tripo），门板是 codex 生成的图（ref/tex/ebox.webp），侧面、线管取门板图里旧漆的一块"""
+    yc, z0, w, h, dep = EBOX
+    x0, x1, y0, y1, z1 = X0, X0 + dep, yc - w / 2, yc + w / 2, z0 + h
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap')
+    SIDE = ((0.06, 0.30), (0.20, 0.30), (0.20, 0.62), (0.06, 0.62))
+
+    def quad(pts, uvs=SIDE):
+        f = bm.faces.new([bm.verts.new(p) for p in pts])
+        for lp, uv in zip(f.loops, uvs):
+            lp[uvl].uv = uv
+
+    def box(a0, b0, c0, a1, b1, c1, front=False):
+        quad([(a1, b0, c0), (a1, b1, c0), (a1, b1, c1), (a1, b0, c1)], ((0, 0), (1, 0), (1, 1), (0, 1)) if front else SIDE)   # 朝东（门）
+        quad([(a0, b0, c1), (a1, b0, c1), (a1, b1, c1), (a0, b1, c1)])   # 顶
+        quad([(a0, b1, c0), (a1, b1, c0), (a1, b0, c0), (a0, b0, c0)])   # 底
+        quad([(a0, b0, c0), (a1, b0, c0), (a1, b0, c1), (a0, b0, c1)])   # 南
+        quad([(a0, b1, c1), (a1, b1, c1), (a1, b1, c0), (a0, b1, c0)])   # 北
+
+    box(x0, y0, z0, x1, y1, z1, front=True)
+    box(x0, y0 - 0.03, z1, x1 + 0.04, y1 + 0.03, z1 + 0.02)              # 防雨檐
+    # 线管：箱顶 → 往上 → 拐进墙里（台沿下面，不压警戒漆带）
+    cx, cy, r, seg = x0 + 0.07, y1 - 0.12, 0.022, 8
+    path = [Vector((cx, cy, z1 + 0.02)), Vector((cx, cy, H - BAND - 0.10)), Vector((x0, cy, H - BAND - 0.10))]
+    for a, b in zip(path, path[1:]):
+        ax = (b - a).normalized(); u = ax.orthogonal().normalized(); v = ax.cross(u)
+        ring = lambda p: [p + (u * math.cos(2 * math.pi * i / seg) + v * math.sin(2 * math.pi * i / seg)) * r for i in range(seg)]
+        ra, rb = ring(a), ring(b)
+        for i in range(seg):
+            j = (i + 1) % seg
+            quad([ra[i], ra[j], rb[j], rb[i]], ((0.12, 0.08),) * 4)
+    collide(x0, y0, z0, x1 + 0.04, y1, z1 + 0.02, '配电箱', material='metalDark')
+    me = bpy.data.meshes.new('ebox'); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new('ebox', me); bpy.context.scene.collection.objects.link(ob)
+    mat = bpy.data.materials.new('platform_ebox')
+    N = lib.Nodes(mat)
+    out = N.n('ShaderNodeOutputMaterial'); bs = N.n('ShaderNodeBsdfPrincipled')
+    N.link(bs.outputs[0], out.inputs['Surface'])
+    t = N.image(os.path.join(TEXDIR, 'ebox.webp'), ext='EXTEND')
+    N.link(t.outputs['Color'], bs.inputs['Base Color'])
+    bs.inputs['Roughness'].default_value = 0.75
+    me.materials.append(mat)
     return ob
 
 
@@ -313,6 +614,10 @@ def render_previews(outdir, objs):
         'east': ((13.0, -1.5, 1.6), (0, 0, 2.2), 32),           # 东边地面，人眼高度，正对楼梯
         'deck': ((0.6, -0.3, H + 1.6), (0.0, 3.6, H + 0.6), 22),  # 站在台上往北看掩体
         'top': ((0.01, 0, 30), (0, 0, 0), 30),
+        'south': ((1.8, -12.0, 1.7), (0, 0, 1.3), 32),          # 南面正对，人眼高度
+        'gap': ((0.6, 6.6, 2.4), (-0.7, Y0, H + 0.7), 30),        # 北边栏杆断口近看
+        'ebox': ((5.6, -4.6, 1.5), (X0, -2.4, 0.9), 30),          # 东面配电箱
+        'under': ((1.8, -1.2, H + 1.5), (-0.5, 1.0, H + 3.1), 24),  # 站在台上往上看网
     }
     for name, (pos, tgt, lens) in views.items():
         if os.environ.get('VIEWS') and name not in os.environ['VIEWS'].split(','):
@@ -342,6 +647,40 @@ def render_previews(outdir, objs):
 #   网棚钢架：深橄榄色漆，接头和棱上有锈。
 #   伪装网自带贴图（extract_canopy.py 从旧平台烘的），不在这里烘。
 TEX = int(os.environ.get('TEX', 2048))
+
+
+def paint_decals(N, col, x, y, z, sn):
+    """水泥台四面画上警戒漆带和红色手喷字（#300，codex 生成的图，ref/tex/decal/）：
+    按世界坐标和面朝向直接印进颜色，烘进底座的贴图（远看够了；要近看清楚的模板字是贴片，见 build_decals）"""
+    A, M, S = (lambda a, b: N.math('ADD', a, b)), (lambda a, b: N.math('MULTIPLY', a, b)), (lambda a, b: N.math('SUBTRACT', a, b))
+    nx_, ny_ = sn.outputs['X'], sn.outputs['Y']
+    U = {'N': S(X0, x), 'S': A(x, X0), 'E': A(y, Y0), 'W': S(Y0, y)}
+    F = {'N': N.math('GREATER_THAN', ny_, 0.5), 'S': N.math('LESS_THAN', ny_, -0.5),
+         'E': N.math('GREATER_THAN', nx_, 0.5), 'W': N.math('LESS_THAN', nx_, -0.5)}
+
+    def stamp(col, face, path, u0, z0, w, h, strength=1.0):
+        uv = N.n('ShaderNodeCombineXYZ')
+        N.link(N.math('DIVIDE', S(U[face], u0), w), uv.inputs[0])
+        N.link(N.math('DIVIDE', S(z, z0), h), uv.inputs[1])
+        t = N.image(path, ext='CLIP')
+        N.link(uv.outputs[0], t.inputs['Vector'])
+        a = M(M(t.outputs['Alpha'], F[face]), strength)
+        paint = N.mix(0.35, t.outputs['Color'], col, 'MULTIPLY')       # 漆跟着底下水泥的深浅走一点，不像贴上去的
+        return N.mix(a, col, paint)
+
+    # 台沿一圈黄黑警戒漆带（含台面板），每面两条拼起来；四条图轮着用，每面不一样
+    hz = lambda i: os.path.join(TEXDIR, 'decal', f'hazard-{i}.webp')
+    iw, ih = img_size(hz(1))
+    L = BAND * iw / ih
+    for face, (s1, s2) in (('N', (1, 2)), ('S', (3, 4)), ('E', (2, 4)), ('W', (4, 1))):
+        col = stamp(col, face, hz(s1), -LIP, H - BAND, L, BAND, 0.95)
+        col = stamp(col, face, hz(s2), -LIP + L - 0.03, H - BAND, L, BAND, 0.95)
+    for face, name, u, zc, w in SPRAY:
+        path = os.path.join(TEXDIR, 'decal', f'spray-{name}.webp')
+        iw, ih = img_size(path)
+        h = w * ih / iw
+        col = stamp(col, face, path, u - w / 2, zc - h / 2, w, h, 0.92)
+    return col
 
 
 def proc_material(kind):
@@ -420,6 +759,8 @@ def proc_material(kind):
         vert = N.math('LESS_THAN', N.math('ABSOLUTE', nz), 0.5)
         col = N.mix(vert, col, side_img)
         col = N.mix(N.math('GREATER_THAN', nz, 0.8), col, topi)
+        if kind == 'base':
+            col = paint_decals(N, col, x, y, z, sn)
         col = N.mix(M(cav, 0.5), col, B0, 'MULTIPLY')
         rr = N.math('MAXIMUM', N.bw(r.outputs['Color']), M(chip, 0.95))
         rr = N.mix(M(worn, 0.5), rr, (0.55, 0.55, 0.55, 1))
@@ -443,10 +784,26 @@ def proc_material(kind):
         col = N.mix(1.0, col, cmb.outputs[0], 'MULTIPLY')
         foot = N.bw(N.ramp(z, H, H + 0.35, W1, B0)) if kind == 'rails' else N.bw(N.ramp(z, H + 2.4, H + 3.4))
         chip = M(N.bw(N.ramp(A(A(M(edge, 0.45), M(S(med, 0.5), 0.9)), M(foot, 0.25)), 0.52, 0.64)), N.bw(N.ramp(edge, 0.1, 0.45)))
-        spot = N.bw(N.ramp(A(A(M(big, 0.45), M(foot, 0.5)), A(M(cav, 0.3), M(S(fine, 0.5), 0.5))), 0.72, 0.84))   # 锈：立柱脚最重，上面零星
-        chipcol = N.mix(N.bw(N.ramp(fine, 0.42, 0.6)), (0.03, 0.03, 0.028, 1), rcol)
+        lo, hi = (0.64, 0.78) if kind == 'rails' else (0.72, 0.84)      # #300 负责人要栏杆加深色锈迹：锈斑铺得更开
+        spot = N.bw(N.ramp(A(A(M(big, 0.45), M(foot, 0.5)), A(M(cav, 0.3), M(S(fine, 0.5), 0.5))), lo, hi))   # 锈：立柱脚最重，上面零星
+        rdark = N.mix(1.0, rcol, (0.42, 0.30, 0.24, 1), 'MULTIPLY')                       # 深色的老锈（发黑的红褐）
+        if kind == 'rails':
+            # 断头、撞歪的立柱脚附近锈得最重、最黑（RUST_PTS，rail_run 记下的）
+            near = None
+            for p in RUST_PTS:
+                dv = N.n('ShaderNodeVectorMath', operation='DISTANCE')
+                N.link(geo.outputs['Position'], dv.inputs[0]); dv.inputs[1].default_value = tuple(p)
+                r_ = N.bw(N.ramp(dv.outputs['Value'], 0.05, 0.40, W1, B0))
+                near = r_ if near is None else N.math('MAXIMUM', near, r_)
+            if near is not None:
+                spot = N.math('MAXIMUM', spot, M(near, N.bw(N.ramp(A(M(fine, 0.6), M(med, 0.6)), 0.25, 0.55))))
+                chip = N.math('MAXIMUM', chip, M(near, 0.85))
+            # 竖着往下流的锈水印（立柱上最明显）
+            streak = N.bw(N.ramp(N.noise(N.scaled_obj((16.0, 16.0, 0.8)), 1.0, 5, 0.6), 0.55, 0.70))
+            spot = N.math('MAXIMUM', spot, M(M(streak, side), 0.75))
+        chipcol = N.mix(N.bw(N.ramp(fine, 0.42, 0.6)), (0.03, 0.03, 0.028, 1), rdark)
         col = N.mix(chip, col, chipcol)
-        col = N.mix(spot, col, rcol)
+        col = N.mix(spot, col, N.mix(N.bw(N.ramp(med, 0.35, 0.65)), rdark, rcol))
         col = N.mix(M(top, 0.35), col, (0.36, 0.31, 0.24, 1))                                 # 朝上的面落灰
         col = N.mix(M(cav, 0.45), col, B0, 'MULTIPLY')
         rr = N.mix(chip, (0.55, 0.55, 0.55, 1), (0.8, 0.8, 0.8, 1))
@@ -499,22 +856,26 @@ def tris(ob):
 
 def main():
     lib.reset()
-    base, stairs, rails, frame, net = build_base(), build_stairs(), build_rails(), build_frame(), load_canopy()
-    objs = [base, stairs, rails, frame, net]
-    mats = {'base': 'concrete', 'stairs': 'step', 'rails': 'rail', 'frame': 'steel', 'canopy': 'net'}
+    base, stairs, rails, frame = build_base(), build_stairs(), build_rails(), build_frame()
+    net = build_net(frame)
+    ebox, decal = build_ebox(), build_decals()
+    objs = [base, stairs, rails, frame, net, ebox, decal]
+    mats = {'base': 'concrete', 'stairs': 'step', 'rails': 'rail', 'frame': 'steel', 'canopy': 'net', 'ebox': 'ebox', 'decal': 'decal'}
+    own = ('canopy', 'ebox', 'decal')              # 自带贴图材质，不烘
     for o in objs:
         print('PART', o.name, tris(o), 'tris')
     if GEO:
         for o in objs:
-            o.data.materials.append(flat(o.name, COLORS[mats[o.name]]))
+            if o.name not in own:
+                o.data.materials.append(flat(o.name, COLORS[mats[o.name]]))
     else:
         bpy.ops.mesh.primitive_plane_add(size=40)            # 烘 AO 时垫一块地面（墙根压暗），烘完删掉
         ground = bpy.context.active_object
         sizes = {'base': TEX, 'stairs': TEX // 2, 'rails': TEX // 2, 'frame': TEX // 4}
         only = os.environ.get('PARTS')            # 调材质时只烘某几个部件（逗号隔开），别的用纯色
         for o in objs:
-            if o.name == 'canopy':
-                continue                          # 网自带烘好的贴图（extract_canopy.py）
+            if o.name in own:
+                continue
             if only and o.name not in only.split(','):
                 o.data.materials.append(flat(o.name, COLORS[mats[o.name]]))
                 continue
