@@ -10,7 +10,7 @@
 #   不规则的只有篷布：从 Tripo 底模 raw/model.glb（#173，任务号见 tripo.json）里按位置切出来，UV 重新排、贴图重新烘成自己的一张。
 #   做旧有重点（和集装箱同一套办法）：旧漆打底（斑驳、晒褪色、一层薄灰），掉漆在棱上，成片的锈从棱和缝隙往外长、越靠下越多，
 #   泥在轮拱和底部，竖面有雨水锈痕，朝上的面落浮土。轻重按部位给：底盘、保险杠、车尾、货斗下半截重，驾驶室上半截轻。
-#   贴图按部位分块（驾驶室 / 货斗和底盘 / 轮子 / 篷布各一套），车头贴脸看也清楚。
+#   贴图按部位分块（驾驶室 / 货斗和底盘 / 轮子 / 篷布各一套），车头贴脸看也清楚。门上的白字是单独一张高清图的贴片（#301，build_number）。
 #
 # 坐标（Blender）：x 车宽、+y 车头（游戏里的北，-z）、z 高，原点在底面中心，单位米。
 # 全长 7.0（保险杠 3.5 到车尾 -3.5）、车身宽 2.5（后视镜另算）、篷布顶 3.13。货斗地板高 1.25，和 world.js 的 truckCargo 一致。
@@ -657,12 +657,26 @@ def build_tarp(tex):
 # ============================================================
 # 做旧材质（只用来烘焙）
 # ============================================================
-def number_decal(text):
+def build_number(cab, text='718'):
+    """门上的白字（#301）：单独一张高清的字图（每米约 1,600 像素；原来烘在驾驶室 2048 的图里，每米两百多），
+    贴在两扇门外面 2.5 毫米，面片照着门板抄下来（lib.conform_decal）。字高 16 厘米，中心在 y = 2.36、高 1.685。
+    字的颜色在游戏里给（config.js 的 graphics.labelMaterials），图只管透明度"""
     path = os.path.join(lib.OUT, 'truck_number.png')
-    subprocess.run(['magick', '-size', '640x260', 'xc:none', '-fill', 'white',
-                    '-font', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-                    '-pointsize', '230', '-gravity', 'center', '-annotate', '+0+0', text, path], check=True)
-    return bpy.data.images.load(path)
+    alpha = os.path.join(lib.OUT, 'truck_number_alpha.png')
+    dens = 1600.0
+    w, h = lib.worn_text(alpha, text, round(230 * dens / 1067), 718, wear=(8, 10))
+    subprocess.run(['magick', '-size', f'{w}x{h}', 'xc:white', alpha, '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', path], check=True)
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap')
+    n = 0
+    for s in (-1, 1):                 # 从外面正对车门看，右手边是 s·y（车头 +y）
+        pick = lambda f: f.normal.x * s > 0.8 and abs(f.calc_center_median().x) > 1.19
+        n += lib.conform_decal(bm, uvl, cab, pick, (0, 2.36 - s * w / dens / 2, 1.685 - h / dens / 2), (0, s, 0), (0, 0, 1),
+                               w / dens, h / dens, (s, 0, 0), 0.0025, (0, 0, 1, 1))
+    me = bpy.data.meshes.new('number'); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new('number', me); bpy.context.scene.collection.objects.link(ob)
+    me.materials.append(lib.decal_material('truck_number', path))
+    print('PART number', n, 'faces', w, 'x', h, 'px')
+    return ob
 
 
 def proc_material(name, kind):
@@ -813,17 +827,7 @@ def proc_material(name, kind):
     for i in range(3):
         N.link(pdet, cmb.inputs[i])
     col = N.mix(wear, col, cmb.outputs[0], 'MULTIPLY')
-    decal = None
-    if kind == 'body':
-        decal = N.n('ShaderNodeTexImage', extension='CLIP')
-        sgn = N.math('SIGN', x)
-        u = N.math('DIVIDE', A(M(sgn, S(y, 2.36)), 0.30), 0.60)
-        v = N.math('DIVIDE', S(z, 1.56), 0.25)
-        uv = N.n('ShaderNodeCombineXYZ'); N.link(u, uv.inputs[0]); N.link(v, uv.inputs[1])
-        N.link(uv.outputs[0], decal.inputs['Vector'])
-        on_door = M(N.math('GREATER_THAN', N.math('ABSOLUTE', sn.outputs['X']), 0.8), N.math('GREATER_THAN', N.math('ABSOLUTE', x), 1.19))
-        da = M(M(decal.outputs['Alpha'], on_door), N.bw(N.ramp(fine, 0.30, 0.5)))        # 白字也掉了一些
-        col = N.mix(M(da, 0.85), col, (0.62, 0.61, 0.56, 1))
+    # 门上的白字不在这里画（#301）：烘进整张图里近看是锯齿，改成贴在门板外面的贴片（build_number）
     chipcol = N.mix(N.bw(N.ramp(fine, 0.42, 0.6)), (0.035, 0.032, 0.03, 1), rcol)        # 露出的底漆 / 铁锈
     col = N.mix(chip, col, chipcol)
     col = N.mix(spot, col, rcol)
@@ -872,7 +876,7 @@ def proc_material(name, kind):
         N.link(b1.outputs[0], b3.inputs['Normal'])
         last = b3
     N.link(last.outputs[0], bs.inputs['Normal'])
-    return mat, {'ao': ao_node, 'edge': edge_node, 'edge_raw': edge_raw, 'decal': decal}
+    return mat, {'ao': ao_node, 'edge': edge_node, 'edge_raw': edge_raw}
 
 
 def flat_material():
@@ -913,8 +917,6 @@ def bake_set(ob, kind, name, tex, hide=()):
     mat, nd = proc_material(name + '_proc', kind)
     ob.data.materials.clear()
     ob.data.materials.append(mat)
-    if nd['decal'] is not None:
-        nd['decal'].image = number_decal('718')
     ao_img = lib.new_image(name + '_ao', tex // 2, data=True)
     lib.bake(ob, mat, 'AO', ao_img, samples=24)
     nd['ao'].image = ao_img
@@ -1013,7 +1015,7 @@ def main():
         wheel.location = (0, 0, 0)
         wheels = place_wheels(wheel)
         bpy.data.objects.remove(wheel)
-    objs = [cab, body, wheels, glass, tarp]
+    objs = [cab, body, wheels, glass, tarp] + ([] if GEO else [build_number(cab)])
     for o in objs:
         print('PART', o.name, tris(o), 'tris')
     print('PART total', sum(tris(o) for o in objs), 'tris')

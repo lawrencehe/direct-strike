@@ -5,10 +5,11 @@
 # 外形和碰撞盒一样大：长 6、宽 2.44、高 2.6 米（js/world.js 的 C_L / C_W / C_H），原点在底面中心，
 # Blender 里长边沿 x，门在 +x 端；导出 glb 后在游戏里长边沿 x、门朝 +x。
 # 材质：油漆（按地图里的颜色）+ Poly Haven 的锈（rust_coarse_01，CC0）+ 程序生成的锈斑、雨水锈痕、底部脏污、边角掉漆，
-# 烘焙成贴图。几何和法线、粗糙度所有颜色共用，颜色贴图每种颜色一张（箱号也画在上面）。
+# 烘焙成贴图。几何和法线、粗糙度所有颜色共用，颜色贴图每种颜色一张。
+# 箱号是贴在侧板外面的贴片（#301，build_labels）：单独一张高清的字图，每个箱子用自己的箱号。
 # 输出：tools/out/props/container.glb（带第一种颜色）和 container_<颜色>_diff.png，build.sh 再压缩进 assets/maps/yard/props/。
 # ============================================================
-import bpy, sys, os, json, math, subprocess
+import bpy, bmesh, sys, os, json, math, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib
 from lib import Mesh, corrugation
@@ -20,8 +21,9 @@ CAST = (0.178, 0.162, 0.118)  # 角件（长、宽、高）
 
 # 地图里用到的颜色和箱号：每种颜色烘一张颜色贴图，箱号取这种颜色第一个箱子的
 yard = json.load(open(os.path.join(lib.ROOT, 'maps/yard.json')))
+YARD_OBJS = yard['layout']['objects'] if 'layout' in yard else yard['objects']     # 地图格式 v2 的物体在 layout 里（#115）
 VARIANTS = {}
-for o in yard['objects']:
+for o in YARD_OBJS:
     if o['type'] == 'container':
         VARIANTS.setdefault(o['color'].lstrip('#').lower(), o.get('label', ''))
 
@@ -181,21 +183,7 @@ for i in range(3):
 N.link(cmb.outputs[0], pm.inputs[7])
 paint = pm.outputs[2]
 
-# 箱号：贴花图，按物体坐标投到两侧长边的左上角
-decal = N.n('ShaderNodeTexImage', extension='CLIP')
-sepn = N.n('ShaderNodeSeparateXYZ')
-N.link(geo.outputs['Normal'], sepn.inputs[0])
-sgn = N.math('MULTIPLY', N.math('SIGN', sep.outputs['Y']), -1.0)        # +y 那面从外面看，右手边是 -x
-u = N.math('DIVIDE', N.math('ADD', N.math('MULTIPLY', sep.outputs['X'], sgn), L / 2 - 0.4), 2.6)
-v = N.math('DIVIDE', N.math('SUBTRACT', z, H - 0.78), 0.5)
-uvc = N.n('ShaderNodeCombineXYZ')
-N.link(u, uvc.inputs[0]); N.link(v, uvc.inputs[1])
-N.link(uvc.outputs[0], decal.inputs['Vector'])
-side_face = N.math('GREATER_THAN', N.math('ABSOLUTE', sepn.outputs['Y']), 0.5)
-label_a = N.math('MULTIPLY', decal.outputs['Alpha'], side_face)
-label_a = N.math('MULTIPLY', label_a, N.math('SUBTRACT', 1.0, N.math('MULTIPLY', rust_mask, 1.0)), clamp=True)
-label_a = N.math('MULTIPLY', label_a, N.bw(N.ramp(fine, 0.35, 0.5)))           # 字也有掉漆
-paint = N.mix(label_a, paint, (0.8, 0.79, 0.75, 1))
+# 箱号不在这里画（#301）：烘进整张颜色图里一个字只有三十来个像素高，近看是锯齿。改成贴在侧板外面的贴片（build_labels）
 
 # 锈：Poly Haven 的锈贴图，按真实尺寸盒式投影（一张覆盖 1.6 米）
 rtex = N.image(rust['diff'], N.scaled_obj(1 / 1.6), box=True)
@@ -230,13 +218,58 @@ def hex_lin(h):
     return tuple(((v + 0.055) / 1.055) ** 2.4 if v > 0.04045 else v / 12.92 for v in c) + (1,)
 
 
-def label_image(text):
-    path = os.path.join(lib.OUT, f'label_{text.replace(" ", "_")}.png')
-    subprocess.run(['magick', '-size', '2600x500', 'xc:none', '-fill', 'white',
-                    '-font', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-                    '-pointsize', '230', '-annotate', '+20+240', text,
-                    '-pointsize', '120', '-annotate', '+30+430', '22G1   MAX GROSS 30480 KG', path], check=True)
-    return bpy.data.images.load(path)
+# ---------- 箱号贴片（#301） ----------
+# 字单独一张高清的图（label 图集），贴在两侧瓦楞板外面 2.5 毫米：面片是照着瓦楞抄下来的（lib.conform_decal），顺着起伏走。
+# 图集 2048 × 2048：每个箱号一行（行高 LABEL_ROW 像素，从上往下按 LABELS 的顺序），最下面是所有箱子共用的规格那行小字。
+# 模型里的面片按第一行的箱号排 UV，游戏里按这个箱子的箱号把大字那几个面的 UV 往下挪几行（js/world.js 的 addContainer，
+# 行高和箱号表在节点的 extras 里）。字的颜色是材质的颜色，图只管透明度。
+LABELS = []
+for o in YARD_OBJS:
+    if o['type'] == 'container' and o.get('label') and o['label'] not in LABELS:
+        LABELS.append(o['label'])
+LABEL_AT, LABEL_ROW = 2048, 224
+SPEC = '22G1   MAX GROSS 30480 KG'
+LABEL_PAINT = '#e7e6e1'
+
+
+def build_labels(src):
+    assert len(LABELS) * LABEL_ROW + 200 <= LABEL_AT, '箱号太多，图集放不下'
+    tmp = os.path.join(lib.OUT, 'label_tmp.png')
+    # 字的大小和原来一样（大字 230 磅对应每米 1000 像素），密度取图集放得下的最大值
+    w1000 = max([lib.worn_text(tmp, t, 230, 1)[0] for t in LABELS] + [lib.worn_text(tmp, SPEC, 120, 1)[0]])
+    os.remove(tmp)
+    dens = min(1300.0, (LABEL_AT - 8) / w1000 * 1000)
+    rows, comp = [], []
+    for i, t in enumerate(LABELS + [SPEC]):
+        spec = i == len(LABELS)
+        p = os.path.join(lib.OUT, f'label_row{i}.png')
+        w, h = lib.worn_text(p, t, round((120 if spec else 230) * dens / 1000), 301 + i * 13)
+        assert h <= LABEL_ROW - 4 and w <= LABEL_AT, (t, w, h)
+        rows.append((w, h))
+        comp += [p, '-geometry', f'+0+{i * LABEL_ROW}', '-composite']
+    alpha = os.path.join(lib.OUT, 'label_alpha.png')
+    atlas = os.path.join(lib.OUT, 'container_labels.png')
+    subprocess.run(['magick', '-size', f'{LABEL_AT}x{LABEL_AT}', 'xc:black', *comp, alpha], check=True)
+    subprocess.run(['magick', '-size', f'{LABEL_AT}x{LABEL_AT}', 'xc:white', alpha, '-alpha', 'off',
+                    '-compose', 'CopyOpacity', '-composite', atlas], check=True)
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap')
+    n = 0
+    for side in (-1, 1):
+        # 从外面正对这一面看：右手边是 -side·x。字从左端往里 0.42 米开始，大字的底在 2.08 米高，小字在 1.89 米
+        right = (-side, 0, 0)
+        pick = lambda f: f.normal.y * side > 0.2 and 1.15 < abs(f.calc_center_median().y) < 1.22
+        for i, x_in, z0 in ((0, 0.42, 2.08), (len(LABELS), 0.43, 1.89)):
+            w, h = rows[i]
+            v_top = 1 - i * LABEL_ROW / LABEL_AT
+            n += lib.conform_decal(bm, uvl, src, pick, (side * (L / 2 - x_in), 0, z0), right, (0, 0, 1), w / dens, h / dens,
+                                   (0, side, 0), 0.0025, (0, v_top - h / LABEL_AT, w / LABEL_AT, v_top))
+    me = bpy.data.meshes.new('container_label'); bm.to_mesh(me); bm.free()
+    lab = bpy.data.objects.new('container_label', me); bpy.context.scene.collection.objects.link(lab)
+    mat = lib.decal_material('container_label', atlas)
+    me.materials.append(mat)
+    lab['ds'] = json.dumps({'labels': LABELS, 'row': LABEL_ROW / LABEL_AT, 'fixed': len(LABELS) * LABEL_ROW / LABEL_AT, 'paint': LABEL_PAINT})
+    print('箱号贴片', n, '个面，每米', round(dens), '像素，', len(LABELS), '个箱号')
+    return lab
 
 
 # ---------- 烘焙 ----------
@@ -254,12 +287,12 @@ nor_path = lib.bake(ob, mat, 'NORMAL', lib.new_image('container_nor', TEX, data=
 diff_paths = {}
 for hx, label in VARIANTS.items():
     paint_rgb.outputs[0].default_value = hex_lin(hx)
-    decal.image = label_image(label)
     diff_paths[hx] = lib.bake(ob, mat, 'DIFFUSE', lib.new_image(f'container_{hx}_diff', TEX), samples=1)
 
 # ---------- 导出 ----------
 first = next(iter(VARIANTS))
 ob.data.materials.clear()
 ob.data.materials.append(lib.final_material('container', diff_paths[first], rough_path, nor_path))
-lib.export_glb([ob], os.path.join(lib.OUT, 'container.glb'))
+label_ob = build_labels(ob)
+lib.export_glb([ob, label_ob], os.path.join(lib.OUT, 'container.glb'), extras=True)
 print('三角形', sum(len(p.vertices) - 2 for p in ob.data.polygons), '颜色', list(VARIANTS))
