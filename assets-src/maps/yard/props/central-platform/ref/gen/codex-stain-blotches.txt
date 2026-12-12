@@ -1,0 +1,8 @@
+Generate ONE image with your built-in image generation tool and save it as stain-blotches.png. Square 1:1.
+Subject: FOUR separate large irregular wall stains from an old abandoned concrete wall, in a 2 x 2 grid with wide clean white gaps; none touches another or the image edge, on a pure flat WHITE background (#FFFFFF) with no texture at all. Only the stain material itself is shown, as if the stain had been lifted off the wall onto white paper: NO concrete, NO wall, NO surface texture behind it. Each stain is semi-transparent and uneven: dense in some places, thin and washed-out in others, with gaps and holes inside it where pure white shows through, and ragged, irregular, feathered, broken outer edges that fade out into white (never a rectangular or straight outline).
+1) a black-green MOULD and damp patch, mottled, speckled, with scattered small spots around it;
+2) a black SOOT / scorch mark from a fire or explosion, densest in the centre, wispy and smoky outward and upward;
+3) a brown-grey GRIME and dirt blotch, like years of dirty water soaking in, with darker tide lines and pale washed areas;
+4) a patch of dark damp rising from the ground: dense along its bottom, breaking up into uneven fingers and specks upward.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border, no text.
+If you have no image generation tool, say so and stop; do not draw it with code.

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// 同一机位的近景对比图（#301）：贴图加大、细节纹理这类"近看清不清楚"的改动，几种做法各截一张，机位和光照完全一样。
+// 同一机位的近景对比图（#301）：贴图做法这类"近看清不清楚"的改动，几种做法各截一张，机位和光照完全一样。
 // 默认按基准机器的 4K 屏（3840 × 2160）截；软件渲染一张要几十秒，在执行机上跑：
 //   tools/run.sh node tools/sharp-compare.mjs --variants tmp-sharp/variants.json [--size 3840x2160] [--views wall,deck] [--out sharp]
-// variants.json：[{ "name": "a-now", "files": { "props/central-platform.glb": "tmp-sharp/a.glb" }, "graphics": { "detail": { "enabled": false } } }, ...]
+// variants.json：[{ "name": "a-now", "files": { "props/central-platform.glb": "tmp-sharp/a.glb" }, "graphics": { "propAnisotropy": 1 } }, ...]（只要当前的样子就写 [{ "name": "now" }]）
 //   files：地址以键结尾的请求换成这个本地文件（相对仓库根；执行机只同步没被 gitignore 的文件，临时文件别放 tools/out/）
 //   graphics：进游戏前合并进 Game.Config.graphics（一层深的对象按键合并）
 // 输出 tools/out/<out>/<机位>__<做法>.png（执行机上跑的拷回 tools/out/<机器>/<out>/）
@@ -23,6 +23,8 @@ const VIEWS = {
   graze: { pos: [-2.2, 0, 4.15], look: [1.5, 0.9, 3.65], note: '贴着墙顺着看（斜视角）' },
   near: { pos: [1.6, 0, 4.15], look: [1.3, 1.05, 3.65], note: '离墙半米看台沿' },
   deck: { pos: [0, 1.4, 1.5], look: [0.5, 1.4, -0.6], note: '站在台上低头看台面' },
+  far: { pos: [6.5, 0, 9.5], look: [0, 1.2, 0], note: '十来米外看整个平台（看平铺的重复感、贴片的整体分布）' },
+  north: { pos: [-0.5, 0, -8.2], look: [0, 0.9, -3.65], note: '正对北面墙，四五米外' },
 };
 const views = arg('views', Object.keys(VIEWS).join(',')).split(',');
 

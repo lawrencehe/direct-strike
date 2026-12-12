@@ -1,0 +1,10 @@
+Generate ONE image with your built-in image generation tool and save it as stain-streaks.png. Wide landscape 3:1.
+Subject: FIVE separate tall vertical weathering streaks from an old outdoor concrete wall, side by side in one row with wide clean white gaps, on a pure flat WHITE background (#FFFFFF) with no texture at all. Only the stain material itself is shown, as if the stain had been lifted off the wall onto white paper: NO concrete, NO wall, NO surface texture behind it. Each stain is semi-transparent and uneven: dense in some places, thin and washed-out in others, with gaps and holes inside it where pure white shows through, and ragged, irregular, feathered, broken outer edges that fade out into white (never a rectangular or straight outline).
+Each streak starts at the very top of its column and runs downward, getting thinner and fainter toward the bottom; none touches another or the left/right image edge:
+1) a narrow dark orange-brown RUST streak running down from a rusty bolt, with a darker core and paler halo;
+2) a wide curtain of grey-black rain water run-off streaks, many thin parallel drips of different lengths;
+3) a rust streak that splits into two or three runs, deeper brown, with small drips;
+4) dark green-black algae / damp streak, blotchy, wider at the top;
+5) a broad faint brown dirty-water stain with darker tide-line edges and a few long drips.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border, no text.
+If you have no image generation tool, say so and stop; do not draw it with code.

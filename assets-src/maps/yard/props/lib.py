@@ -489,11 +489,13 @@ def tex_only(mat):
         nt.links.new(t.outputs['Color'], bs.inputs['Base Color'])
 
 
-def export_glb(objs, path):
+def export_glb(objs, path, vcol=False):
+    """vcol：把当前的顶点色导出成 COLOR_0（three.js 会乘到颜色上）。默认不导：烘焙时留下的顶点色不能带出去"""
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
         o.select_set(True)
+    kw = {'export_vertex_color': 'ACTIVE'} if vcol else {}
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True,
                               export_animations=False, export_skins=False, export_yup=True,
-                              export_image_format='AUTO', export_apply=True)
+                              export_image_format='AUTO', export_apply=True, **kw)
     print('导出', path, os.path.getsize(path) // 1024, 'KB')

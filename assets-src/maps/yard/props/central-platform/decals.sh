@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# 中央平台的贴花和伪装网贴图（#300）：codex 原图（raw/ref-gen/codex/，云盘）→ ref/tex/ 下带透明度的图
+# 中央平台的贴片和伪装网贴图（#300、#301）：codex 原图（raw/ref-gen/codex/，云盘）→ ref/tex/ 下的图
 #   assets-src/maps/yard/props/central-platform/decals.sh
 # 原图要先拉下来：tools/drive.sh pull maps/yard/props/central-platform
 # - 品红底（#FF00FF）的图：m = min(R,B) - G 越大越透明；边缘的品红溢色从 R、B 里减掉
 # - 白底的红色手喷字：漆在白底上 C = (1-a)·白 + a·漆，由 G 通道算 a，再反推漆色（喷漆的毛边保留成半透明）
-# 出：decal/（画进水泥贴图的喷字、警戒漆带）、decal-atlas.webp + decal-atlas.json（贴片用：模板字、警示牌、警戒胶带）、net.webp、ebox.webp
+# - 白底的污渍（#301）：不抠，白底原样留着，游戏里和底下的水泥相乘（白 = 不变），所以污渍图集没有透明度
+# 出：decal-atlas.webp + .json（带透明度的贴片：警戒胶带、模板字、警示牌、弹坑、警戒漆带、手喷字）、
+#     stain-atlas.webp + .json（污渍贴片：流痕、墙面污渍、地面污渍）、net.webp、ebox.webp
 set -euo pipefail
 cd "$(dirname "$0")"
 RAW=raw/ref-gen/codex
@@ -54,9 +56,28 @@ i=1; while read -r a b; do
   magick "$T/tape.png" -crop "$(magick identify -format %w "$T/tape.png")x$((b - a + 2))+0+$((a - 1))" +repage -quality 92 "$OUT/decal/tape-$i.webp"; i=$((i + 1))
 done < <(rows "$T/tape.png")
 
-# 贴片图集 2048 × 1024：上面三条胶带，下面模板字、警示牌，右下一块牌子背面（锈铁）。位置写进 decal-atlas.json（像素，左上角起）
+# 弹坑（#301，品红底）：六个，各自裁掉透明边，缩到 300 × 245 以内；压暗一点（原图是新茬的浅色，贴在深色旧水泥上太跳）
+key "$RAW/impacts.png" "$T/impacts.png"
+cells "$T/impacts.png" impact- 1 2 3 4 5 6
 D=$OUT/decal
-magick -size 2048x1024 xc:none \
+for i in 1 2 3 4 5 6; do magick "$D/impact-$i.webp" -resize '300x245>' -modulate 74,85 -quality 92 "$D/impact-$i.webp"; done
+for f in "$D"/spray-*.webp; do magick "$f" -resize '336x460>' -quality 92 "$f"; done
+# 警戒漆带压暗一点：原来是画进水泥贴图里、跟着水泥的深浅走的，单独贴上去太新太亮
+for f in "$D"/hazard-*.webp; do magick "$f" -modulate 84,92 -quality 92 "$f"; done
+
+# 贴片图集 2048 × 2048（位置写进 decal-atlas.json，像素，左上角起）：
+#   0 ~ 1024：三条胶带，模板字、警示牌，一块牌子背面（锈铁），右边空着的地方放六个弹坑
+#   1030 ~ 1570：四条警戒漆带；1580 ~ 2040：六个红色手喷字
+SPRAYS="keep-out danger arrow no-entry x-circle a02"
+magick -size 2048x2048 xc:none \
+  "$D/impact-1.webp" -geometry +1420+262 -composite "$D/impact-2.webp" -geometry +1730+262 -composite \
+  "$D/impact-3.webp" -geometry +1420+512 -composite "$D/impact-4.webp" -geometry +1730+512 -composite \
+  "$D/impact-5.webp" -geometry +1420+762 -composite "$D/impact-6.webp" -geometry +1730+762 -composite \
+  \( "$D/hazard-1.webp" -resize '2048x125!' \) -geometry +0+1030 -composite \
+  \( "$D/hazard-2.webp" -resize '2048x125!' \) -geometry +0+1166 -composite \
+  \( "$D/hazard-3.webp" -resize '2048x125!' \) -geometry +0+1302 -composite \
+  \( "$D/hazard-4.webp" -resize '2048x125!' \) -geometry +0+1438 -composite \
+  $(i=0; for n in $SPRAYS; do echo "$D/spray-$n.webp -geometry +$((i * 341))+1580 -composite"; i=$((i + 1)); done) \
   \( "$D/tape-1.webp" -resize '2048x78!' \) -geometry +0+0 -composite \
   \( "$D/tape-2.webp" -resize '2048x78!' \) -geometry +0+84 -composite \
   \( "$D/tape-3.webp" -resize '2048x78!' \) -geometry +0+168 -composite \
@@ -70,12 +91,17 @@ magick -size 2048x1024 xc:none \
   -quality 92 "$OUT/decal-atlas.webp"
 {
   echo '{'
-  echo '  "size": [2048, 1024],'
+  echo '  "size": [2048, 2048],'
   echo '  "tape-1": [0, 0, 2048, 78], "tape-2": [0, 84, 2048, 78], "tape-3": [0, 168, 2048, 78],'
   for e in "stencil-a02 0 260" "stencil-bay07 400 260" "stencil-maxload 810 260" "plate-danger 0 580" "plate-noentry 400 580" "plate-authorized 800 580"; do
     set -- $e; s=$(magick identify -format '%w, %h' "$D/$1.webp")
     echo "  \"$1\": [$2, $3, $s],"
   done
+  i=0; for e in "1 1420 262" "2 1730 262" "3 1420 512" "4 1730 512" "5 1420 762" "6 1730 762"; do
+    set -- $e; echo "  \"impact-$1\": [$2, $3, $(magick identify -format '%w, %h' "$D/impact-$1.webp")],"
+  done
+  echo '  "hazard-1": [0, 1030, 2048, 125], "hazard-2": [0, 1166, 2048, 125], "hazard-3": [0, 1302, 2048, 125], "hazard-4": [0, 1438, 2048, 125],'
+  i=0; for n in $SPRAYS; do echo "  \"spray-$n\": [$((i * 341)), 1580, $(magick identify -format '%w, %h' "$D/spray-$n.webp")],"; i=$((i + 1)); done
   echo '  "back": [1250, 590, 140, 140]'
   echo '}'
 } > "$OUT/decal-atlas.json"
@@ -86,6 +112,26 @@ key "$RAW/net.png" "$T/net.png"
 magick "$T/net.png" -channel R -evaluate multiply 0.82 -channel G -evaluate multiply 0.88 -channel B -evaluate multiply 0.78 +channel -resize 1024x1024 -quality 92 "$OUT/net.webp"
 # 配电箱门板
 magick "$RAW/ebox.png" -resize 512x768 -quality 90 "$OUT/ebox.webp"
-# 只给贴片用的散图不留（都在图集里）
-rm -f "$D"/tape-*.webp "$D"/stencil-*.webp "$D"/plate-*.webp
-ls -la "$OUT" "$OUT/decal"
+# 散图不留（都在图集里）
+rm -rf "$D"
+
+# 污渍图集 2048 × 2048（#301，白底、没有透明度，游戏里相乘）：
+#   0 ~ 683：五条竖向流痕（原图整张缩到 2048 宽，按列切）；690 ~ 1202：四块墙面污渍；1210 ~ 1722：四块地面污渍
+# 白底压到纯白（-level 0%,95%）：差一点点不白，相乘以后就是一块看得出边的矩形
+st() { magick "$RAW/$1.png" -alpha off -level 0%,95% "$T/$1.png"; }
+st stain-streaks; st stain-blotches; st stain-floor
+magick -size 2048x2048 xc:white \
+  \( "$T/stain-streaks.png" -resize '2048x683!' \) -geometry +0+0 -composite \
+  \( "$T/stain-blotches.png" -crop 2x2@ +repage -resize '512x512!' +append \) -geometry +0+690 -composite \
+  \( "$T/stain-floor.png" -crop 2x2@ +repage -resize '512x512!' +append \) -geometry +0+1210 -composite \
+  -quality 92 "$OUT/stain-atlas.webp"
+cat > "$OUT/stain-atlas.json" <<'EOF'
+{
+  "size": [2048, 2048],
+  "streak-rust1": [0, 0, 240, 683], "streak-water": [240, 0, 485, 683], "streak-rust2": [725, 0, 315, 683],
+  "streak-algae": [1040, 0, 485, 683], "streak-dirt": [1525, 0, 523, 683],
+  "blotch-mould": [0, 690, 512, 512], "blotch-soot": [512, 690, 512, 512], "blotch-grime": [1024, 690, 512, 512], "blotch-damp": [1536, 690, 512, 512],
+  "floor-oil1": [0, 1210, 512, 512], "floor-oil2": [512, 1210, 512, 512], "floor-scuff": [1024, 1210, 512, 512], "floor-mud": [1536, 1210, 512, 512]
+}
+EOF
+ls -la "$OUT"

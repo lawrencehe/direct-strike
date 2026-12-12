@@ -46,23 +46,33 @@ const deck = (() => {
   return { size: q % 2 ? [d, h, w] : [w, h, d], pos: [m.x + c * k.pos[0] + s * k.pos[2], k.pos[1], m.z - s * k.pos[0] + c * k.pos[2]] };
 })();
 check(plat.length === 1, '中央战术平台用模型显示', plat.length);
-// 近看清晰（#301）：道具模型的贴图开了各向异性过滤；配置里点了名的材质叠上了细节纹理，贴图下载到了
+// 近看清晰（#301）：道具模型的贴图开了各向异性过滤；大平面（水泥台、楼梯）是平铺的底 + 顶点色，不带整面的大图；
+// 污渍贴片换成了相乘的材质、不投影子
 {
   const G = await p.evaluate(() => {
-    const D = Game.Config.graphics.detail, out = { want: Game.Config.graphics.propAnisotropy, names: Object.keys(D.materials), aniso: [], detail: {}, size: {} };
+    const C = Game.Config.graphics, T = C.tiled;
+    const out = { want: C.propAnisotropy, names: Object.keys(T.materials), stains: C.stainMaterials, aniso: [], tiled: {}, stain: {} };
     game.scene.traverse((o) => {
       if (!o.userData.prop) return;
       o.traverse((m) => {
-        if (!m.isMesh || !m.material.map) return;
-        if (m.material.normalMap) out.aniso.push(m.material.map.anisotropy);
-        if (D.materials[m.material.name]) { out.detail[m.material.name] = !!m.material.userData.detail; out.size[m.material.name] = m.material.map.image.width; }
+        if (!m.isMesh) return;
+        const mat = m.material;
+        if (mat.map && mat.normalMap) out.aniso.push(mat.map.anisotropy);
+        if (T.materials[mat.name]) {
+          const t = out.tiled[mat.name] || (out.tiled[mat.name] = { on: true, map: false, vcol: true });
+          t.on = t.on && !!mat.userData.tiled; t.map = t.map || !!mat.map; t.vcol = t.vcol && !!m.geometry.attributes.color && mat.vertexColors;
+        }
+        if (C.stainMaterials.includes(mat.name)) {
+          out.stain[mat.name] = { multiply: mat.blending === THREE.MultiplyBlending && !mat.depthWrite, shadow: m.castShadow, size: mat.map && mat.map.image.width };
+        }
       });
     });
     return out;
   });
   check(G.aniso.length > 0 && G.aniso.every((a) => a === G.want), '道具模型的贴图各向异性 = graphics.propAnisotropy', [G.want, Math.min(...G.aniso)]);
-  check(G.names.every((n) => G.detail[n]), '配置里点名的材质都叠了细节纹理', G.detail);
-  check(G.size.platform_base >= 4096, '水泥台的贴图是 4096', G.size);
+  check(G.names.every((n) => G.tiled[n] && G.tiled[n].on && G.tiled[n].vcol), '配置里点名的材质都换成了平铺的底，模型带顶点色', G.tiled);
+  check(G.names.every((n) => G.tiled[n] && !G.tiled[n].map), '平铺底的材质不带整面的大图', G.tiled);
+  check(G.stains.every((n) => G.stain[n] && G.stain[n].multiply && !G.stain[n].shadow), '污渍贴片是相乘的材质、不投影子', G.stain);
 }
 if (plat[0] && deck) {
   const [w, , d] = deck.size, [x, , z] = deck.pos;

@@ -1,0 +1,8 @@
+Generate ONE image with your built-in image generation tool and save it as stain-floor.png. Square 1:1.
+Subject: FOUR separate stains seen straight from above, as found on an old concrete floor, in a 2 x 2 grid with wide clean white gaps; none touches another or the image edge, on a pure flat WHITE background (#FFFFFF) with no texture at all. Only the stain material itself is shown, as if the stain had been lifted off the wall onto white paper: NO concrete, NO wall, NO surface texture behind it. Each stain is semi-transparent and uneven: dense in some places, thin and washed-out in others, with gaps and holes inside it where pure white shows through, and ragged, irregular, feathered, broken outer edges that fade out into white (never a rectangular or straight outline).
+1) an old dark engine OIL stain: a dark soaked centre with a wider paler brownish ring and a few satellite drops;
+2) a second oil / fuel spill with a different shape: elongated, with splatter drops and a run-off tail;
+3) a patch of trodden-in dark dirt and scuff marks, streaky in one direction, patchy;
+4) a dried muddy puddle stain: pale brown, with a darker cracked rim and blotchy centre.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border, no text.
+If you have no image generation tool, say so and stop; do not draw it with code.

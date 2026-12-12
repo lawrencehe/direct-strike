@@ -97,61 +97,69 @@ Game.World = (function () {
   // 贴图在 assets/maps/<地图>/textures/<名字>_{diff,nor,rough}.webp（颜色、法线、粗糙度），
   // environment 是环境光 HDRI（只给材质照明和反射，不当天空显示）。
   // 开局前全部下载好，build 时直接用；下载失败就退回 textures.js 画的贴图，游戏照常能玩。
-  const loaded = { surfaces: {}, env: null, models: {}, containerDiff: {}, details: {} };
+  const loaded = { surfaces: {}, env: null, models: {}, containerDiff: {} };
 
-  // 细节纹理（#301）：给道具模型的材质加一段着色。烘焙贴图管大块的颜色和做旧，这一层只管近看的颗粒：
-  // lum 是去掉大块明暗、均值 0.5 的灰度颗粒（乘在颜色上），nor 是颗粒的法线。
-  // 按世界坐标从 x / y / z 三个方向各贴一次、按面朝向混合（triplanar），所以和模型怎么展 UV 无关，换个道具不用重烘。
-  // 参数在 Config.graphics.detail；远处靠 mipmap 自动平均成"没有"，fade 再保证远处完全不叠。
-  function addDetail(mat, det, tile) {
-    if (mat.userData.detail) return;
-    mat.userData.detail = true;
-    const D = Game.Config.graphics.detail;
+  // 平铺的底（#301）：大平面的道具（水泥台、楼梯）不烘整面的大图，给它的材质加一段着色，
+  // 颜色和凹凸用地面那套可平铺的材质（surf = loaded.surfaces 里的一种），按世界坐标从 x / y / z 三个方向各贴一次、
+  // 按面朝向混合（triplanar），所以和模型怎么展 UV 无关，清晰度也和面有多大无关。
+  // 模型自己只带顶点色（做旧：墙根返潮、踩暗、积灰、AO，three.js 自动乘上去）和贴片。参数在 Config.graphics.tiled。
+  function addTiled(mat, surf, tile, tint) {
+    if (mat.userData.tiled) return;
+    mat.userData.tiled = true;
+    const T = Game.Config.graphics.tiled;
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.detailLum = { value: det.lum };
-      sh.uniforms.detailNor = { value: det.nor };
-      sh.uniforms.detailParams = { value: new THREE.Vector4(1 / tile, D.albedo, D.normal, 0) };
-      sh.uniforms.detailFade = { value: new THREE.Vector2(D.fade[0], D.fade[1]) };
+      sh.uniforms.tiledMap = { value: surf.diff };
+      sh.uniforms.tiledNor = { value: surf.nor };
+      sh.uniforms.tiledTint = { value: new THREE.Color(tint) };
+      sh.uniforms.tiledParams = { value: new THREE.Vector2(1 / tile, T.normal) };
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNrm;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTiledPos;\nvarying vec3 vTiledNrm;')
         .replace('#include <project_vertex>', `#include <project_vertex>
           {
-            mat4 dm = modelMatrix;
+            mat4 tm = modelMatrix;
             #ifdef USE_INSTANCING
-              dm = modelMatrix * instanceMatrix;
+              tm = modelMatrix * instanceMatrix;
             #endif
-            vDetailPos = (dm * vec4(transformed, 1.0)).xyz;
-            vDetailNrm = mat3(dm) * objectNormal;
+            vTiledPos = (tm * vec4(transformed, 1.0)).xyz;
+            vTiledNrm = mat3(tm) * objectNormal;
           }`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-          uniform sampler2D detailLum;
-          uniform sampler2D detailNor;
-          uniform vec4 detailParams;   // 1 / 铺多少米, 颜色强度, 凹凸强度
-          uniform vec2 detailFade;
-          varying vec3 vDetailPos;
-          varying vec3 vDetailNrm;`)
+          uniform sampler2D tiledMap;
+          uniform sampler2D tiledNor;
+          uniform vec3 tiledTint;
+          uniform vec2 tiledParams;    // 1 / 铺多少米, 凹凸强度
+          varying vec3 vTiledPos;
+          varying vec3 vTiledNrm;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
-          vec3 dP = vDetailPos * detailParams.x;
-          vec3 dW = pow(abs(normalize(vDetailNrm)), vec3(6.0));
-          dW /= dW.x + dW.y + dW.z;
-          float dK = 1.0 - smoothstep(detailFade.x, detailFade.y, length(vViewPosition));
-          {
-            float l = dW.x * texture2D(detailLum, dP.zy).g + dW.y * texture2D(detailLum, dP.xz).g + dW.z * texture2D(detailLum, dP.xy).g;
-            diffuseColor.rgb *= max(1.0 + (l * 2.0 - 1.0) * detailParams.y * dK, 0.0);
-          }`)
+          vec3 tP = vTiledPos * tiledParams.x;
+          vec3 tW = pow(abs(normalize(vTiledNrm)), vec3(6.0));
+          tW /= tW.x + tW.y + tW.z;
+          diffuseColor.rgb *= tiledTint * (tW.x * texture2D(tiledMap, tP.zy).rgb + tW.y * texture2D(tiledMap, tP.xz).rgb + tW.z * texture2D(tiledMap, tP.xy).rgb);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           {
             // 三个方向的切线空间法线各自摆回世界坐标的偏移量（u、v 对着哪两根世界轴就偏到哪两根上），再转到视图空间加在法线上
-            vec2 tx = texture2D(detailNor, dP.zy).xy * 2.0 - 1.0;
-            vec2 ty = texture2D(detailNor, dP.xz).xy * 2.0 - 1.0;
-            vec2 tz = texture2D(detailNor, dP.xy).xy * 2.0 - 1.0;
-            vec3 dN = dW.x * vec3(0.0, tx.y, tx.x) + dW.y * vec3(ty.x, 0.0, ty.y) + dW.z * vec3(tz.x, tz.y, 0.0);
-            normal = normalize(normal + (viewMatrix * vec4(dN, 0.0)).xyz * detailParams.z * dK);
+            vec2 tx = texture2D(tiledNor, tP.zy).xy * 2.0 - 1.0;
+            vec2 ty = texture2D(tiledNor, tP.xz).xy * 2.0 - 1.0;
+            vec2 tz = texture2D(tiledNor, tP.xy).xy * 2.0 - 1.0;
+            vec3 tN = tW.x * vec3(0.0, tx.y, tx.x) + tW.y * vec3(ty.x, 0.0, ty.y) + tW.z * vec3(tz.x, tz.y, 0.0);
+            normal = normalize(normal + (viewMatrix * vec4(tN, 0.0)).xyz * tiledParams.y);
           }`);
     };
-    mat.customProgramCacheKey = () => 'detail';
+    mat.customProgramCacheKey = () => 'tiled';
     mat.needsUpdate = true;
+  }
+
+  // 污渍贴片（#301）：glb 里点了名的材质换成"和底下相乘"的材质。贴图是白底的污渍（白 = 不变），
+  // 所以看不出面片的矩形边，底下水泥的纹理也透得出来；不受光照（底下已经算过了），不投影子、不写深度。
+  // 相乘是在已经做完色调映射的画面上乘的，所以这个材质自己不做色调映射，也不吃雾（地图小，雾在这个距离上几乎没有）
+  function stainMaterial(mat) {
+    const m = new THREE.MeshBasicMaterial({
+      name: mat.name, map: mat.map, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false,
+      toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    });
+    m.userData.stain = true;
+    return m;
   }
 
   // 道具模型（#50）：地图文件的 models 列出 物体类型 → glb（相对 assets/maps/<地图>/），
@@ -201,28 +209,21 @@ Game.World = (function () {
         loaded.env = t;
       }));
     }
-    // 细节纹理（#301）：配置里用到的、这张地图的资源清单里有的才下载（没有清单的本地服务直接试）
-    const G = Game.Config.graphics, D = G.detail;
-    const listed = Game.Assets.under(dir + 'textures/');
-    for (const key of D.enabled ? new Set(Object.values(D.materials)) : []) {
-      const f = (kind) => `textures/detail-${key}_${kind}.webp`;
-      if (listed.length && !listed.includes(dir + f('nor'))) continue;
-      jobs.push(Promise.all([tex(f('lum')), tex(f('nor'))]).then(([lum, nor]) => {
-        lum.anisotropy = nor.anisotropy = G.propAnisotropy;
-        loaded.details[key] = { lum, nor };
-      }));
-    }
     for (const r of await Promise.allSettled(jobs)) {
       if (r.status === 'rejected') console.warn('地图材质加载失败，退回程序生成的贴图：', r.reason);
     }
-    // 道具模型的贴图：各向异性过滤调高（GLTFLoader 默认是 1，斜着看的面会糊），配置里点了名的材质叠细节纹理（#301）
+    // 道具模型的材质（#301）：贴图的各向异性过滤调高（GLTFLoader 默认是 1，斜着看的面会糊）；
+    // 配置里点了名的材质换成平铺的底（addTiled）或污渍贴片（stainMaterial）；手喷字这类半透明贴片排在污渍后面画
+    const G = Game.Config.graphics, T = G.tiled;
     for (const m of Object.values(loaded.models)) {
       m.traverse((o) => {
         if (!o.isMesh || !o.material) return;
         const mat = o.material;
         for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) if (t) t.anisotropy = G.propAnisotropy;
-        const key = D.enabled && D.materials[mat.name];
-        if (key && loaded.details[key]) addDetail(mat, loaded.details[key], D.tile[key] || 1);
+        const key = T.materials[mat.name];
+        if (key && loaded.surfaces[key]) addTiled(mat, loaded.surfaces[key], T.tile[key] || 1, T.tint[key] || 0xffffff);
+        if (G.stainMaterials.includes(mat.name)) { o.material = stainMaterial(mat); o.renderOrder = 1; }
+        else if (mat.transparent) o.renderOrder = 2;
       });
     }
   }
@@ -365,7 +366,7 @@ Game.World = (function () {
       obj.rotation.y = rotY;
       obj.traverse((o) => {
         if (!o.isMesh) return;
-        o.castShadow = o.receiveShadow = true;
+        o.castShadow = o.receiveShadow = !o.material.userData.stain;      // 污渍贴片不投影子（#301）
         if (materialFor) o.material = materialFor(o.material);
       });
       scene.add(obj);
