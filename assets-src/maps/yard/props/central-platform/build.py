@@ -619,7 +619,7 @@ def build_stains():
     """污渍贴片（#301，负责人定的做法）：高清的污渍图随机贴在平铺的水泥底上，只做旧一部分，不是整面盖一张糊的图。
     图是白底的（ref/tex/stain-atlas.webp），游戏里和底下的水泥相乘，白的地方不变，所以看不出贴片的矩形边。
     位置、大小、翻转由固定的随机种子定，每次导出一样；贴片按墙面的可见范围裁掉多出来的部分（UV 跟着裁），不会悬在棱外面。
-    贴片盖住的地方要多画一遍，所以每面只贴几片，挑该脏的地方：流痕从警戒漆带下沿往下流，返潮贴着墙根，熏黑在弹坑那一带"""
+    贴片盖住的地方要多画一遍，也为了看着真，不贴满：只贴有来由的几处（见下面每一组的注释），合计盖住墙面三成左右"""
     rng = random.Random(301)
     bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap')
     area = [0.0]
@@ -644,39 +644,36 @@ def build_stains():
 
     aspect = lambda name: STAINS[name][2] / STAINS[name][3]
     top, foot = H - BAND, 0.125                      # 墙面露出来的范围：警戒漆带下沿 ~ 踢脚上沿
-    streaks = ['streak-rust1', 'streak-water', 'streak-rust2', 'streak-dirt', 'streak-water', 'streak-rust1', 'streak-algae']
-    blotches = ['blotch-mould', 'blotch-grime', 'blotch-grime']
     zones = {'N': [(0.04, foot, W - 0.04, top)], 'S': [(0.04, foot, W - 0.04, top)],
              'E': [(0.04, foot, Y0 - OPEN - 0.02, top), (Y0 + OPEN + 0.02, foot, D - 0.04, top)],
              'W': [(0.04, foot, Y0 - OPEN - 0.02, top), (Y0 + OPEN + 0.02, foot, D - 0.04, top)]}
-    for face in 'NSEW':
-        for zone in zones[face]:
-            ua, _, ub, _ = zone
-            wide = ub - ua > 3
-            # 流痕：从警戒漆带下沿往下
-            for _ in range(2 if wide else 1):
-                name = rng.choice(streaks)
-                h = rng.uniform(0.6, 1.0); w = h * aspect(name) * rng.uniform(0.9, 1.3)
-                u = rng.uniform(ua + w / 2, ub - w / 2)
-                wall(face, name, u - w / 2, top - h, u + w / 2, top, zone, rng.random() < 0.5)
-            # 返潮：贴着墙根
-            w = rng.uniform(1.2, 1.8); h = rng.uniform(0.55, 0.8)
-            u = rng.uniform(ua + 0.3, ub - 0.3)
-            wall(face, 'blotch-damp', u - w / 2, foot, u + w / 2, foot + h, zone, rng.random() < 0.5)
-            # 霉斑 / 脏水印
-            if wide or rng.random() < 0.5:
-                s = rng.uniform(0.7, 1.1)
-                u = rng.uniform(ua + 0.3, ub - 0.3); z = rng.uniform(0.45, 0.8)
-                wall(face, rng.choice(blotches), u - s / 2, z - s / 2, u + s / 2, z + s / 2, zone, rng.random() < 0.5)
+    zone_at = lambda face, u: next(z for z in zones[face] if z[0] - 0.5 <= u <= z[2] + 0.5)
+    # 不贴满（负责人定）：真的墙是大片干净、几处很脏，脏的地方都有来由；留出干净的水泥面，污渍和标记才显眼，也少画一遍。
+    # 流痕 (面, 图, 中心 u, 长)：栏杆坏了的地方和立柱脚下往下流的锈水、雨水
+    xr = X0 - RAIL_IN
+    for face, name, u, h in (
+            ('N', 'streak-rust2', X0 - (-xr + RAIL_DMG[0]['gap'][0] * 2 * xr), 0.95),      # 北边扶手断口下面
+            ('S', 'streak-rust2', (-xr + RAIL_DMG[1]['droop'][0] * 2 * xr) + X0, 0.85),    # 南边腰杆断头下面
+            ('S', 'streak-water', 2.10, 0.80),
+            ('E', 'streak-water', 0.50, 0.90),                                             # 东南角立柱脚下
+            ('W', 'streak-rust1', D - 0.22, 0.75)):                                        # 西南角立柱脚下
+        w = h * aspect(name) * rng.uniform(0.95, 1.2)
+        wall(face, name, u - w / 2, top - h, u + w / 2, top, zone_at(face, u), rng.random() < 0.5)
+    # 返潮 (面, 中心 u)：只在墙角和楼梯挡墙根上，贴着墙根
+    for face, u in (('N', 0.25), ('S', W - 0.25), ('E', Y0 - OPEN - 0.35), ('W', Y0 - OPEN - 0.35)):
+        w = rng.uniform(1.1, 1.4); h = rng.uniform(0.55, 0.75)
+        wall(face, 'blotch-damp', u - w / 2, foot, u + w / 2, foot + h, zone_at(face, u), rng.random() < 0.5)
+    # 霉斑：全平台一处，背阴的北面、断口那道锈水下面
+    wall('N', 'blotch-mould', 3.0, 0.15, 3.8, 0.95, zones['N'][0])
     # 熏黑：南北两面中间那串弹坑一带（impact_shots 里 cx = 0.3、cz = 1.1 那一串）
     for face in 'NS':
         u = X0 - 0.3 if face == 'N' else 0.3 + X0
         wall(face, 'blotch-soot', u - 0.65, 0.35, u + 0.65, 1.65, zones[face][0])
-    # 台面：油渍、踩出来的泥印、干了的泥水。南北两沿是掩体，四角是立柱，只在中间摆；随便转
+    # 台面三片（图, 中心 x, 中心 y, 边长）：油渍挨着北沿的弹药箱，泥印在两个楼梯口
     from mathutils import Matrix
-    for name, s in (('floor-oil1', 0.9), ('floor-oil2', 1.1), ('floor-scuff', 1.2), ('floor-scuff', 1.0), ('floor-mud', 1.0)):
-        s *= rng.uniform(0.85, 1.15)
-        c = Vector((rng.uniform(-2.0, 2.0), rng.uniform(-2.2, 2.2), H + OFF_STAIN))
+    for name, x, y, s in (('floor-oil1', -1.1, Y0 - 1.55, 0.9), ('floor-scuff', X0 - 0.95, 0.15, 1.2), ('floor-mud', -X0 + 1.0, -0.3, 1.0)):
+        s *= rng.uniform(0.9, 1.1)
+        c = Vector((x, y, H + OFF_STAIN))
         R_ = Matrix.Rotation(rng.uniform(0, 2 * math.pi), 3, 'Z')
         cs = [c + R_ @ Vector((dx * s / 2, dy * s / 2, 0)) for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         quad(cs, [stain_uv(name, 0, 0), stain_uv(name, 1, 0), stain_uv(name, 1, 1), stain_uv(name, 0, 1)])
