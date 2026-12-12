@@ -7,11 +7,16 @@
 #
 # 坐标（Blender）：x 朝东、y 朝北、z 朝上；原点在台子底面中心。导出 glTF 后游戏里 x 不变、z = -y（南为 +z）。
 # 平台本体：水泥台、东西两道楼梯、栏杆、网棚（方钢架子 + 伪装网）、东面墙上的配电箱、贴片（模板字、警示牌、警戒胶带）。
-# 水泥四面和台面的颜色是 codex 生成的整面贴图（ref/gen/、ref/tex/），见下面"贴图和做旧"。
-# #300 加的细节：台沿一圈黄黑警戒漆带、红色手喷字（画进水泥贴图），模板字和警示牌是贴片（decal 物体，图集 ref/tex/decal-atlas.webp）；
+# 水泥台和楼梯不烘贴图（#301，大平面的做法，docs/performance.md 的"大平面"）：
+#   底是游戏里平铺的水泥贴图（按世界坐标铺，js/world.js 的 addTiled），这里的材质只有一个名字；
+#   墙根返潮、台面和踏步中间踩暗、靠边积灰、AO 记在顶点色里（vcol_wear，大面先切成网格）；
+#   流痕、霉斑、熏黑、油渍是污渍贴片（stain 物体，图集 ref/tex/stain-atlas.webp，白底，游戏里和底相乘），build_stains 按固定的随机种子摆；
+#   警戒漆带、手喷字、模板字、警示牌、弹坑是贴片（decal 物体，图集 ref/tex/decal-atlas.webp）。
+# 栏杆、钢架还是程序材质烘成各自的一套贴图，见下面"贴图和做旧"。
+# #300 加的细节：台沿一圈黄黑警戒漆带、红色手喷字、模板字和警示牌；
 #   黄栏杆三处坏了（扶手断口、腰杆耷拉、立柱撞歪），断口拉警戒胶带，坏的地方锈得最重；碰撞不变（断口照样挡人）。
 #   伪装网用 Blender 布料模拟盖在横梁上（build_net），贴图是 codex 生成的俯视伪装网，破洞是透明度（alphaMode MASK）。
-#   贴花和网的图由 decals.sh 从 codex 原图处理出来。
+#   贴片和网的图由 decals.sh 从 codex 原图处理出来。
 # 台上的掩体（沙袋墙、弹药箱）是地图里的 sandbags / ammoCrates，不在这个模型里（maps/yard.json 的 M1 旁边）。
 # 碰撞：这里的尺寸同时写出 colliders.json（坐标相对模型，游戏坐标），由 tools/mapkit 同步进 yard.json 的 M1，
 # 模型和碰撞出自同一组数，不再手量。
@@ -48,6 +53,14 @@ NET_STEP = 0.10          # 布料模拟的网格边长
 NET_TILE = 3.0           # 伪装网贴图一张铺多少米
 BEAM = 0.10              # 网棚方钢（立柱、横梁）边长
 BAND = 0.26              # 台沿警戒漆带的高（含台面板，#300）
+# 水泥的顶点色做旧（#301，线性值，乘在游戏里平铺的水泥贴图上；1 = 贴图原样）
+WEAR = {
+    'base': (0.80, 0.80, 0.80),      # 没做旧的地方
+    'big': 0.16,                     # 大块深浅的幅度（± 这么多）
+    'damp': (0.26, 0.24, 0.20),      # 墙根返潮
+    'worn': (0.42, 0.41, 0.40),      # 踩暗
+    'dust': (0.98, 0.93, 0.84),      # 积灰
+}
 
 X0, Y0 = W / 2, D / 2
 OPEN = STAIR_W / 2 + CHEEK          # 楼梯口半宽（含挡墙），栏杆在这里断开
@@ -56,11 +69,14 @@ RUN = STEPS * TREAD                 # 楼梯往外伸出多远
 COLORS = {'concrete': (0.62, 0.61, 0.58, 1), 'step': (0.50, 0.50, 0.48, 1), 'rail': (0.85, 0.66, 0.10, 1),
           'steel': (0.22, 0.23, 0.24, 1), 'net': (0.30, 0.36, 0.20, 1), 'ebox': (0.35, 0.40, 0.33, 1), 'decal': (0.9, 0.8, 0.2, 1)}
 
-# ---- 贴花（#300）：codex 生成的图，decals.sh 处理成带透明度的 ref/tex/decal/*.webp 和贴片图集 ----
+# ---- 贴片（#300、#301）：codex 生成的图，decals.sh 处理成贴片图集（带透明度）和污渍图集（白底，相乘） ----
 TEXDIR = os.path.join(HERE, 'ref', 'tex')
 ATLAS = json.load(open(os.path.join(TEXDIR, 'decal-atlas.json')))
+STAINS = json.load(open(os.path.join(TEXDIR, 'stain-atlas.json')))
+# 贴片离水泥面多远（米）：污渍最贴墙，上面是手喷字和模板字，弹坑在最外面
+OFF_STAIN, OFF_MARK, OFF_IMPACT = 0.0015, 0.003, 0.004
 # 每一面的横坐标 u：从外面正对这一面看，从左往右量的米数（北面从东往西、南面从西往东、东面从南往北、西面从北往南）
-# 画进水泥贴图的红色手喷字：(面, 图, 中心 u, 中心高, 宽)。东西两面中间被楼梯挡着，只有两头 2.15 米露在外面
+# 红色手喷字：(面, 图, 中心 u, 中心高, 宽)。东西两面中间被楼梯挡着，只有两头 2.15 米露在外面
 SPRAY = [
     ('N', 'keep-out', 0.62, 0.66, 0.52),
     ('N', 'x-circle', 5.18, 0.62, 0.50),
@@ -70,13 +86,16 @@ SPRAY = [
     ('E', 'no-entry', 6.25, 0.70, 0.55),
     ('W', 'arrow', 1.00, 0.62, 0.55),       # 指着楼梯
 ]
-# 贴片（近看要清楚的）：模板字贴在墙面外 3 毫米 (面, 图集里的名字, 中心 u, 中心高, 宽)
+# 模板字：(面, 图集里的名字, 中心 u, 中心高, 宽)
 STENCIL = [
     ('N', 'stencil-a02', 2.85, 0.66, 0.85),
     ('S', 'stencil-bay07', 2.85, 0.78, 0.80),
     ('W', 'stencil-maxload', 6.20, 0.95, 0.75),
 ]
 EBOX = (-2.6, 0.30, 0.56, 0.84, 0.22)  # 配电箱：东面墙上，中心 y、离地、宽、高、厚
+FACE_W = {'N': W, 'S': W, 'E': D, 'W': D}
+VENTS = [(cx, 0.42, 0.40, 0.95) for cx in (-1.35, 1.35)]     # 通风百叶（南北两面各两扇）：中心 x、半宽、下沿、上沿
+DARK = []     # 百叶后面的黑底：[(x0, y0, z0, x1, y1, z1)]，vcol_wear 把这里面的顶点涂黑
 
 
 def face_point(face, u, z, off=0.0):
@@ -133,6 +152,26 @@ class Part(lib.Mesh):
         faces += [bm.faces.new(list(reversed(a))), bm.faces.new(b)]
         self._bevel(faces, bevel)
 
+    def grid(self, step=0.6, zs=(0.3, 0.6, 1.0), min_area=0.5, keep=lambda f: True):
+        """大的平面切成网格（#301）：水泥不烘贴图了，做旧记在顶点色里，要有顶点才记得住。
+        只切够大的面所在的那几个平面（朝下的看不见，不切），倒角、百叶这些小面不动"""
+        bm = self.bm
+        bm.normal_update()
+        key = lambda f: (round(f.normal.x, 2), round(f.normal.y, 2), round(f.normal.z, 2), round(f.normal.dot(f.calc_center_median()), 3))
+        planes = {key(f) for f in bm.faces if f.calc_area() > min_area and f.normal.z > -0.5 and keep(f)}
+        lo = [min(v.co[i] for v in bm.verts) for i in range(3)]; hi = [max(v.co[i] for v in bm.verts) for i in range(3)]
+        cuts = [((0, 0, z), (0, 0, 1)) for z in zs]
+        for i in (0, 1):
+            k = math.ceil(lo[i] / step)
+            while k * step < hi[i]:
+                co = [0, 0, 0]; no = [0, 0, 0]; co[i] = k * step; no[i] = 1
+                cuts.append((tuple(co), tuple(no))); k += 1
+        for co, no in cuts:
+            fs = [f for f in bm.faces if key(f) in planes]
+            geom = set(fs) | {e for f in fs for e in f.edges} | {v for f in fs for v in f.verts}
+            bmesh.ops.bisect_plane(bm, geom=list(geom), dist=1e-5, plane_co=co, plane_no=no)
+        bm.normal_update()
+
     def finish(self, name):
         ob = self.to_object(name, 50)
         mod = ob.modifiers.new('wn', 'WEIGHTED_NORMAL'); mod.keep_sharp = True; mod.weight = 100
@@ -166,12 +205,14 @@ def build_base():
     m.bbox(-X0, -Y0, 0.0, X0, Y0, H - 0.08, bevel=0.03, seg=2)                          # 台身
     m.bbox(-X0 - LIP, -Y0 - LIP, H - 0.08, X0 + LIP, Y0 + LIP, H, bevel=0.015, seg=2)    # 台面板，四边挑出一点
     m.bbox(-X0 - 0.04, -Y0 - 0.04, 0.0, X0 + 0.04, Y0 + 0.04, 0.12, bevel=0.015)        # 墙根踢脚
-    # 通风百叶：南北两面各两扇（框 + 6 片斜叶），凹进墙里的黑底由贴图画
+    m.grid(keep=lambda f: not (f.normal.z > 0.5 and f.calc_center_median().z < H - 0.01))    # 台身顶面压在台面板底下，不切
+    # 通风百叶：南北两面各两扇（框 + 6 片斜叶），后面垫一块薄板，顶点色涂黑当凹进墙里的黑底（#301，原来是画在贴图里的）
     for s in (-1, 1):
         y = s * Y0
-        for cx in (-1.35, 1.35):
-            w2, z0, z1 = 0.42, 0.40, 0.95
+        for cx, w2, z0, z1 in VENTS:
             fy0, fy1 = (y, y + s * 0.035)
+            m.bbox(cx - w2 + 0.04, y, z0 + 0.04, cx + w2 - 0.04, y + s * 0.006, z1 - 0.04)
+            DARK.append((cx - w2, min(y, y + s * 0.007), z0, cx + w2, max(y, y + s * 0.007), z1))
             m.bbox(cx - w2, fy0, z0, cx + w2, fy1, z0 + 0.05, bevel=0.008)
             m.bbox(cx - w2, fy0, z1 - 0.05, cx + w2, fy1, z1, bevel=0.008)
             m.bbox(cx - w2, fy0, z0, cx - w2 + 0.05, fy1, z1, bevel=0.008)
@@ -203,6 +244,7 @@ def build_stairs():
             m.extrude_y(prof, yc - CHEEK / 2, yc + CHEEK / 2, bevel=0.02)
         for y0, y1 in ((-OPEN, -STAIR_W / 2), (STAIR_W / 2, OPEN)):
             collide(s * X0, y0, 0, s * (X0 + RUN + 0.12), y1, RISE + 0.12, material='concreteDark')
+    m.grid(step=0.65, zs=(), min_area=0.3)
     return m.finish('stairs')
 
 
@@ -429,12 +471,13 @@ def build_decals():
     bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap')
     up = Vector((0, 0, 1))
 
-    def quad(pts, uvs):
+    def quad(pts, uvs, mat=0):
         f = bm.faces.new([bm.verts.new(p) for p in pts])
+        f.material_index = mat
         for lp, uv in zip(f.loops, uvs):
             lp[uvl].uv = uv
 
-    def plate(name, c, right, w, back=False, off=0.003, tilt=0.0):
+    def plate(name, c, right, w, back=False, off=OFF_MARK, tilt=0.0, mat=0):
         x, y, iw, ih = ATLAS[name]
         h = w * ih / iw
         r = right.copy()
@@ -446,7 +489,7 @@ def build_decals():
             r = R @ r; u_ = R @ u_
         nrm = r.cross(u_).normalized()
         cs = [c - r * w / 2 - u_ * h / 2, c + r * w / 2 - u_ * h / 2, c + r * w / 2 + u_ * h / 2, c - r * w / 2 + u_ * h / 2]
-        quad([p + nrm * off for p in cs], [atlas_uv(name, 0, 0), atlas_uv(name, 1, 0), atlas_uv(name, 1, 1), atlas_uv(name, 0, 1)])
+        quad([p + nrm * off for p in cs], [atlas_uv(name, 0, 0), atlas_uv(name, 1, 0), atlas_uv(name, 1, 1), atlas_uv(name, 0, 1)], mat)
         if back:
             quad([p - nrm * off for p in reversed(cs)], [atlas_uv('back', 0, 0), atlas_uv('back', 1, 0), atlas_uv('back', 1, 1), atlas_uv('back', 0, 1)])
 
@@ -471,6 +514,51 @@ def build_decals():
     for face, name, u, z, w in STENCIL:
         c, right = face_point(face, u, z)
         plate(name, c, right, w)
+    # 红色手喷字（#301 从水泥贴图里拿出来做成贴片）：喷漆的毛边是半透明的，单独一个材质（alphaMode BLEND）
+    for face, name, u, z, w in SPRAY:
+        c, right = face_point(face, u, z)
+        plate('spray-' + name, c, right, w, mat=1)
+    # 台沿一圈黄黑警戒漆带（#301 改成贴片）：每面两条拼起来，四条图轮着用。台面板挑出来一截，所以每条分上下两片：
+    # 上片贴在台面板的侧面，下片贴在台面板底下的墙上；两头和棱上各让开一点，不悬在倒角外面
+    def band(face, name, ua, ub, s0, lift=0.0):
+        """图 name 从 u = s0 开始铺；贴 ua ~ ub 这一段。lift：再往外抬一点（两条搭接的地方，后一条压在前一条上面）"""
+        L = BAND * ATLAS[name][2] / ATLAS[name][3]
+        for z0, z1, off, inset in ((H - BAND, H - 0.08, OFF_MARK + lift, 0.035), (H - 0.08 + 0.012, H - 0.012, LIP + OFF_MARK + lift, -LIP + 0.02)):
+            a, b_ = max(ua, inset, s0), min(ub, FACE_W[face] - inset, s0 + L)
+            if b_ <= a:
+                continue
+            p0, _ = face_point(face, a, z0, off); p1, _ = face_point(face, b_, z0, off)
+            dz = Vector((0, 0, z1 - z0))
+            f0, f1 = (a - s0) / L, (b_ - s0) / L
+            v0, v1 = (z0 - (H - BAND)) / BAND, (z1 - (H - BAND)) / BAND
+            quad([p0, p1, p1 + dz, p0 + dz], [atlas_uv(name, f0, v0), atlas_uv(name, f1, v0), atlas_uv(name, f1, v1), atlas_uv(name, f0, v1)])
+    for face, (s1, s2) in (('N', (1, 2)), ('S', (3, 4)), ('E', (2, 4)), ('W', (4, 1))):
+        L = BAND * ATLAS['hazard-1'][2] / ATLAS['hazard-1'][3]
+        band(face, f'hazard-{s1}', -LIP, L - LIP, -LIP)
+        band(face, f'hazard-{s2}', L - LIP - 0.03, FACE_W[face] + LIP, L - LIP - 0.03, lift=0.0006)      # 搭接 3 厘米，不留缝
+    # 弹坑（#301 改成贴片）：南北两面挨过几串连发。六种弹坑随机挑、随机转、大小不一；让开模板字、手喷字和百叶
+    rng = random.Random(283)
+    keep_out = {f: [] for f in 'NSEW'}
+    for face, name, u, z, w in STENCIL + [(f, 'spray-' + n, u, z, w) for f, n, u, z, w in SPRAY]:
+        h = w * ATLAS[name][3] / ATLAS[name][2]
+        keep_out[face].append((u - w / 2, z - h / 2, u + w / 2, z + h / 2))
+    for cx, w2, z0, z1 in VENTS:
+        for face in 'NS':
+            u = X0 - cx if face == 'N' else cx + X0
+            keep_out[face].append((u - w2, z0, u + w2, z1))
+    n_imp = 0
+    for (x, y, z), _, _ in impact_shots(rng):
+        face = 'N' if y > 0 else 'S'
+        u = X0 - x if face == 'N' else x + X0
+        s = rng.uniform(0.07, 0.17)
+        z = min(H - BAND - s / 2 - 0.02, max(0.14 + s / 2, z))
+        name, ang = f'impact-{rng.randint(1, 6)}', rng.uniform(0, 2 * math.pi)
+        if any(a - s / 2 < u < c + s / 2 and b_ - s / 2 < z < d + s / 2 for a, b_, c, d in keep_out[face]):
+            continue
+        c, right = face_point(face, u, z)
+        plate(name, c, right, s, off=OFF_IMPACT, tilt=ang)
+        n_imp += 1
+    print('PART 弹坑贴片', n_imp, '个', flush=True)
     px, py = X0 - POST_IN, Y0 - POST_IN
     # 东南角网棚立柱朝东那面：电的警示牌（配电箱的线从这边上去）
     plate('plate-danger', Vector((px + BEAM / 2, -py, H + 1.45)), Vector((0, 1, 0)), 0.28)
@@ -503,6 +591,105 @@ def build_decals():
         mat.blend_method = 'CLIP'; mat.alpha_threshold = 0.5
     except Exception:
         pass
+    me.materials.append(mat)
+    # 手喷字：同一张图集，透明度不取整（导出成 alphaMode BLEND）
+    spray = bpy.data.materials.new('platform_spray')
+    N = lib.Nodes(spray)
+    out = N.n('ShaderNodeOutputMaterial'); bs = N.n('ShaderNodeBsdfPrincipled')
+    N.link(bs.outputs[0], out.inputs['Surface'])
+    t = N.image(os.path.join(TEXDIR, 'decal-atlas.webp'), ext='EXTEND')
+    N.link(t.outputs['Color'], bs.inputs['Base Color'])
+    N.link(t.outputs['Alpha'], bs.inputs['Alpha'])
+    bs.inputs['Roughness'].default_value = 0.85
+    try:
+        spray.blend_method = 'BLEND'
+    except Exception:
+        pass
+    me.materials.append(spray)
+    return ob
+
+
+def stain_uv(name, fu, fv):
+    x, y, w, h = STAINS[name]
+    W_, H_ = STAINS['size']
+    return ((x + fu * w) / W_, 1 - (y + (1 - fv) * h) / H_)
+
+
+def build_stains():
+    """污渍贴片（#301，负责人定的做法）：高清的污渍图随机贴在平铺的水泥底上，只做旧一部分，不是整面盖一张糊的图。
+    图是白底的（ref/tex/stain-atlas.webp），游戏里和底下的水泥相乘，白的地方不变，所以看不出贴片的矩形边。
+    位置、大小、翻转由固定的随机种子定，每次导出一样；贴片按墙面的可见范围裁掉多出来的部分（UV 跟着裁），不会悬在棱外面。
+    贴片盖住的地方要多画一遍，所以每面只贴几片，挑该脏的地方：流痕从警戒漆带下沿往下流，返潮贴着墙根，熏黑在弹坑那一带"""
+    rng = random.Random(301)
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap')
+    area = [0.0]
+
+    def quad(pts, uvs):
+        f = bm.faces.new([bm.verts.new(p) for p in pts])
+        for lp, uv in zip(f.loops, uvs):
+            lp[uvl].uv = uv
+        area[0] += f.calc_area()
+
+    def wall(face, name, u0, z0, u1, z1, zone, flip=False):
+        """墙上的一片：(u0, z0) ~ (u1, z1)，裁到 zone = (ua, za, ub, zb) 里面"""
+        ua, za, ub, zb = zone
+        a, b_, c, d = max(u0, ua), max(z0, za), min(u1, ub), min(z1, zb)
+        if c - a < 0.05 or d - b_ < 0.05:
+            return
+        fu = lambda u: (u1 - u) / (u1 - u0) if flip else (u - u0) / (u1 - u0)
+        fv = lambda z: (z - z0) / (z1 - z0)
+        p0, _ = face_point(face, a, b_, OFF_STAIN); p1, _ = face_point(face, c, b_, OFF_STAIN)
+        dz = Vector((0, 0, d - b_))
+        quad([p0, p1, p1 + dz, p0 + dz], [stain_uv(name, fu(a), fv(b_)), stain_uv(name, fu(c), fv(b_)), stain_uv(name, fu(c), fv(d)), stain_uv(name, fu(a), fv(d))])
+
+    aspect = lambda name: STAINS[name][2] / STAINS[name][3]
+    top, foot = H - BAND, 0.125                      # 墙面露出来的范围：警戒漆带下沿 ~ 踢脚上沿
+    streaks = ['streak-rust1', 'streak-water', 'streak-rust2', 'streak-dirt', 'streak-water', 'streak-rust1', 'streak-algae']
+    blotches = ['blotch-mould', 'blotch-grime', 'blotch-grime']
+    zones = {'N': [(0.04, foot, W - 0.04, top)], 'S': [(0.04, foot, W - 0.04, top)],
+             'E': [(0.04, foot, Y0 - OPEN - 0.02, top), (Y0 + OPEN + 0.02, foot, D - 0.04, top)],
+             'W': [(0.04, foot, Y0 - OPEN - 0.02, top), (Y0 + OPEN + 0.02, foot, D - 0.04, top)]}
+    for face in 'NSEW':
+        for zone in zones[face]:
+            ua, _, ub, _ = zone
+            wide = ub - ua > 3
+            # 流痕：从警戒漆带下沿往下
+            for _ in range(2 if wide else 1):
+                name = rng.choice(streaks)
+                h = rng.uniform(0.6, 1.0); w = h * aspect(name) * rng.uniform(0.9, 1.3)
+                u = rng.uniform(ua + w / 2, ub - w / 2)
+                wall(face, name, u - w / 2, top - h, u + w / 2, top, zone, rng.random() < 0.5)
+            # 返潮：贴着墙根
+            w = rng.uniform(1.2, 1.8); h = rng.uniform(0.55, 0.8)
+            u = rng.uniform(ua + 0.3, ub - 0.3)
+            wall(face, 'blotch-damp', u - w / 2, foot, u + w / 2, foot + h, zone, rng.random() < 0.5)
+            # 霉斑 / 脏水印
+            if wide or rng.random() < 0.5:
+                s = rng.uniform(0.7, 1.1)
+                u = rng.uniform(ua + 0.3, ub - 0.3); z = rng.uniform(0.45, 0.8)
+                wall(face, rng.choice(blotches), u - s / 2, z - s / 2, u + s / 2, z + s / 2, zone, rng.random() < 0.5)
+    # 熏黑：南北两面中间那串弹坑一带（impact_shots 里 cx = 0.3、cz = 1.1 那一串）
+    for face in 'NS':
+        u = X0 - 0.3 if face == 'N' else 0.3 + X0
+        wall(face, 'blotch-soot', u - 0.65, 0.35, u + 0.65, 1.65, zones[face][0])
+    # 台面：油渍、踩出来的泥印、干了的泥水。南北两沿是掩体，四角是立柱，只在中间摆；随便转
+    from mathutils import Matrix
+    for name, s in (('floor-oil1', 0.9), ('floor-oil2', 1.1), ('floor-scuff', 1.2), ('floor-scuff', 1.0), ('floor-mud', 1.0)):
+        s *= rng.uniform(0.85, 1.15)
+        c = Vector((rng.uniform(-2.0, 2.0), rng.uniform(-2.2, 2.2), H + OFF_STAIN))
+        R_ = Matrix.Rotation(rng.uniform(0, 2 * math.pi), 3, 'Z')
+        cs = [c + R_ @ Vector((dx * s / 2, dy * s / 2, 0)) for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        quad(cs, [stain_uv(name, 0, 0), stain_uv(name, 1, 0), stain_uv(name, 1, 1), stain_uv(name, 0, 1)])
+    print('PART 污渍贴片', len(bm.faces), '片，合计', round(area[0], 1), '平方米', flush=True)
+    me = bpy.data.meshes.new('stain'); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new('stain', me); bpy.context.scene.collection.objects.link(ob)
+    mat = bpy.data.materials.new('platform_stain')
+    N = lib.Nodes(mat)
+    out = N.n('ShaderNodeOutputMaterial'); bs = N.n('ShaderNodeBsdfPrincipled')
+    N.link(bs.outputs[0], out.inputs['Surface'])
+    t = N.image(os.path.join(TEXDIR, 'stain-atlas.webp'), ext='EXTEND')
+    N.link(t.outputs['Color'], bs.inputs['Base Color'])
+    bs.inputs['Roughness'].default_value = 1.0
     me.materials.append(mat)
     return ob
 
@@ -639,48 +826,80 @@ def render_previews(outdir, objs):
                 o.hide_render = False
 
 
-# ---------- 贴图和做旧（#283，卡车那套：程序材质烘成每个部件自己的一套 颜色 / 粗糙度 / 法线） ----------
-# 有重点，不糊成一团：
-#   水泥台、台阶：Poly Haven dirty_concrete 打底；棱角磕掉露出浅色的骨料；墙根返潮溅泥；竖面上有从栏杆脚流下来的锈水印；
-#     台面中间被踩得发暗发亮、靠边积灰，有几块油渍；南北两面挨过枪（弹坑画进颜色贴图）。
+# ---------- 贴图和做旧 ----------
+# 水泥台、楼梯（#301）：不烘贴图。底是游戏里平铺的水泥，这里只把跟着结构走的做旧记进顶点色（vcol_wear）：
+#   墙根返潮发黑、台面和踏步中间踩暗、靠边积灰、夹角里的 AO，再加一层大块的深浅（打散平铺的重复感）。
+#   有形状的污渍和破损是贴片（build_stains、build_decals）。
+# 栏杆、钢架（#283，卡车那套：程序材质烘成每个部件自己的一套 颜色 / 粗糙度 / 法线）：
 #   栏杆：黄漆，棱上掉漆露出黑底漆和锈，立柱脚锈得最重，越往上越干净。
 #   网棚钢架：深橄榄色漆，接头和棱上有锈。
-#   伪装网自带贴图（extract_canopy.py 从旧平台烘的），不在这里烘。
+#   伪装网自带贴图，不在这里烘。
 TEX = int(os.environ.get('TEX', 2048))
 
 
-def paint_decals(N, col, x, y, z, sn):
-    """水泥台四面画上警戒漆带和红色手喷字（#300，codex 生成的图，ref/tex/decal/）：
-    按世界坐标和面朝向直接印进颜色，烘进底座的贴图（远看够了；要近看清楚的模板字是贴片，见 build_decals）"""
-    A, M, S = (lambda a, b: N.math('ADD', a, b)), (lambda a, b: N.math('MULTIPLY', a, b)), (lambda a, b: N.math('SUBTRACT', a, b))
-    nx_, ny_ = sn.outputs['X'], sn.outputs['Y']
-    U = {'N': S(X0, x), 'S': A(x, X0), 'E': A(y, Y0), 'W': S(Y0, y)}
-    F = {'N': N.math('GREATER_THAN', ny_, 0.5), 'S': N.math('LESS_THAN', ny_, -0.5),
-         'E': N.math('GREATER_THAN', nx_, 0.5), 'W': N.math('LESS_THAN', nx_, -0.5)}
+def plain_material(name, rough=0.9):
+    """水泥台、楼梯导出用的材质：没有贴图，颜色接顶点色（导出成 COLOR_0）。游戏里按材质名换成平铺的水泥（js/world.js 的 addTiled）"""
+    mat = bpy.data.materials.new(name)
+    N = lib.Nodes(mat)
+    out = N.n('ShaderNodeOutputMaterial'); bs = N.n('ShaderNodeBsdfPrincipled')
+    N.link(bs.outputs[0], out.inputs['Surface'])
+    ca = N.n('ShaderNodeVertexColor'); ca.layer_name = 'Col'
+    N.link(ca.outputs['Color'], bs.inputs['Base Color'])
+    bs.inputs['Roughness'].default_value = rough
+    return mat
 
-    def stamp(col, face, path, u0, z0, w, h, strength=1.0):
-        uv = N.n('ShaderNodeCombineXYZ')
-        N.link(N.math('DIVIDE', S(U[face], u0), w), uv.inputs[0])
-        N.link(N.math('DIVIDE', S(z, z0), h), uv.inputs[1])
-        t = N.image(path, ext='CLIP')
-        N.link(uv.outputs[0], t.inputs['Vector'])
-        a = M(M(t.outputs['Alpha'], F[face]), strength)
-        paint = N.mix(0.35, t.outputs['Color'], col, 'MULTIPLY')       # 漆跟着底下水泥的深浅走一点，不像贴上去的
-        return N.mix(a, col, paint)
 
-    # 台沿一圈黄黑警戒漆带（含台面板），每面两条拼起来；四条图轮着用，每面不一样
-    hz = lambda i: os.path.join(TEXDIR, 'decal', f'hazard-{i}.webp')
-    iw, ih = img_size(hz(1))
-    L = BAND * iw / ih
-    for face, (s1, s2) in (('N', (1, 2)), ('S', (3, 4)), ('E', (2, 4)), ('W', (4, 1))):
-        col = stamp(col, face, hz(s1), -LIP, H - BAND, L, BAND, 0.95)
-        col = stamp(col, face, hz(s2), -LIP + L - 0.03, H - BAND, L, BAND, 0.95)
-    for face, name, u, zc, w in SPRAY:
-        path = os.path.join(TEXDIR, 'decal', f'spray-{name}.webp')
-        iw, ih = img_size(path)
-        h = w * ih / iw
-        col = stamp(col, face, path, u - w / 2, zc - h / 2, w, h, 0.92)
-    return col
+def vcol_wear(ob, kind, hide=()):
+    """水泥台（kind = 'base'）、楼梯（'stairs'）的做旧记进顶点色 Col（线性值，游戏里乘在平铺的水泥上，#301）。
+    hide：烘 AO 时不算进去的物体（伪装网离台面三米多，算进去整个台面都发暗；贴片贴着墙，会把墙挡黑）"""
+    from mathutils import noise
+    me = ob.data
+    sc = bpy.context.scene
+    bpy.ops.mesh.primitive_plane_add(size=40)            # 垫一块地面，墙根压暗
+    gp = bpy.context.active_object
+    ao = me.color_attributes.new('ao', 'FLOAT_COLOR', 'POINT')
+    me.color_attributes.active_color = ao
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = 64
+    for o in hide:
+        o.hide_render = True
+    bpy.ops.object.select_all(action='DESELECT')
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    print('烘焙 AO → 顶点色', ob.name, flush=True)
+    bpy.ops.object.bake(type='AO', target='VERTEX_COLORS', use_clear=True)
+    for o in hide:
+        o.hide_render = False
+    bpy.data.objects.remove(gp)
+    sm = lambda a, b_, x: max(0.0, min(1.0, (x - a) / (b_ - a))) ** 2 * (3 - 2 * max(0.0, min(1.0, (x - a) / (b_ - a))))
+    col = me.color_attributes.new('Col', 'BYTE_COLOR', 'POINT')
+    bpy.context.view_layer.update()                      # 物体原点不在台子底面中心，matrix_world 要先算出来
+    mw = ob.matrix_world
+    for vi, v in enumerate(me.vertices):
+        p = mw @ v.co
+        nz = v.normal.z
+        a = 0.45 + 0.55 * min(1.0, ao.data[vi].color[0] * 1.2)
+        c = Vector(WEAR['base']) * (1 + WEAR['big'] * noise.noise(p * 0.55))                  # 大块的深浅
+        if abs(nz) < 0.5:                                                                     # 竖面：墙根返潮
+            low = (1 - sm(0.10, 0.60, p.z)) * (0.75 + 0.25 * noise.noise(p * 1.7 + Vector((7, 3, 1))))
+            c = c.lerp(Vector(WEAR['damp']), 0.8 * low)
+        elif nz > 0.8 and kind == 'base' and p.z > H - 0.01:                                  # 台面
+            r = max(abs(p.x) / X0, abs(p.y) / Y0)
+            path = max(0.0, 1 - abs(p.y) / 1.6)                                               # 两道楼梯之间走得最多
+            worn = max(1 - sm(0.5, 0.95, r), 0.8 * path)
+            c = c.lerp(Vector(WEAR['worn']), 0.6 * worn)
+            c = c.lerp(Vector(WEAR['dust']), 0.5 * sm(0.78, 1.0, r) * (1 - 0.8 * path))
+        elif nz > 0.8 and kind == 'stairs':                                                   # 踏步：中间踩暗，两边积灰
+            worn = max(0.0, 1 - abs(p.y) / 0.9)
+            c = c.lerp(Vector(WEAR['worn']), 0.55 * worn)
+            c = c.lerp(Vector(WEAR['dust']), 0.4 * sm(0.9, 1.3, abs(p.y)))
+        c = c * a
+        if any(x0 - 1e-3 <= p.x <= x1 + 1e-3 and y0 - 1e-3 <= p.y <= y1 + 1e-3 and z0 <= p.z <= z1 for x0, y0, z0, x1, y1, z1 in DARK):
+            c = Vector((0.015, 0.015, 0.015))                                                 # 百叶后面的黑底
+        col.data[vi].color = (min(c.x, 1), min(c.y, 1), min(c.z, 1), 1.0)
+    me.color_attributes.remove(me.color_attributes['ao'])
+    me.color_attributes.active_color = me.color_attributes['Col']
+    me.color_attributes.render_color_index = me.color_attributes.active_color_index
 
 
 def proc_material(kind):
@@ -698,79 +917,21 @@ def proc_material(kind):
     x, y, z = sep.outputs['X'], sep.outputs['Y'], sep.outputs['Z']
     sn = N.n('ShaderNodeSeparateXYZ'); N.link(geo.outputs['Normal'], sn.inputs[0])
     nz = sn.outputs['Z']
-    bev = N.n('ShaderNodeBevel', samples=8); bev.inputs['Radius'].default_value = 0.02 if kind in ('base', 'stairs') else 0.005   # 栏杆管子细，半径大了整根都算棱
+    bev = N.n('ShaderNodeBevel', samples=8); bev.inputs['Radius'].default_value = 0.005   # 栏杆管子细，半径大了整根都算棱
     dot = N.n('ShaderNodeVectorMath', operation='DOT_PRODUCT')
     N.link(bev.outputs[0], dot.inputs[0]); N.link(geo.outputs['Normal'], dot.inputs[1])
-    edge = N.bw(N.ramp(S(1.0, dot.outputs['Value']), 0.01, 0.12))
-    if kind not in ('base', 'stairs'):
-        # 栏杆、钢架是细管子，又做过加权法线（自定义法线），Bevel 节点量出来的"棱"会铺满整根管子；
-        # 管子本来也没有锐利的棱，掉漆改成只靠噪声挑零星几块（下面 chip 里的 med）
-        edge = M(N.noise(obj, 14.0, 4, 0.6), 0.35)
+    # 栏杆、钢架是细管子，又做过加权法线（自定义法线），Bevel 节点量出来的"棱"会铺满整根管子；
+    # 管子本来也没有锐利的棱，掉漆改成只靠噪声挑零星几块（下面 chip 里的 med）
+    edge = M(N.noise(obj, 14.0, 4, 0.6), 0.35)
     fine = N.noise(obj, 26.0, 8, 0.7); med = N.noise(obj, 6.0, 5, 0.6); big = N.noise(obj, 0.9, 4, 0.5)
     white = bpy.data.images.get('white') or bpy.data.images.new('white', 4, 4)
     white.generated_color = (1, 1, 1, 1)
     ao_node = lib.image_node(N, white)
     ao = N.bw(ao_node.outputs['Color'])
-    cav = N.bw(N.ramp(ao, 0.45, 0.9, W1, B0))
-    if kind not in ('base', 'stairs'):
-        cav = 0.0      # 细管子和网烘出来的 AO 几乎全黑（自己挡自己），不用
+    cav = 0.0      # 细管子和网烘出来的 AO 几乎全黑（自己挡自己），不用
     top = N.bw(N.ramp(nz, 0.6, 0.95))
     side = N.bw(N.ramp(N.math('ABSOLUTE', nz), 0.2, 0.5, W1, B0))
-    bump_h = None
-    if kind in ('base', 'stairs'):
-        conc = lib.polyhaven('dirty_concrete')
-        co = N.scaled_obj(1 / 2.0)
-        d = N.image(conc['diff'], co, box=True); r = N.image(conc['rough'], co, 'Non-Color', box=True)
-        nimg = N.image(conc['nor'], co, 'Non-Color', box=True)
-        col = N.mix(0.25, d.outputs['Color'], (0.55, 0.54, 0.51, 1))
-        col = N.mix(M(big, 0.3), col, (0.40, 0.38, 0.35, 1))                                 # 大块的深浅
-        low = N.bw(N.ramp(z, 0.0, 0.55, W1, B0))
-        col = N.mix(sat(M(low, A(0.35, med))), col, (0.20, 0.17, 0.13, 1), 'MULTIPLY')        # 墙根返潮
-        col = N.mix(M(sat(M(low, A(0.2, med))), 0.5), col, (0.33, 0.28, 0.21, 1))             # 溅泥
-        streak = M(N.bw(N.ramp(N.noise(N.scaled_obj((9.0, 9.0, 0.35)), 1.0, 5, 0.6), 0.52, 0.75)), side)
-        streak = M(streak, N.bw(N.ramp(z, 0.2, 1.35)))
-        col = N.mix(M(streak, 0.55), col, (0.30, 0.17, 0.08, 1))                              # 栏杆脚流下来的锈水
-        deck = M(top, N.math('GREATER_THAN', z, H - 0.05))
-        rim = N.bw(N.ramp(N.math('MAXIMUM', N.math('ABSOLUTE', N.math('DIVIDE', x, X0)), N.math('ABSOLUTE', N.math('DIVIDE', y, Y0))), 0.7, 0.95))
-        col = N.mix(M(M(deck, rim), A(0.3, med)), col, (0.50, 0.46, 0.40, 1))                # 靠边积灰
-        worn = M(deck, S(1.0, rim))
-        col = N.mix(M(worn, 0.35), col, (0.25, 0.24, 0.23, 1))                                # 中间踩得发暗
-        oil = M(deck, N.bw(N.ramp(N.noise(obj, 1.6, 3, 0.5), 0.66, 0.70)))
-        col = N.mix(M(oil, 0.75), col, (0.08, 0.075, 0.07, 1))                                # 油渍
-        chip = sat(M(N.bw(N.ramp(A(M(edge, 0.7), M(S(med, 0.5), 0.8)), 0.45, 0.58)), N.bw(N.ramp(edge, 0.05, 0.3))))
-        col = N.mix(chip, col, (0.66, 0.64, 0.60, 1))                                         # 棱角磕掉露出骨料
-        # 四面和台面：codex 生成的整面照片级贴图（#283 负责人要更深、更旧、每面不一样）。按面朝向和世界坐标对上去：
-        #   北 / 南面各一张（挨过枪），东西面共用一张（宽 4.2 米一段、镜像铺开，中间被楼梯挡着），朝上的面用台面那张
-        sx_ = N.math('ABSOLUTE', sn.outputs['X']); sy_ = N.math('ABSOLUTE', sn.outputs['Y'])
-        def img(name, u, v, ext='EXTEND'):
-            uv = N.n('ShaderNodeCombineXYZ'); N.link(u, uv.inputs[0]); N.link(v, uv.inputs[1])
-            t = N.image(os.path.join(HERE, 'ref', 'tex', name + '.webp'), ext=ext)
-            N.link(uv.outputs[0], t.inputs['Vector'])
-            return t.outputs['Color']
-        vz = N.math('DIVIDE', z, H)
-        north = img('side-north', N.math('DIVIDE', S(X0, x), W), vz, 'MIRROR')
-        south = img('side-south', N.math('DIVIDE', A(x, X0), W), vz, 'MIRROR')
-        east = img('side-east', A(N.math('DIVIDE', y, 4.2), 0.5), vz, 'MIRROR')
-        west = img('side-east', A(N.math('DIVIDE', M(y, -1.0), 4.2), 0.5), vz, 'MIRROR')
-        topi = img('deck-top', N.math('DIVIDE', A(x, X0), W), N.math('DIVIDE', A(y, Y0), D), 'MIRROR')
-        ysg = N.math('GREATER_THAN', sn.outputs['Y'], 0.0); xsg = N.math('GREATER_THAN', sn.outputs['X'], 0.0)
-        ns = N.mix(ysg, south, north); ew = N.mix(xsg, west, east)
-        side_img = N.mix(N.math('GREATER_THAN', sx_, sy_), ns, ew)
-        vert = N.math('LESS_THAN', N.math('ABSOLUTE', nz), 0.5)
-        col = N.mix(vert, col, side_img)
-        col = N.mix(N.math('GREATER_THAN', nz, 0.8), col, topi)
-        if kind == 'base':
-            col = paint_decals(N, col, x, y, z, sn)
-        col = N.mix(M(cav, 0.5), col, B0, 'MULTIPLY')
-        rr = N.math('MAXIMUM', N.bw(r.outputs['Color']), M(chip, 0.95))
-        rr = N.mix(M(worn, 0.5), rr, (0.55, 0.55, 0.55, 1))
-        rr = N.mix(oil, rr, (0.35, 0.35, 0.35, 1))
-        N.link(rr, bs.inputs['Roughness'])
-        nm = N.n('ShaderNodeNormalMap'); N.link(nimg.outputs['Color'], nm.inputs['Color'])
-        b1 = N.n('ShaderNodeBump'); b1.inputs['Distance'].default_value = 0.006
-        N.link(S(1.0, chip), b1.inputs['Height']); N.link(nm.outputs['Normal'], b1.inputs['Normal'])
-        N.link(b1.outputs[0], bs.inputs['Normal'])
-    elif kind in ('rails', 'frame'):
+    if kind in ('rails', 'frame'):
         rust = lib.polyhaven('rust_coarse_01')
         rcol = N.image(rust['diff'], N.scaled_obj(1 / 1.2), box=True).outputs['Color']
         paint = (0.44, 0.30, 0.04, 1) if kind == 'rails' else (0.08, 0.085, 0.065, 1)     # 旧黄漆，压暗（#283 负责人要整体深一点、旧一点）
@@ -810,9 +971,8 @@ def proc_material(kind):
         rr = N.mix(spot, rr, (0.93, 0.93, 0.93, 1))
         N.link(rr, bs.inputs['Roughness'])
         bump_h = A(S(1.0, chip), M(spot, N.bw(rcol)))
-    if kind != 'base' and kind != 'stairs':
-        b = N.n('ShaderNodeBump'); b.inputs['Distance'].default_value = 0.003
-        N.link(bump_h, b.inputs['Height']); N.link(b.outputs[0], bs.inputs['Normal'])
+    b = N.n('ShaderNodeBump'); b.inputs['Distance'].default_value = 0.003
+    N.link(bump_h, b.inputs['Height']); N.link(b.outputs[0], bs.inputs['Normal'])
     N.link(col, bs.inputs['Base Color'])
     return mat, ao_node
 
@@ -829,20 +989,14 @@ def impact_shots(rng):
 
 
 def bake_part(ob, kind, size):
-    """展 UV、烘 AO，再烘 颜色 / 粗糙度 / 法线，换上导出用的材质"""
+    """栏杆、钢架：展 UV，烘 颜色 / 粗糙度 / 法线，换上导出用的材质"""
     bpy.ops.object.select_all(action='DESELECT')
     lib.uv_unwrap(ob, margin=0.004)
     ob.select_set(False)
     mat, ao_node = proc_material(kind)
     ob.data.materials.clear(); ob.data.materials.append(mat)
-    if kind in ('base', 'stairs'):
-        ao_img = lib.new_image(ob.name + '_ao', size // 2, data=True)
-        lib.bake(ob, mat, 'AO', ao_img, samples=24)
-        ao_node.image = ao_img
     imgs = {k: lib.new_image('platform_' + ob.name + '_' + k, size, data=(k != 'diff')) for k in ('diff', 'rough', 'nor')}
     diff = lib.bake(ob, mat, 'DIFFUSE', imgs['diff'], 4)
-    if kind == 'base':
-        print('弹坑', lib.paint_impacts(ob, imgs['diff'], impact_shots(random.Random(283)), random.Random(284)), '个', flush=True)
     rough = lib.bake_value(ob, mat, mat.node_tree.nodes['Principled BSDF'].inputs['Roughness'].links[0].from_socket, imgs['rough']) \
         if mat.node_tree.nodes['Principled BSDF'].inputs['Roughness'].links else lib.bake(ob, mat, 'ROUGHNESS', imgs['rough'], 1)
     nor = lib.bake(ob, mat, 'NORMAL', imgs['nor'], 4)
@@ -858,10 +1012,10 @@ def main():
     lib.reset()
     base, stairs, rails, frame = build_base(), build_stairs(), build_rails(), build_frame()
     net = build_net(frame)
-    ebox, decal = build_ebox(), build_decals()
-    objs = [base, stairs, rails, frame, net, ebox, decal]
-    mats = {'base': 'concrete', 'stairs': 'step', 'rails': 'rail', 'frame': 'steel', 'canopy': 'net', 'ebox': 'ebox', 'decal': 'decal'}
-    own = ('canopy', 'ebox', 'decal')              # 自带贴图材质，不烘
+    ebox, decal, stain = build_ebox(), build_decals(), build_stains()
+    objs = [base, stairs, rails, frame, net, ebox, decal, stain]
+    mats = {'base': 'concrete', 'stairs': 'step', 'rails': 'rail', 'frame': 'steel', 'canopy': 'net', 'ebox': 'ebox', 'decal': 'decal', 'stain': 'decal'}
+    own = ('canopy', 'ebox', 'decal', 'stain')     # 自带贴图材质，不烘
     for o in objs:
         print('PART', o.name, tris(o), 'tris')
     if GEO:
@@ -871,17 +1025,20 @@ def main():
     else:
         bpy.ops.mesh.primitive_plane_add(size=40)            # 烘 AO 时垫一块地面（墙根压暗），烘完删掉
         ground = bpy.context.active_object
-        sizes = {'base': TEX, 'stairs': TEX // 2, 'rails': TEX // 2, 'frame': TEX // 4}
+        sizes = {'rails': TEX, 'frame': TEX // 2}
         only = os.environ.get('PARTS')            # 调材质时只烘某几个部件（逗号隔开），别的用纯色
         for o in objs:
-            if o.name in own:
+            if o.name in own or o.name in ('base', 'stairs'):
                 continue
             if only and o.name not in only.split(','):
                 o.data.materials.append(flat(o.name, COLORS[mats[o.name]]))
                 continue
             bake_part(o, o.name, sizes[o.name])
         bpy.data.objects.remove(ground)
-        lib.export_glb(objs, OUT)
+        for o in (base, stairs):                  # 水泥：只有顶点色，底是游戏里平铺的贴图（#301）
+            o.data.materials.append(plain_material('platform_' + o.name))
+            vcol_wear(o, o.name, hide=(net, decal, stain))
+        lib.export_glb(objs, OUT, vcol=True)
     print('PART total', sum(tris(o) for o in objs), 'tris')
     with open(COLL_OUT, 'w') as f:
         f.write('[\n' + ',\n'.join('  ' + json.dumps(c, ensure_ascii=False) for c in COLLIDERS) + '\n]\n')
