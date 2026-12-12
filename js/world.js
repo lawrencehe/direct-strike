@@ -249,6 +249,9 @@ Game.World = (function () {
       m.traverse((o) => {
         if (!o.isMesh || !o.material) return;
         const mat = o.material;
+        // 标记贴片（#313）压在污渍贴片上面：两层只隔 1.5 毫米，污渍带着 -1 的深度偏移（斜着看时偏得更多），
+        // 标记不跟着偏的话斜看、远看会被污渍盖住、一闪一闪。分层靠偏移量排：污渍 -1 < 标记 -2 < 弹孔 -4
+        if (G.markMaterials.includes(mat.name)) { mat.polygonOffset = true; mat.polygonOffsetFactor = mat.polygonOffsetUnits = -2; }
         for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) if (t) t.anisotropy = G.propAnisotropy;
         const key = T.materials[mat.name];
         if (key && loaded.surfaces[key]) addTiled(mat, loaded.surfaces[key], T.tile[key] || 1, T.tint[mat.name] || T.tint[key] || 0xffffff, (T.offset || {})[key]);
