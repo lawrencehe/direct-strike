@@ -1,0 +1,9 @@
+Generate ONE image with your built-in image generation tool and save it as brick-salt.png. Square 1:1.
+Subject: FOUR separate patches of white efflorescence (salt bloom and lime leaching, the chalky white deposit that seeps out of old damp brickwork), in a 2 x 2 grid with wide black gaps; none touches another or the image edge, on a pure flat BLACK background (#000000) with no texture at all. Only the white deposit itself is shown, as if lifted off the wall onto black paper: NO bricks, NO wall, NO surface texture behind it. Each deposit is uneven: dense, crusty and bright white in some places, thin, powdery and translucent grey in others, with gaps inside where pure black shows through, and ragged feathered broken edges that fade out into black (never a rectangular or straight outline).
+1) a wide cloudy bloom, densest along its lower edge like a tide line;
+2) vertical drips and runs of white lime leaching down from a horizontal line at the top;
+3) a mottled speckled patch of many small powdery spots;
+4) a faint thin veil with a few dense crusty spots.
+All four clearly different.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border, no text.
+If you have no image generation tool, say so and stop; do not draw it with code.

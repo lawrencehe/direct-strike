@@ -103,7 +103,7 @@ Game.World = (function () {
   // 颜色和凹凸用地面那套可平铺的材质（surf = loaded.surfaces 里的一种），按世界坐标从 x / y / z 三个方向各贴一次、
   // 按面朝向混合（triplanar），所以和模型怎么展 UV 无关，清晰度也和面有多大无关。
   // 模型自己只带顶点色（做旧：墙根返潮、踩暗、积灰、AO，three.js 自动乘上去）和贴片。参数在 Config.graphics.tiled。
-  function addTiled(mat, surf, tile, tint) {
+  function addTiled(mat, surf, tile, tint, offset) {
     if (mat.userData.tiled) return;
     mat.userData.tiled = true;
     const T = Game.Config.graphics.tiled;
@@ -112,6 +112,7 @@ Game.World = (function () {
       sh.uniforms.tiledNor = { value: surf.nor };
       sh.uniforms.tiledTint = { value: new THREE.Color(tint) };
       sh.uniforms.tiledParams = { value: new THREE.Vector2(1 / tile, T.normal) };
+      sh.uniforms.tiledOffset = { value: new THREE.Vector3(...(offset || [0, 0, 0])) };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vTiledPos;\nvarying vec3 vTiledNrm;')
         .replace('#include <project_vertex>', `#include <project_vertex>
@@ -129,20 +130,34 @@ Game.World = (function () {
           uniform sampler2D tiledNor;
           uniform vec3 tiledTint;
           uniform vec2 tiledParams;    // 1 / 铺多少米, 凹凸强度
+          uniform vec3 tiledOffset;    // 贴图挪多少米（砖缝要对上墙头缺砖的台阶）
+          #if __VERSION__ >= 300
+            #define TILED_SAMPLE(t, uv, dx, dy) textureGrad(t, uv, dx, dy)
+          #else
+            #define TILED_SAMPLE(t, uv, dx, dy) texture2D(t, uv)
+          #endif
           varying vec3 vTiledPos;
           varying vec3 vTiledNrm;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
-          vec3 tP = vTiledPos * tiledParams.x;
+          vec3 tP = (vTiledPos + tiledOffset) * tiledParams.x;
           vec3 tW = pow(abs(normalize(vTiledNrm)), vec3(6.0));
+          // 平的面几乎只有一个方向有分量：不到 2% 的方向不采样（墙面、台面每个像素从 6 次采样降到 2 次，#301）。
+          // 分支里采样要自己给贴图坐标的变化率（分支外面先算好），不然分支边界上选错清晰度、出一条线
+          tW *= step(vec3(0.02), tW);
           tW /= tW.x + tW.y + tW.z;
-          diffuseColor.rgb *= tiledTint * (tW.x * texture2D(tiledMap, tP.zy).rgb + tW.y * texture2D(tiledMap, tP.xz).rgb + tW.z * texture2D(tiledMap, tP.xy).rgb);`)
+          vec3 tDx = dFdx(tP), tDy = dFdy(tP);
+          vec3 tCol = vec3(0.0);
+          if (tW.x > 0.0) tCol += tW.x * TILED_SAMPLE(tiledMap, tP.zy, tDx.zy, tDy.zy).rgb;
+          if (tW.y > 0.0) tCol += tW.y * TILED_SAMPLE(tiledMap, tP.xz, tDx.xz, tDy.xz).rgb;
+          if (tW.z > 0.0) tCol += tW.z * TILED_SAMPLE(tiledMap, tP.xy, tDx.xy, tDy.xy).rgb;
+          diffuseColor.rgb *= tiledTint * tCol;`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           {
             // 三个方向的切线空间法线各自摆回世界坐标的偏移量（u、v 对着哪两根世界轴就偏到哪两根上），再转到视图空间加在法线上
-            vec2 tx = texture2D(tiledNor, tP.zy).xy * 2.0 - 1.0;
-            vec2 ty = texture2D(tiledNor, tP.xz).xy * 2.0 - 1.0;
-            vec2 tz = texture2D(tiledNor, tP.xy).xy * 2.0 - 1.0;
-            vec3 tN = tW.x * vec3(0.0, tx.y, tx.x) + tW.y * vec3(ty.x, 0.0, ty.y) + tW.z * vec3(tz.x, tz.y, 0.0);
+            vec3 tN = vec3(0.0);
+            if (tW.x > 0.0) { vec2 t = TILED_SAMPLE(tiledNor, tP.zy, tDx.zy, tDy.zy).xy * 2.0 - 1.0; tN += tW.x * vec3(0.0, t.y, t.x); }
+            if (tW.y > 0.0) { vec2 t = TILED_SAMPLE(tiledNor, tP.xz, tDx.xz, tDy.xz).xy * 2.0 - 1.0; tN += tW.y * vec3(t.x, 0.0, t.y); }
+            if (tW.z > 0.0) { vec2 t = TILED_SAMPLE(tiledNor, tP.xy, tDx.xy, tDy.xy).xy * 2.0 - 1.0; tN += tW.z * vec3(t.x, t.y, 0.0); }
             normal = normalize(normal + (viewMatrix * vec4(tN, 0.0)).xyz * tiledParams.y);
           }`);
     };
@@ -160,6 +175,21 @@ Game.World = (function () {
     });
     m.userData.stain = true;
     return m;
+  }
+
+  // 文字贴片（#301）：集装箱的箱号、卡车门上的白字原来烘在整个道具的大图里，一个字只有三十来个像素高，近看是锯齿。
+  // 现在是贴在表面外 2.5 毫米的面片，用单独一张高清的字图。图只管透明度（哪里有漆），漆的颜色是材质的颜色（Config.graphics.labelMaterials）：
+  // 压缩成 WebP 以后全透明的地方颜色是黑的，照着图的颜色画，字的边上会有一圈黑。不投影子。
+  // 不加 polygonOffset：卡车门上的弹孔贴片在表面外 3 毫米，比字靠外半毫米，弹孔要压在字上面（字被打穿了），加了偏移字会盖到弹孔的卷边上。
+  function labelMaterial(mat, color) {
+    if (mat.userData.label) return;
+    mat.userData.label = true;
+    mat.color.set(color).convertSRGBToLinear();
+    mat.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\n  diffuseColor.a *= texture2D( map, vUv ).a;\n#endif');
+    };
+    mat.customProgramCacheKey = () => 'label';
+    mat.needsUpdate = true;
   }
 
   // 道具模型（#50）：地图文件的 models 列出 物体类型 → glb（相对 assets/maps/<地图>/），
@@ -224,7 +254,8 @@ Game.World = (function () {
         if (G.markMaterials.includes(mat.name)) { mat.polygonOffset = true; mat.polygonOffsetFactor = mat.polygonOffsetUnits = -2; }
         for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) if (t) t.anisotropy = G.propAnisotropy;
         const key = T.materials[mat.name];
-        if (key && loaded.surfaces[key]) addTiled(mat, loaded.surfaces[key], T.tile[key] || 1, T.tint[key] || 0xffffff);
+        if (key && loaded.surfaces[key]) addTiled(mat, loaded.surfaces[key], T.tile[key] || 1, T.tint[mat.name] || T.tint[key] || 0xffffff, (T.offset || {})[key]);
+        if (G.labelMaterials[mat.name] !== undefined) labelMaterial(mat, G.labelMaterials[mat.name]);
         if (G.stainMaterials.includes(mat.name)) { o.material = stainMaterial(mat); o.renderOrder = 1; }
         else if (mat.transparent) o.renderOrder = 2;
       });
@@ -370,6 +401,7 @@ Game.World = (function () {
       obj.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = o.receiveShadow = !o.material.userData.stain;      // 污渍贴片不投影子（#301）
+        if (o.material.userData.label) o.castShadow = false;             // 文字贴片也不投（离表面 2.5 毫米，投了底下发黑）
         if (materialFor) o.material = materialFor(o.material);
       });
       scene.add(obj);
@@ -547,7 +579,12 @@ Game.World = (function () {
       obj.add(node.clone());
       obj.position.set(x, y, z);
       obj.rotation.y = rot;
-      obj.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+      // 污渍贴片（相乘）不投不接影子；半透明的贴片（手喷字、砖墙的弹坑和抹灰）贴着墙，不投影子（#301）
+      obj.traverse((m) => {
+        if (!m.isMesh) return;
+        m.receiveShadow = !m.material.userData.stain;
+        m.castShadow = !m.material.userData.stain && !m.material.transparent;
+      });
       scene.add(obj);
       return obj;
     }
@@ -574,10 +611,30 @@ Game.World = (function () {
 
     // 集装箱：alongZ=false 时长边沿 x 轴。y 指底部高度（叠放时传 C_H）
     const containerModelMats = {};
+    // 箱号（#301）：模型里的箱号贴片按图集第一行排 UV，每个箱子按自己的箱号把大字那几个面的 UV 往下挪几行
+    // （行高、箱号表、规格小字从哪一行开始在贴片节点的 userData.ds 里，container.py 的 build_labels 写的）。同一个箱号共用一份几何
+    const containerLabelGeos = {};
+    function setContainerLabel(mesh, label) {
+      const ds = nodeDs(mesh), row = ds.labels.indexOf(label);
+      if (row <= 0) return;                       // 第一行不用挪；图集里没有的箱号就用第一行的
+      if (!containerLabelGeos[row]) {
+        const g = mesh.geometry.clone(), src = g.attributes.uv, ry = mesh.material.map.repeat.y, oy = mesh.material.map.offset.y;
+        const uv = new Float32Array(src.count * 2);
+        for (let i = 0; i < src.count; i++) {
+          const v = src.getY(i);
+          uv[i * 2] = src.getX(i);
+          uv[i * 2 + 1] = v * ry + oy < ds.fixed - 1e-4 ? v + row * ds.row / ry : v;
+        }
+        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        containerLabelGeos[row] = g;
+      }
+      mesh.geometry = containerLabelGeos[row];
+    }
     function addContainer(x, y, z, alongZ, color, label) {
       if (loaded.models.container) {
         const c = color.slice(1).toLowerCase();
         const mat = (base) => {
+          if (base.userData.label) return base;      // 箱号贴片用自己的材质
           if (!containerModelMats[c]) {
             containerModelMats[c] = base.clone();
             if (loaded.containerDiff[c]) containerModelMats[c].map = loaded.containerDiff[c];
@@ -586,7 +643,8 @@ Game.World = (function () {
         };
         // 门朝哪头按位置定，同一排的箱子不会全朝一个方向
         const flip = (Math.round(x * 7 + z * 13 + y) & 1) ? Math.PI : 0;
-        placeModel('container', x, y, z, (alongZ ? Math.PI / 2 : 0) + flip, mat);
+        const obj = placeModel('container', x, y, z, (alongZ ? Math.PI / 2 : 0) + flip, mat);
+        obj.traverse((o) => { if (o.isMesh && o.material.userData.label && label) setContainerLabel(o, label); });
         const w = alongZ ? C_W : C_L, d = alongZ ? C_L : C_W;
         return addProxy(w, C_H, d, x, y, z);
       }

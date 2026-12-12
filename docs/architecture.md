@@ -361,6 +361,13 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
 - **平铺的底和污渍贴片是按材质名给 glb 的材质改着色**（`world.js` 的 `addTiled`、`stainMaterial`，#301）：`loadAssets` 下载完后按 `Config.graphics.tiled.materials`、`stainMaterials` 里的材质名找。
   `addTiled` 在 `onBeforeCompile` 里加世界坐标的三向采样，改的是模型里那一份材质，`placeModel` 克隆出来的物体共用它；之后要是 `material.clone()`（像油桶换漆色那样），克隆的材质要自己再调一次。
   `stainMaterial` 把材质整个换成相乘的 `MeshBasicMaterial`：相乘是在做完色调映射的画面上乘的，所以它自己不做色调映射、不吃雾；`placeModel` 看 `userData.stain` 不让它投影子。
+  平铺的贴图可以挪（`tiled.offset`，米）：砖缝要落在砖墙墙头的台阶上；颜色可以按地面材质给，也可以按 glb 的材质名单独给（`tiled.tint`）。平铺是按世界坐标贴的，砖这种有方向的图案只适合 90° 倍数摆放的东西。
+- **文字贴片**（`world.js` 的 `labelMaterial`、`setContainerLabel`，#301）：集装箱箱号、卡车门上的白字是 glb 里单独的面片（材质名在 `Config.graphics.labelMaterials`），用单独一张高清的字图。几个坑：
+  **图只当透明度用，颜色由材质给**——压缩成 WebP 以后全透明的像素颜色是黑的，照着图的颜色画，字的边上会混进一圈黑，所以 `labelMaterial` 把着色里取贴图的那句换成只取透明度；
+  面片是半透明的（不写深度），离表面 2.5 毫米，不投影子（`placeModel`、`placeNode` 里半透明的贴片都不投）；不要加 `polygonOffset`——卡车门上的弹孔贴片在表面外 3 毫米，要压在字上面，加了偏移字会盖到弹孔的卷边上；
+  集装箱所有箱子共用一个模型，箱号靠挪 UV 区分：`setContainerLabel` 按箱号克隆一份贴片的几何、把大字那几个面的 UV 往下挪几行（行高和箱号表在贴片节点的 `userData.ds`），规格小字那一行不挪；
+  `addContainer` 给模型换颜色贴图时要跳过贴片的材质（不然箱号贴片被换成箱子的颜色图）。
+  建模那头（`lib.py` 的 `conform_decal`）：表面不是平的（瓦楞、压筋），贴片是把表面的面抄一份、裁到字的范围、往外推出来的，不是一块平板；字图和掉漆用 ImageMagick 在最终分辨率上生成（`worn_text`）。
   glb 压缩时名字不同但内容一样的材质会被合并（平台的台子和楼梯都成了 `platform_base`），点名要按压缩后的名字。
 - **贴片和顶点色的几个坑**（#301，中央平台 `build.py`）：
   相乘的污渍图白底必须是纯白，否则贴片的矩形会显出来；贴片和墙、贴片和贴片不能在同一个平面上（会闪），按层错开 1 ~ 4 毫米，搭接的两片再错开半毫米；
@@ -371,6 +378,9 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   Blender 脚本里新建的物体要先 `view_layer.update()`，`matrix_world` 才是对的（没更新时按世界坐标算的高度全错，而且不报错）；
   导出顶点色要给 glTF 导出器传 `export_vertex_color='ACTIVE'`（`lib.export_glb(vcol=True)`），栏杆、钢架烘焙时留下的顶点色不能带出去。
 - **Poly Haven 的接口拒绝 Python 默认的 User-Agent（403）**，`fetch_textures.py` 用 curl 取（#50）。
+- **道具的建模脚本跑不成时不能把成品删了**（#301 踩过）：`props/build.sh` 原来先删 `assets/` 里的 glb 再压缩，Blender 那一步失败（新 worktree 里没有 `raw/` 的底模、脚本报错）就只剩删除。
+  现在砖墙、卡车先看中间产物在不在，不在就报错退出、旧模型不动；新 worktree 要重烘卡车先 `tools/drive.sh pull maps/yard/props/military-truck`。
+  `container.py` 读地图要从 `layout.objects` 取（地图格式 v2，#115；脚本在那之后一直没重跑过，#301 才发现）。脚本在跑的时候不要改 `build.sh`（bash 是边读边执行的）。
 - **同一个道具模型摆很多份用 `InstancedMesh`**（`world.js` 的 `instanced`，卡车货斗里的货，#155）：每个实例的矩阵要乘上网格在模型里的 `matrixWorld`（压缩过的 glb 靠节点变换还原顶点）；
   r149 的 `InstancedMesh` 按原网格的包围球做视锥剔除，摆远了会被错剔，要 `frustumCulled = false`；`userData.prop` 别写成 `ammoCrate` / `drum`，`map-props.mjs` 按它数地图里的道具（整堆的弹药箱是 `ammoPile`、出生点砖墙是 `brickWall`，#283）。
 

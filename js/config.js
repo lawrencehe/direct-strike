@@ -84,16 +84,25 @@ Game.Config = {
     // 平铺的底（#301）：大平面的道具（水泥台、楼梯）不烘整面的大图，颜色和凹凸用地面那套可平铺的材质
     // （地图文件的 surfaces，按世界坐标从三个方向贴，不用模型的 UV），模型只带顶点色（做旧）和贴片。见 docs/performance.md 的"大平面"
     tiled: {
-      materials: { platform_base: 'concrete' },   // glb 里的材质名 → 用哪种地面材质（平台的台子和楼梯是同一个材质）
-      tile: { concrete: 1.5 },        // 一张贴图铺多少米（2048 的图铺 1.5 米 ≈ 每米 1,365 像素；地面自己是 4 米一铺）
-      tint: { concrete: 0x7a756d },   // 乘在贴图上的颜色（水泥贴图本身偏白，平台要旧一点、深一点）
+      // glb 里的材质名 → 用哪种地面材质（平台的台子和楼梯是同一个材质；砖墙的墙身用砖、基座用水泥）
+      materials: { platform_base: 'concrete', brick_wall_base: 'brick', brick_wall_footing: 'concrete' },
+      // 一张贴图铺多少米：水泥 2048 的图铺 1.5 米 ≈ 每米 1,365 像素（地面自己是 4 米一铺）；
+      // 砖的图是 14 皮砖，铺 1.05 米正好一皮 7.5 厘米（和砖墙模型墙头缺砖的台阶一样高），≈ 每米 1,950 像素
+      tile: { concrete: 1.5, brick: 1.05 },
+      // 乘在贴图上的颜色，可以按地面材质给，也可以按 glb 的材质名单独给（水泥贴图本身偏白，平台要旧一点、深一点）
+      tint: { concrete: 0x7a756d, brick: 0xffffff },
+      // 贴图挪多少米 [x, y, z]：砖缝要落在墙头台阶的高度上（基座高 0.12，往上每 7.5 厘米一皮）
+      offset: { brick: [0, -0.023, 0] },
       normal: 1.0,                    // 凹凸强度（0 = 不要）
     },
     // 标记贴片（#313）：glb 里这些材质是贴在墙上、压在污渍上面的贴片（模板字、警戒漆带、弹坑、手喷字）。
     // 它们往镜头方向的深度偏移要比污渍贴片（-1）大，不然斜着看时污渍会闪到字上面；又要比弹孔（-4）小，弹孔打在字上
     markMaterials: ['platform_decal', 'platform_spray'],
     // 污渍贴片（#301）：glb 里这些材质的面片和底下的颜色相乘（贴图是白底的污渍，白 = 不变）
-    stainMaterials: ['platform_stain'],
+    stainMaterials: ['platform_stain', 'brick_wall_stain'],
+    // 文字贴片（#301）：glb 里这些材质是贴在表面上的字（集装箱箱号、卡车门上的白字），用单独一张高清的字图。
+    // 图只管哪里有漆，漆的颜色在这里给（网页上的 sRGB 颜色）
+    labelMaterials: { container_label: 0xe7e6e1, truck_number: 0xcfcec7 },
     // 画面亮度（曝光）和环境光强度跟着天气走，在下面 weather.presets 里
   },
 

@@ -4,7 +4,7 @@
 #   container、jersey、ladder（集装箱外挂直梯，#144）是纯 Blender 建模，脚本在本目录
 #   sandbag 是沙袋墙：TripoSG（Colab）出四种袋子，assets-src/maps/yard/props/sandbag/build.py 随手垒成墙、烘贴图（#132；#283 颜色压深）
 #   ammo 是弹药箱堆（A1、A2 和中央平台台上的掩体，台上那两堆带沙袋底座）：assets-src/maps/yard/props/ammo-box/build.py（#283）
-#   brick 是出生点的砖墙（BW1、BW2）：assets-src/maps/yard/props/brick-wall/build.py（#283）
+#   brick 是出生点的砖墙（BW1、BW2）：assets-src/maps/yard/props/brick-wall/build.py（#283；#301 起墙身是平铺的砖 + 顶点色 + 贴片，贴片的图先跑 brick-wall/decals.sh）
 #   platform 是中央战术平台：脚本建模 + 布料模拟的伪装网，assets-src/maps/yard/props/central-platform/build.py（#283、#300；贴花的图先跑 central-platform/decals.sh）
 #   crate 是旧的弹药箱（Tripo 底模，assets-src/maps/yard/props/ammo-crate/build.py）：只用在卡车货斗里（#283 地上的堆换成 ammo）
 #   drum 是油桶：Tripo 底模，修整脚本在 assets-src/maps/yard/props/steel-drum/build.py（#98）
@@ -30,9 +30,12 @@ for p in ${@:-container jersey ladder sandbag ammo brick platform crate drum tru
     continue
   fi
   if [ "$p" = brick ]; then
-    blender -b --factory-startup --python assets-src/maps/yard/props/brick-wall/build.py 2>&1 | grep -E "PART|弹坑|WROTE|Error|Traceback" || true
+    # 墙身不烘贴图（#301：平铺的砖 + 顶点色 + 贴片）；贴片的图先跑 brick-wall/decals.sh，图集 2048 原样进游戏
+    rm -f assets-src/maps/yard/props/brick-wall/brick-wall.glb
+    blender -b --factory-startup --python assets-src/maps/yard/props/brick-wall/build.py 2>&1 | grep -E "PART|WROTE|Error|Traceback" || true
+    [ -f assets-src/maps/yard/props/brick-wall/brick-wall.glb ] || { echo "✗ brick 没有导出（旧的模型没动）"; exit 1; }
     rm -f "$DST/brick-wall.glb"
-    node tools/glb.mjs optimize assets-src/maps/yard/props/brick-wall/brick-wall.glb "$DST/brick-wall.glb" --texture-size 1024   # 2048 烘、1024 进游戏：首次下载小一点
+    node tools/glb.mjs optimize assets-src/maps/yard/props/brick-wall/brick-wall.glb "$DST/brick-wall.glb" --texture-size 2048
     continue
   fi
   if [ "$p" = drum ]; then
@@ -51,7 +54,9 @@ for p in ${@:-container jersey ladder sandbag ammo brick platform crate drum tru
     continue
   fi
   if [ "$p" = truck ]; then
+    rm -f assets-src/maps/yard/props/military-truck/military-truck.glb
     blender -b --factory-startup --python assets-src/maps/yard/props/military-truck/build.py 2>&1 | grep -E "烘焙|PART|WROTE|Error|Traceback|File \"" || true
+    [ -f assets-src/maps/yard/props/military-truck/military-truck.glb ] || { echo "✗ truck 没有导出（旧的模型没动；要 raw/model.glb）"; exit 1; }
     rm -f "$DST/military-truck.glb"
     node tools/glb.mjs optimize assets-src/maps/yard/props/military-truck/military-truck.glb "$DST/military-truck.glb" --texture-size 2048
     continue
