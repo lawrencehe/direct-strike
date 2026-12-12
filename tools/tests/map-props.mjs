@@ -74,6 +74,35 @@ check(plat.length === 1, '中央战术平台用模型显示', plat.length);
   check(G.names.every((n) => G.tiled[n] && !G.tiled[n].map), '平铺底的材质不带整面的大图', G.tiled);
   check(G.stains.every((n) => G.stain[n] && G.stain[n].multiply && !G.stain[n].shadow), '污渍贴片是相乘的材质、不投影子', G.stain);
 }
+// 文字贴片（#301 第三步）：集装箱箱号、卡车门上的白字是贴在表面外的面片，用单独一张高清的字图（不再烘在整个道具的大图里）；
+// 每个箱子的贴片用自己箱号那一行（UV 挪过了），不投影子
+{
+  const Lb = await p.evaluate(() => {
+    const names = Object.keys(Game.Config.graphics.labelMaterials);
+    const out = { names, found: {}, rows: [] };
+    game.scene.traverse((o) => {
+      if (!o.userData.prop) return;
+      o.traverse((m) => {
+        if (!m.isMesh || !names.includes(m.material.name)) return;
+        const f = out.found[m.material.name] || (out.found[m.material.name] = { n: 0, label: true, shadow: false, blend: true, w: 0 });
+        f.n++; f.label = f.label && !!m.material.userData.label; f.shadow = f.shadow || m.castShadow; f.blend = f.blend && m.material.transparent;
+        f.w = m.material.map ? m.material.map.image.width : 0;
+        if (m.material.name === 'container_label') {
+          const ds = typeof m.userData.ds === 'string' ? JSON.parse(m.userData.ds) : m.userData.ds;
+          const uv = m.geometry.attributes.uv, map = m.material.map;
+          let lo = 9;
+          for (let i = 0; i < uv.count; i++) { const v = uv.getY(i) * map.repeat.y + map.offset.y; if (v < ds.fixed - 1e-4) lo = Math.min(lo, v); }
+          out.rows.push(Math.floor(lo / ds.row + 0.02));
+        }
+      });
+    });
+    return out;
+  });
+  const labels = [...new Set(map.objects.filter((o) => o.type === 'container').map((o) => o.label))];
+  check(Lb.names.every((n) => Lb.found[n] && Lb.found[n].label && Lb.found[n].blend && !Lb.found[n].shadow), '文字贴片（箱号、车门白字）用上了、是半透明贴片、不投影子', Lb.found);
+  check((Lb.found.container_label || {}).n === count('container') && (Lb.found.container_label || {}).w >= 2048, '每个集装箱都有箱号贴片，字图 ≥ 2048', Lb.found.container_label);
+  check([...new Set(Lb.rows)].sort((a, b) => a - b).join() === labels.map((_, i) => i).join(), '每个箱号用图集里自己那一行', [Lb.rows, labels.length]);
+}
 if (plat[0] && deck) {
   const [w, , d] = deck.size, [x, , z] = deck.pos;
   const b = plat[0];

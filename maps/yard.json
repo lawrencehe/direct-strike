@@ -6,7 +6,7 @@
   "yard": { "w": 38, "d": 54 },
   "bounds": { "minX": -18, "maxX": 18, "minZ": -26, "maxZ": 26 },
   "shadowRange": 37,
-  "surfaces": { "asphalt": 2.2, "concrete": 4, "dirt": 2 },
+  "surfaces": { "asphalt": 2.2, "concrete": 4, "dirt": 2, "brick": 1.05 },
   "environment": "env.hdr",
   "models": { "centralPlatform": "props/central-platform.glb", "container": "props/container.glb", "jersey": "props/jersey.glb", "sandbags": "props/sandbag.glb", "ammoCrate": "props/ammo-crate.glb", "ammoPile": "props/ammo-box.glb", "brickWall": "props/brick-wall.glb", "drum": "props/steel-drum.glb", "ladder": "props/ladder.glb", "truck": "props/military-truck.glb", "tireCar": "props/tire-car-worn.glb", "tireRim": "props/tire-steel-rim.glb", "tireTruck": "props/tire-truck-heavy.glb" },
   "layout": {

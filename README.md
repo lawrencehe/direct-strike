@@ -1,4 +1,4 @@
-# Direct-Strike v1.14
+# Direct-Strike v1.15
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -114,7 +114,7 @@ NPC 死亡是实时物理（布娃娃）：爆头会被打飞，打身体有踉�
 
 一座废弃的集装箱堆场，36 × 48 米。南北两头各三个出生点（都在两侧集装箱背后），东西两侧中路还有三个，中间一座战术平台（东西各一道楼梯，台上南北两沿是弹药箱堆的下蹲掩体），
 两侧各有一排集装箱和一条侧道，C1、C4、C5、C6 四个集装箱侧面挂着直梯能爬上箱顶。所有掩体、出生点、NPC 巡逻点都在 `maps/yard.json` 里，
-格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，插件放负责人云盘的 `mapkit/`，`tools/drive.sh mapkit`）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩、中央战术平台、弹药箱堆、出生点的砖墙是 Blender 脚本建的模型（后两个的贴图是 codex 生成的），军用卡车是脚本建的车身加 Tripo 的篷布，油桶是 Tripo 生成再修整的，沙袋墙是开源 TripoSG 生成的袋子用脚本垒的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
+格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，插件放负责人云盘的 `mapkit/`，`tools/drive.sh mapkit`）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩、中央战术平台、弹药箱堆、出生点的砖墙是 Blender 脚本建的模型（弹药箱的贴图、砖墙的破损贴片是 codex 生成的，砖墙的砖面是平铺的 Poly Haven 贴图），军用卡车是脚本建的车身加 Tripo 的篷布，油桶是 Tripo 生成再修整的，沙袋墙是开源 TripoSG 生成的袋子用脚本垒的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
 轮胎、木托盘和远景还是 `js/textures.js` 用 Canvas 画的贴图，正在逐个换成模型（#50）。
 
 首页地图下面可以选**天气 / 时段**：晴天，或者阴雨傍晚（厚云、冷蓝灰、刚下过雨的湿地面和水洼，比晴天暗但看得清对手）。

@@ -489,12 +489,82 @@ def tex_only(mat):
         nt.links.new(t.outputs['Color'], bs.inputs['Base Color'])
 
 
-def export_glb(objs, path, vcol=False):
-    """vcol：把当前的顶点色导出成 COLOR_0（three.js 会乘到颜色上）。默认不导：烘焙时留下的顶点色不能带出去"""
+def conform_decal(bm, uvl, src, pick, origin, right, up, w, h, out, off, uv_rect, mat=0):
+    """贴合表面的贴片（#301：字从烘焙的大图里拿出来，单独一张高清的图）。表面不平（集装箱的瓦楞、车门的压筋）时
+    平的面片会悬空或者扎进去，所以把 src 物体上 pick(面) 选中的面抄一份，裁到矩形里，沿 out 往外推 off 米。
+    矩形：origin 是左下角，right / up 是单位向量，宽 w 高 h（米）；UV 按点在矩形里的位置映射到 uv_rect = (u0, v0, u1, v1)。
+    往 bm（uvl 是它的 UV 层）里加面，返回加了几个"""
+    origin, right, up, out = Vector(origin), Vector(right).normalized(), Vector(up).normalized(), Vector(out).normalized()
+    sb = bmesh.new(); sb.from_mesh(src.data); sb.faces.ensure_lookup_table(); sb.normal_update()
+    tb = bmesh.new()
+    for f in sb.faces:
+        if pick(f):
+            tb.faces.new([tb.verts.new(v.co) for v in f.verts])
+    sb.free()
+    for co, no in ((origin, -right), (origin + right * w, right), (origin, -up), (origin + up * h, up)):
+        bmesh.ops.bisect_plane(tb, geom=tb.verts[:] + tb.edges[:] + tb.faces[:], dist=1e-6, plane_co=co, plane_no=no, clear_outer=True)
+    u0, v0, u1, v1 = uv_rect
+    n = 0
+    for f in tb.faces:
+        if f.calc_area() < 1e-8:
+            continue
+        nf = bm.faces.new([bm.verts.new(v.co + out * off) for v in f.verts])
+        nf.material_index = mat
+        nf.normal_update()
+        if nf.normal.dot(out) < 0:
+            nf.normal_flip()
+        for lp in nf.loops:
+            d = lp.vert.co - origin
+            fu, fv = min(1, max(0, d.dot(right) / w)), min(1, max(0, d.dot(up) / h))
+            lp[uvl].uv = (u0 + (u1 - u0) * fu, v0 + (v1 - v0) * fv)
+        n += 1
+    tb.free()
+    return n
+
+
+def worn_text(path, text, pointsize, seed, wear=(7, 8), font='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'):
+    """一行模板字的透明度图（白 = 有漆），裁到字的外沿，带掉漆：细碎的小缺口和几块磨掉的，wear 是两样各掉百分之几的面积。
+    掉漆是在最终分辨率上做的，近看缺口的边也是利的（原来字和掉漆一起烘在整张大图里，#301）。返回 (宽, 高) 像素"""
+    tmp = path + '.t.png'
+    subprocess.run(['magick', '-background', 'black', '-fill', 'white', '-font', font, '-pointsize', str(pointsize),
+                    'label:' + text, '-trim', '+repage', tmp], check=True)
+    wh = subprocess.run(['magick', 'identify', '-format', '%w %h', tmp], check=True, capture_output=True, text=True).stdout.split()
+    w, h = int(wh[0]), int(wh[1])
+    noise = ['-size', f'{w}x{h}', 'xc:gray50', '-seed', str(seed), '+noise', 'Random', '-colorspace', 'Gray']
+    subprocess.run(['magick', tmp,
+                    '(', *noise, '-blur', '0x2.4', '-equalize', '-threshold', f'{wear[0]}%', ')', '-compose', 'Multiply', '-composite',
+                    '(', *noise[:4], str(seed + 7), *noise[5:], '-blur', '0x14', '-equalize', '-threshold', f'{wear[1]}%', ')', '-compose', 'Multiply', '-composite',
+                    '-blur', '0x0.6', path], check=True)
+    os.remove(tmp)
+    return w, h
+
+
+def decal_material(name, image_path, rough=0.6):
+    """带透明度的贴片材质：颜色和透明度都取图（导出成 alphaMode BLEND，边缘是软的，远看不闪）"""
+    mat = bpy.data.materials.new(name)
+    N = Nodes(mat)
+    out = N.n('ShaderNodeOutputMaterial'); bs = N.n('ShaderNodeBsdfPrincipled')
+    N.link(bs.outputs[0], out.inputs['Surface'])
+    t = N.image(image_path, ext='EXTEND')
+    N.link(t.outputs['Color'], bs.inputs['Base Color'])
+    N.link(t.outputs['Alpha'], bs.inputs['Alpha'])
+    bs.inputs['Roughness'].default_value = rough
+    try:
+        mat.blend_method = 'BLEND'
+    except Exception:
+        pass
+    return mat
+
+
+def export_glb(objs, path, vcol=False, extras=False):
+    """vcol：把当前的顶点色导出成 COLOR_0（three.js 会乘到颜色上）。默认不导：烘焙时留下的顶点色不能带出去。
+    extras：物体的自定义属性（ob['ds']）导出成节点的 extras，游戏里在 userData 里"""
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
         o.select_set(True)
     kw = {'export_vertex_color': 'ACTIVE'} if vcol else {}
+    if extras:
+        kw['export_extras'] = True
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True,
                               export_animations=False, export_skins=False, export_yup=True,
                               export_image_format='AUTO', export_apply=True, **kw)

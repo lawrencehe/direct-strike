@@ -2,7 +2,7 @@
 # ============================================================
 # 下载 yard 地图的 PBR 材质和环境光 HDRI（Poly Haven，全部 CC0），转成游戏用的文件（#50）
 #
-# 用法：python3 assets-src/maps/yard/fetch_textures.py
+# 用法：python3 assets-src/maps/yard/fetch_textures.py [名字…]      写了名字（如 brick）就只做这几种贴图，不动别的和 HDRI
 #   原始下载放 assets-src/maps/yard/raw/（不进 git，云盘有备份，也随时可重新下载）
 #   成品放 assets/maps/yard/：贴图转 WebP，HDRI 原样复制
 #
@@ -10,7 +10,7 @@
 # 贴图在现实中覆盖多大（米）也写在那里。来源登记在 assets/LICENSES.md。
 # 依赖：curl、ImageMagick（magick）
 # ============================================================
-import json, os, shutil, subprocess
+import json, os, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '../../..'))
@@ -25,12 +25,15 @@ TEXTURES = {
     'asphalt': 'tarred_gravel',                   # 场地沥青：深灰、粗糙、有碎石的旧路面
     'concrete': 'dirty_concrete',                 # 水泥墩、高台、台阶、隔离墩：脏、有污渍
     'dirt': 'dirt',                               # 围栏外的土地：棕色、纹理均匀，大面积铺开不容易看出重复
+    'brick': 'red_brick_03',                      # 出生点砖墙的平铺底（#301）：实拍的红砖墙，一张 1 米见方、14 皮砖，砖缝清楚
 }
 # 每种贴图要的通道：Poly Haven 的名字 → 输出文件后缀
 MAPS = {'Diffuse': 'diff', 'nor_gl': 'nor', 'Rough': 'rough'}
 # 输出时缩小到多少像素（边长）。地面贴图大面积重复铺，法线和粗糙度 1k 看不出差别，
 # 单张从 1.2–1.7 MB 降到几百 KB；颜色贴图离近了看得出，保留 2k（#105）
 RESIZE = {'nor': 1024, 'rough': 1024}
+# 个别贴图另外定：砖墙是贴着脸看的掩体，砖缝的凹凸靠法线，留 2k；粗糙度平铺底用不上（world.js 的 addTiled 只取颜色和法线），缩到最小
+RESIZE_BY = {'brick': {'rough': 256}}
 
 HDRI = 'abandoned_parking'   # 环境光：中午、半阴的城市废墟，只用来给材质照明和反射，不当天空显示
 HDRI_RES = '1k'
@@ -54,16 +57,22 @@ def main():
     os.makedirs(DL, exist_ok=True)
     os.makedirs(os.path.join(OUT, 'textures'), exist_ok=True)
 
+    only = sys.argv[1:]
     for name, pid in TEXTURES.items():
+        if only and name not in only:
+            continue
         files = api(f'files/{pid}')
         for ph, suffix in MAPS.items():
             src = os.path.join(DL, f'{pid}_{suffix}_{RES}.jpg')
             download(files[ph][RES]['jpg']['url'], src)
             dst = os.path.join(OUT, 'textures', f'{name}_{suffix}.webp')
-            size = ['-resize', f'{RESIZE[suffix]}x{RESIZE[suffix]}'] if suffix in RESIZE else []
+            px = RESIZE_BY.get(name, RESIZE).get(suffix)
+            size = ['-resize', f'{px}x{px}'] if px else []
             subprocess.run(['magick', src, *size, '-quality', str(QUALITY), dst], check=True)
             print('  →', os.path.relpath(dst, ROOT), os.path.getsize(dst) // 1024, 'KB')
 
+    if only:
+        return
     files = api(f'files/{HDRI}')
     src = os.path.join(DL, f'{HDRI}_{HDRI_RES}.hdr')
     download(files['hdri'][HDRI_RES]['hdr']['url'], src)
