@@ -97,7 +97,7 @@ Game.Config = {
     },
     // 标记贴片（#313）：glb 里这些材质是贴在墙上、压在污渍上面的贴片（模板字、警戒漆带、弹坑、手喷字）。
     // 它们往镜头方向的深度偏移要比污渍贴片（-1）大，不然斜着看时污渍会闪到字上面；又要比弹孔（-4）小，弹孔打在字上
-    markMaterials: ['platform_decal', 'platform_spray'],
+    markMaterials: ['platform_decal', 'platform_spray', 'brick_wall_decal'],
     // 污渍贴片（#301）：glb 里这些材质的面片和底下的颜色相乘（贴图是白底的污渍，白 = 不变）
     stainMaterials: ['platform_stain', 'brick_wall_stain'],
     // 文字贴片（#301）：glb 里这些材质是贴在表面上的字（集装箱箱号、卡车门上的白字），用单独一张高清的字图。
