@@ -56,13 +56,13 @@ await p.evaluate(() => {
     return b;
   };
   // 第 4、5 项用的一对巡逻点：起点 s、"听到 / 推算的位置" t，相距 8 ~ 20 米，中间一路通畅
-  // （膝盖和胸口高度、左右各偏 0.4 米都看得通）。以前从 (0,0) 出发：那里在掩体里，NPC 被随机推到某一边，
+  // （膝盖和胸口高度、左右各偏 0.4、0.8 米都看得通：只偏 0.4 时连线擦着墙角也算通，NPC 的身子过不去要绕，#317）。以前从 (0,0) 出发：那里在掩体里，NPC 被随机推到某一边，
   // 有时一头撞在墙上跑不动，测试时好时坏
   window.clearPair = (() => {
     const nav = game.world.navPoints, M = game.bots;
     const clear = (s, t) => {
       const dx = t.x - s.x, dz = t.z - s.z, len = Math.hypot(dx, dz), nx = -dz / len * 0.4, nz = dx / len * 0.4;
-      return [0.4, 1.2].every((h) => [-1, 0, 1].every((k) =>
+      return [0.4, 1.2].every((h) => [-2, -1, 0, 1, 2].every((k) =>
         M.hasLineOfSight(new THREE.Vector3(s.x + nx * k, h, s.z + nz * k), new THREE.Vector3(t.x + nx * k, h, t.z + nz * k))));
     };
     for (const s of nav) for (const t of nav) {

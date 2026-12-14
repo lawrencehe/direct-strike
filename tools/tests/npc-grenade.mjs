@@ -131,7 +131,7 @@ await p.evaluate(() => {
 // ---- 5. NPC 丢雷 ----
 {
   const r = await p.evaluate(() => {
-    game.player.position.set(10.5, 0, 20);   // 开阔些的位置（开局点 S1 在地图边上的沙袋后面，一圈里一半在场外，#191）
+    game.player.position.set(10.5, 0, 21.5);   // 往南让开 1.5 米：正西 22 米那个站位原来落在挪过的 C1 里（#317）。开阔些的位置（开局点 S1 在地图边上的沙袋后面，一圈里一半在场外，#191）
     const pp = game.player.position.clone();
     const out = [];
     for (let i = 0; i < 8; i++) for (const dist of [10, 16, 22]) {
