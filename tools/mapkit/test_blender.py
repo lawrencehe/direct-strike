@@ -79,8 +79,10 @@ objs = {o['id']: o for o in e['layout']['objects']}
 ents = {o['id']: o for o in e['entities']}
 # 新加的出生点编号接在地图现有的后面（地图加过出生点，测试不写死编号，#152）
 sid = 'S%d' % (max(int(o['id'][1:]) for o in json.loads(text)['entities'] if o['type'] == 'spawn') + 1)
-check(objs['C1']['x'] == -7 and objs['C1']['z'] == 16.5 and objs['C1']['alongZ'] is True, 'C1 往东 2 米、转成沿南北', objs['C1'])
-check('C9' in objs and objs['C9']['z'] == 20.5 and objs['C9']['color'] == objs['C1']['color'], '复制出来的箱子编号 C9、往南 4 米', objs.get('C9'))
+# C1 原来在哪从地图里读，不写死（负责人在 Blender 里挪过，#317）；导出保留 4 位小数
+c1_was = next(o for o in json.loads(text)['layout']['objects'] if o['id'] == 'C1')
+check(objs['C1']['x'] == round(c1_was['x'] + 2, 4) and objs['C1']['z'] == c1_was['z'] and objs['C1']['alongZ'] is True, 'C1 往东 2 米、转成沿南北', objs['C1'])
+check('C9' in objs and objs['C9']['z'] == round(c1_was['z'] + 4, 4) and objs['C9']['color'] == objs['C1']['color'], '复制出来的箱子编号 C9、往南 4 米', objs.get('C9'))
 check(O.get('C9') is not None, 'Blender 里的名字也改成了 C9')
 m1 = objs['M1']
 check(abs(m1['x'] - (m1_0['x'] + 1)) < 1e-6 and m1['colliders'] == m1_0['colliders'], '平台挪了，碰撞的相对坐标不变', m1['colliders'][0])

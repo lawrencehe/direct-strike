@@ -88,9 +88,22 @@ const jump = await p.evaluate(() => {
   const m = game.bots, nav = m.nav, N = Game.Config.bots.nav;
   const free = new Game.Nav.Grid(game.world.colliders, { cell: N.cell, radius: 0.3 + N.margin, height: 1.8, step: Game.Config.bots.stepHeight,
     support: 0.3, ladders: game.world.ladders || [], jumpStep: Game.Config.bots.jump.maxStep, jumpCost: 0 });
-  const from = { x: -5.6, y: 0, z: -5.2 }, to = { x: -5.6, y: 0, z: -0.6 };
-  const path = free.findPath(from, to);
-  const jumps = path ? path.filter((q) => q.jump).length : 0;
+  // 起点、终点从地图里找，不写死：轮胎点位负责人在 Blender 里挪过（#317），而且轮胎是按点位坐标做种子随机摆的，点位一挪形状就变。
+  // 在两片轮胎的每块碰撞上试"贴着它从这边走到那边"（南北、东西两个方向），取第一条要跳的路线；离远了绕过去和翻过去差不多长，寻路会挑绕的
+  let from = null, to = null, path = null, jumps = 0, via = null;
+  for (const T of game.world.map.layout.objects.filter((o) => o.type === 'tires')) {
+    const own = game.world.colliders.filter((c) => c.max.y <= 0.72 && c.max.y > 0.3 && Math.hypot((c.min.x + c.max.x) / 2 - T.x, (c.min.z + c.max.z) / 2 - T.z) < 1.05);
+    for (const c of own) {
+      const cx = (c.min.x + c.max.x) / 2, cz = (c.min.z + c.max.z) / 2;
+      for (const [f, t] of [[{ x: cx, y: 0, z: c.min.z - 0.8 }, { x: cx, y: 0, z: c.max.z + 0.8 }], [{ x: c.min.x - 0.8, y: 0, z: cz }, { x: c.max.x + 0.8, y: 0, z: cz }]]) {
+        const pth = free.findPath(f, t), n = pth ? pth.filter((q) => q.jump).length : 0;
+        if (!path || (n > 0 && !jumps)) { from = f; to = t; path = pth; jumps = n; via = T.id; }
+        if (jumps) break;
+      }
+      if (jumps) break;
+    }
+    if (jumps) break;
+  }
   // NPC 按这张不怕跳的格子走过去
   m.nav = free;
   place(400, 400, 400, 390);
@@ -103,11 +116,11 @@ const jump = await p.evaluate(() => {
     t += 1 / 30;
   }
   m.nav = nav;
-  return { links: nav.jumpLink.size, jumps, path: path && path.map((q) => [+q.x.toFixed(1), +q.y.toFixed(2), +q.z.toFixed(1), q.jump ? 'J' : '']),
+  return { links: nav.jumpLink.size, via, jumps, path: path && path.map((q) => [+q.x.toFixed(1), +q.y.toFixed(2), +q.z.toFixed(1), q.jump ? 'J' : '']),
     arrived: Math.hypot(b.pos.x - to.x, b.pos.z - to.z) <= 0.8, t: +t.toFixed(1), maxY: +maxY.toFixed(2), jumpPoseFrames: airborne };
 });
 check(jump.links > 0, '寻路格子里有跳上障碍物的边', jump.links);
-check(jump.jumps > 0, '不加跳的代价时，穿过轮胎 T1 的路线要跳', jump.path);
+check(jump.jumps > 0, '不加跳的代价时，贴着轮胎翻过去的路线要跳', jump.path);
 check(jump.arrived && jump.maxY >= 0.3 && jump.jumpPoseFrames > 0, 'NPC 跳上轮胎走到另一侧（离地 0.3 米以上、播了跳的动作）', jump);
 
 // 3. 掩体点

@@ -60,7 +60,7 @@ const lay = await p.evaluate(() => ({
   model: game.scene.children.filter((o) => o.userData.prop === 'ladder').length,
 }));
 check(lay.ladders.length === 4 && !lay.stairs, '地图里 4 道梯子，没有钢楼梯了', lay.ladders);
-check(lay.c.C6 === 8 && lay.c.C7 === -8 && Math.abs(lay.c.C8 - lay.c.C7) <= 1, 'C6 和 C7 + C8 对调了位置（C8 往西错开一点，#165）', lay.c);
+check(lay.c.C6 > 0 && lay.c.C7 < 0 && Math.abs(lay.c.C8 - lay.c.C7) <= 1, 'C6 和 C7 + C8 对调了位置（C8 往西错开一点，#165）', lay.c);
 check(lay.model === 4, '4 个梯子模型都摆上了', lay.model);
 
 await p.evaluate(() => parkBots());
@@ -211,9 +211,10 @@ await p.evaluate(() => {
     return { ok: done(), t, climbed, ladder, at: [r2(b.pos.x), r2(b.pos.y), r2(b.pos.z)] };
   };
 });
-const roofs = [['C4', -11.5, 0, 'LD1', 0, 6], ['C5', 11.5, 0, 'LD2', 0, -6], ['C1', -9, 16.5, 'LD3', -9, 22], ['C6', 8, -18, 'LD4', 8, -23]];
-for (const [c, x, z, id, sx, sz] of roofs) {
-  const s = await p.evaluate(([x, z, sx, sz]) => npc(sx, 0, sz, x, 2.6, z, 'search'), [x, z, sx, sz]);
+// 箱顶的位置从地图里读（负责人在 Blender 里挪过集装箱，#317），只写 NPC 从哪出发
+const roofs = [['C4', 'LD1', 0, 6], ['C5', 'LD2', 0, -6], ['C1', 'LD3', -9, 23], ['C6', 'LD4', 9, -23.5]];
+for (const [c, id, sx, sz] of roofs) {
+  const s = await p.evaluate(([c, sx, sz]) => { const o = game.world.map.layout.objects.find((o) => o.id === c); return npc(sx, 0, sz, o.x, 2.6, o.z, 'search'); }, [c, sx, sz]);
   check(s.ok && s.climbed > 30 && s.ladder === id, `搜索：NPC 爬 ${id} 上 ${c} 箱顶`, s);
 }
 const pat = await p.evaluate(() => npc(-4, 0, 8, -11.5, 2.6, 0, 'patrol'));

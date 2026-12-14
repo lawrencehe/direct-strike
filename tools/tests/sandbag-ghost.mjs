@@ -32,9 +32,9 @@ async function burst(name, n, action) {
   console.log('截图', name, n);
 }
 
-// 场景：南排 G21:H21 的 SB9（-4, 14.7），站在北边 3 米看南；西道 SB2，从东边看。左右平移、前进、转头
+// 场景：南排 G23:H23 的 SB9（-3.8, 18.5，#317 挪过），站在北边 3 米看南；西道 SB2，从东边看。左右平移、前进、转头
 const views = [
-  ['sb9', -4, 11.7, Math.PI, -0.15],
+  ['sb9', -3.8, 15.5, Math.PI, -0.15],
   ['sb2', -13, -8, Math.PI / 2, -0.1], // 西道，从东边看
 ];
 for (const [name, x, z, yaw, pitch] of views) {
