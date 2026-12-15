@@ -15,6 +15,7 @@ Game.Ballistics = (function () {
   const _sphere = new THREE.Sphere();
   const _neg = new THREE.Vector3();
   const _from = new THREE.Vector3();
+  const HEAD_REACH = 1;   // 头优先（#326）只在打中的那个盒子后面这么多米内找头的盒子：同一个人的盒子不会离得更远
 
   // 物体算哪一类：body（人，打到就停）或 penetration.materials 里的一项
   function kindOf(obj) {
@@ -42,6 +43,20 @@ Game.Ballistics = (function () {
     return { dist: hit.distance + span - back.distance, hit: back, ray: _back.ray.clone() };
   }
 
+  // 打中人时头优先（#326）：判定盒是挂在骨头上的方块，人前倾时躯干、手臂的盒子会挡在头的盒子前面（从背后看最明显）。
+  // 同一条射线只要还穿过同一个人的头部判定盒，就按打中头算。hits 是按距离排好的交点，i 是打中人的那一个；返回该算的那个交点
+  function preferHead(hits, i = 0) {
+    const first = hits[i];
+    if (!first) return first;
+    const u = first.object.userData;
+    if (!u.bot || u.part === 'head') return first;
+    for (let j = i + 1; j < hits.length && hits[j].distance - first.distance < HEAD_REACH; j++) {
+      const v = hits[j].object.userData;
+      if (v.bot === u.bot && v.part === 'head') return hits[j];
+    }
+    return first;
+  }
+
   // 打一发：origin / dir（单位向量）是射线，objects 是能打到的东西，power 是这把枪的穿透力（weapons.*.penetration），far 最远多远
   // 返回：
   //   stop     子弹停在哪（打中的人，或者打不穿的东西；飞出去了就是 null）
@@ -63,7 +78,7 @@ Game.Ballistics = (function () {
       if (seen.has(key)) continue;   // 同一个东西的第二个交点（已经算过厚度了）
       seen.add(key);
       const kind = kindOf(h.object);
-      if (kind === 'body') return done(h, true);
+      if (kind === 'body') return done(preferHead(hits, hits.indexOf(h)), true);
       const m = M[kind] || M.solid;
       if (m.enter >= left) return done(h, false);
       const ex = exitOf(h, dir);
@@ -83,5 +98,5 @@ Game.Ballistics = (function () {
     return p;
   }
 
-  return { trace, powerAt, kindOf };
+  return { trace, powerAt, kindOf, preferHead };
 })();
