@@ -1878,7 +1878,7 @@ Game.Bots = (function () {
       if (this.player.alive && hitPlayer && origin.distanceTo(hitPlayer) < wallDist) near = origin.distanceTo(hitPlayer);
       const foes = this.aliveMeshes((b) => b.team !== bot.team && !this.ghost(b));
       if (foes.length) {
-        const h = this.raycaster.intersectObjects(foes, false)[0];
+        const h = Game.Ballistics.preferHead(this.raycaster.intersectObjects(foes, false));   // 穿过头部判定盒就算头（#326）
         if (h && h.distance < near && h.object.userData.part) other = h;
       }
       let end;
