@@ -9,7 +9,8 @@
 //   8. NPC：守方各占一个守位、不出楼；攻方会分头选入口、进楼；指定走楼顶豁口的能爬高梯翻进二楼
 //   9. 首页能选地图：选了刷新页面，换成哨所
 // #333（第三版，削弱守方）：
-//  10. 二楼的视野：只看得到中路，看不到东西两路（窗罩）；东西两路的走廊里面看不到、顶上不去、走得通；NPC 攻方会穿走廊
+//  10. 二楼的视野：南面只有靠西一个炸开的大洞，看得到西路和中路、看不到东路（招牌挡着）；站在洞口全身露在外面，中央平台、西路都打得到；
+//      退到洞后的半截墙后面什么都看不到，背后对着楼梯口；东西两路的走廊里面看不到、顶上不去、走得通；NPC 攻方会穿走廊
 // 用法（在仓库根目录）：node tools/tests/outpost.mjs      截图在 tools/out/tests/outpost-*.jpg
 import { mkdirSync } from 'node:fs';
 import { openGame } from '../lib/game-page.mjs';
@@ -307,10 +308,18 @@ const sight = await p.evaluate(() => {
   const seen = (x, z) => eyes.some((e) => m.hasLineOfSight(e, V(x, 1.6, z)) || m.hasLineOfSight(e, V(x, 1.2, z)));
   const lane = (x, z0, z1) => { const l = []; for (let z = z0; z >= z1; z -= 1) if (free(x, 0, z) && seen(x, z)) l.push(z); return l; };
   const out = { eyes: eyes.length,
-    mid: [[8, -4], [8, 6], [6, -8], [9, 9]].map(([x, z]) => seen(x, z)),
+    mid: [[-2, -8], [-6, -2], [-4, -4]].map(([x, z]) => seen(x, z)),
     west: lane(-13.5, 7, -10), east: lane(27, 7, -10), eastFar: lane(29.5, 7, -10),   // 再往北的最后两三米归东西窄窗管
-    inWest: lane(-16.7, 4, -12), inEast: [6.5, 1.5, -3.5, -8.5].filter((z) => seen(32.6, z)),   // 货棚只看有墙的那几段，缺口本来就会被看到
+    inWest: [3, 1, -1, -3, -7, -11].filter((z) => seen(-16.7, z)), inEast: [6.5, 1.5, -3.5, -8.5].filter((z) => seen(32.6, z)),   // 货棚只看有墙的那几段，缺口本来就会被看到
     sideW: seen(-12, -17.1), sideE: seen(28, -17.1) };
+  // 大洞（#333）：站在洞口的人（脚底 3 米）从脚到头都露着；退到半截墙后面外面看不到他、他也看不到外面；楼梯口看得到墙后的人
+  const los = (a, b) => m.hasLineOfSight(V(...a), V(...b));
+  const from = { platform: [0.75, 3.0, 0.25], platformSide: [-5.6, 1.6, 0.25], westLane: [-13.5, 1.6, -6], front: [-2, 1.6, -4] };
+  const body = (x, z) => [[x, 3.3, z], [x, 4.2, z], [x, 4.6, z]];
+  out.exposed = Object.fromEntries(Object.entries(from).map(([k, e]) => [k, body(-1, -14.6).filter((q) => los(e, q)).length]));
+  out.hidden = Object.values(from).reduce((n, e) => n + body(-0.4, -16.9).filter((q) => los(e, q)).length, 0);
+  out.blind = Object.values(from).filter((e) => los([-0.4, 4.6, -16.9], [e[0], e[1], e[2]])).length;
+  out.back = los([6.5, 4.6, -20.5], [-0.4, 4.2, -16.9]);
   // 走廊走得通：从南口按住 W 走到北口
   const thru = (x, z0, z1) => { place(x, 0, z0, x, z1 - 5); hold('KeyW'); for (let i = 0; i < 600 && game.player.position.z > z1; i++) tick(1 / 60); release('KeyW'); return at(); };
   out.walkW = thru(-16.7, 5.5, -13.5); out.walkE = thru(32.6, 8.5, -12.5);
@@ -325,9 +334,11 @@ const sight = await p.evaluate(() => {
   out.roofBest = r2(best);
   return out;
 });
-check(sight.eyes > 500 && sight.mid.every(Boolean), '二楼看得到中路（正门外、中央平台一带）', { eyes: sight.eyes, mid: sight.mid });
-check(sight.west.length === 0 && sight.east.length === 0 && sight.eastFar.length === 0, '二楼的任何位置都看不到东西两路上站着的人（走廊南口到离北口两三米这一段）', { west: sight.west, east: sight.east, eastFar: sight.eastFar });
-check(sight.inWest.length === 0 && sight.inEast.length === 0, '西路走廊里面、东路货棚有墙的几段里面，二楼看不到', { w: sight.inWest, e: sight.inEast });
+check(sight.eyes > 500 && sight.mid.every(Boolean) && sight.west.length >= 6, '二楼（南墙的大洞）看得到中路靠西的一半和西路', { eyes: sight.eyes, mid: sight.mid, west: sight.west.length });
+check(sight.east.length === 0 && sight.eastFar.length === 0, '二楼的任何位置都看不到东路上站着的人（货棚南口到离北口两三米这一段，招牌挡着）', { east: sight.east, eastFar: sight.eastFar });
+check(sight.inWest.length === 0 && sight.inEast.length === 0, '西路走廊、东路货棚有墙的几段里面，二楼看不到', { w: sight.inWest, e: sight.inEast });
+check(Object.values(sight.exposed).every((n) => n === 3), '站在洞口的人从脚到头都露着：中央平台上、平台侧面、西路、楼前都打得到', sight.exposed);
+check(sight.hidden === 0 && sight.blind === 0 && sight.back, '退到半截墙后面：外面打不到他、他也看不到外面；楼梯口上来的人看得到他', { hidden: sight.hidden, blind: sight.blind, back: sight.back });
 check(sight.sideW && sight.sideE, '东西窄窗还看得到楼的正西、正东（出了走廊冲门的那一段）', { w: sight.sideW, e: sight.sideE });
 check(sight.walkW[2] <= -13.5 && Math.abs(sight.walkW[0] + 16.7) < 0.8 && sight.walkE[2] <= -12.5 && Math.abs(sight.walkE[0] - 32.6) < 0.8, '两条走廊从南口一路走得到北口', { w: sight.walkW, e: sight.walkE });
 check(sight.roofBest < 3.5, '从 C4 箱顶助跑起跳也上不了走廊的顶（3.8 米）', sight.roofBest);
@@ -400,7 +411,9 @@ await shot('hall', [-2, 1.6, -15.5], [14, 1.2, -21]);
 await shot('floor2', [1, 4.6, -16], [16, 4.2, -25]);
 await shot('west', [-12.5, 3.2, 10], [-16.7, 1.4, -8]);
 await shot('east', [27.5, 3.2, 12], [32.6, 1.4, -8]);
-await shot('hood', [8, 1.7, -3], [8, 4.4, -14]);
+await shot('breach', [-4, 1.7, -1], [-0.5, 4.2, -14]);
+await shot('breach-in', [5, 4.6, -19.6], [-1.5, 3.8, -14]);
+await shot('breach-view', [-1, 4.6, -14.6], [-6, 0, 4]);
 await shot('preview', [-13, 12, 12], [8, 1, -19], 'png');
 
 check(g.problems.length === 0, '控制台没有报错', g.problems.slice(0, 3));
