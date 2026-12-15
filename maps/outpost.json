@@ -1,7 +1,7 @@
 {
   "format": 2,
   "id": "yard",
-  "name": "货场哨所（灰盒）",
+  "name": "货场哨所（草稿）",
   "grid": 2,
   "yard": { "w": 54, "d": 64, "x": 8, "z": -5 },
   "bounds": { "minX": -18, "maxX": 34, "minZ": -36, "maxZ": 26 },
