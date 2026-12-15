@@ -124,6 +124,16 @@ except RuntimeError:          # 操作报了 ERROR，后台运行时会变成异
 check(r == {'CANCELLED'} and not os.path.exists(os.path.join(OUT, 'bad.json')), '没有开局点时不导出', bpy.context.scene.get('ds_report'))
 
 # ---------- 3. 预览图 ----------
+# ---------- 哨所：二楼的出生点（y）、备用点、守位 / 入口、顶层的 assault 往返不丢（#329） ----------
+src2 = os.path.join(kit, 'maps', 'outpost.json')
+text2 = open(src2, encoding='utf-8').read()
+bpy.ops.ds.open_builtin(map=src2)
+m2, warns2, renamed2 = scene.dump()
+out2 = mapformat.dumps(m2)
+open(os.path.join(OUT, 'roundtrip-outpost.json'), 'w', encoding='utf-8').write(out2)
+check(out2 == text2, '哨所：打开再导出和原文件逐字节相同', '' if out2 == text2 else 'diff tools/out/mapkit-test/roundtrip-outpost.json maps/outpost.json')
+check(abs(bpy.data.objects['S15'].location.z - 3) < 1e-4, '哨所：二楼的出生点在 Blender 里放在 3 米高', tuple(bpy.data.objects['S15'].location))
+
 if '--render' in argv:
     bpy.ops.ds.open_builtin(map=src)
     sc = bpy.context.scene

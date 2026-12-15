@@ -68,5 +68,12 @@ Game.Physics = (function () {
     return hit;
   }
 
-  return { overlaps, moveAxis, isFree };
+  // 摔伤（#329）：落差 h 米掉多少血。safeHeight 以内不掉；超过了按 baseDamage + 每多一米 perMeter 算，封顶 maxDamage。玩家和 NPC 共用
+  function fallDamage(h) {
+    const F = Game.Config.fall;
+    if (!F.on || h <= F.safeHeight) return 0;
+    return Math.min(F.maxDamage, F.baseDamage + (h - F.safeHeight) * F.perMeter);
+  }
+
+  return { overlaps, moveAxis, isFree, fallDamage };
 })();

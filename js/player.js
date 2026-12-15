@@ -40,6 +40,9 @@ Game.Player = class Player {
     // 中弹反应（#60，参数在 config.hitReaction）
     this.stun = 0;                          // 硬直剩余时间：不能走、不能开枪（weapon.js 看 stunned）
     this.stunCool = 0;                      // 这段时间内再中弹不会再硬直
+    this.fallTop = 0;                       // 这次离地以来到过的最高处（脚底高度），落地时算摔了多高（#329）
+    this.landSlow = 0;                      // 摔了以后腿软的剩余时间：走得慢、不能跳（#329）
+    this.onFall = null;                     // (掉了多少血) => void，main.js 接：刷新血条、出声
     this.punchPitch = 0;                    // 镜头被打偏的量，慢慢回正
     this.punchRoll = 0;
     this.onDeath = null;
@@ -148,6 +151,8 @@ Game.Player = class Player {
 
     let speed = input.isAction('sprint') ? cfg.sprintSpeed : cfg.walkSpeed;
     speed *= this.speedScale;   // 开镜时 weapon.js 调低（#110）
+    this.landSlow = Math.max(0, this.landSlow - dt);
+    if (this.landSlow > 0) speed *= Game.Config.fall.slowMul;   // 刚摔了一下（#329）
     if (this.crouchT > 0) speed = speed + (cfg.crouchSpeed - speed) * this.crouchT;
 
     // 当前速度以"加速度"为上限，逐渐逼近目标速度 → 有起步和刹车的惯性
@@ -165,7 +170,7 @@ Game.Player = class Player {
     }
 
     // ---- 4. 跳跃和重力 ----
-    if (this.onGround && !stunned && input.isAction('jump')) {
+    if (this.onGround && !stunned && this.landSlow <= 0 && input.isAction('jump')) {
       this.velocity.y = cfg.jumpSpeed;
       this.onGround = false;
     }
@@ -183,6 +188,18 @@ Game.Player = class Player {
       this.velocity.y = 0;
     }
     if (this.onLadder) this.onGround = this.onGround && this.climbDir <= 0;   // 梯子上不算站在地上（脚踩到地面才算）
+
+    // 摔伤（#329）：离地后记着到过的最高处，落地时按落差掉血、腿软一下（config.fall）；挂在梯子上不算，出生保护中不算，摔不死
+    if (this.onGround) {
+      const dmg = Game.Physics.fallDamage(this.fallTop - this.position.y);
+      if (dmg > 0 && this.protect <= 0) {
+        this.health = Math.max(1, this.health - dmg);
+        this.landSlow = Game.Config.fall.slowTime;
+        this.punchPitch -= Game.Config.fall.dip;   // 镜头往下一沉
+        if (this.onFall) this.onFall(dmg);
+      }
+      this.fallTop = this.position.y;
+    } else this.fallTop = this.onLadder ? this.position.y : Math.max(this.fallTop, this.position.y);
 
     if (this.position.y < -20) this.respawn();  // 万一掉出地图
 
@@ -311,6 +328,8 @@ Game.Player = class Player {
     this.yaw = this.spawnYaw || 0;
     this.pitch = this.recoilPitch = 0;
     this.punchPitch = this.punchRoll = this.stun = this.stunCool = 0;
+    this.fallTop = this.position.y;
+    this.landSlow = 0;
     this.crouching = false;
     this.crouchT = 0;
     this.height = Game.Config.player.height;
