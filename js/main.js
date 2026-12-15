@@ -257,6 +257,12 @@ function startGame(mapData, { input, audio, hud, ui }) {
     };
   }
 
+  // 摔伤（#329）：没有攻击者，不出受击方向，只刷新血条、枪一沉、哼一声
+  player.onFall = (amount) => {
+    hud.setHealth(player.health, Game.Config.player.maxHealth);
+    weapon.onHurt(amount);
+    audio.hurt('player', amount / Game.Config.player.maxHealth);
+  };
   player.onDamage = (amount, fromPos) => {
     hud.setHealth(player.health, Game.Config.player.maxHealth);
     hud.showDamage(fromPos, amount);

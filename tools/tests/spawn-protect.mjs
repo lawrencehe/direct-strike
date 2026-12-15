@@ -140,7 +140,9 @@ r = await p.evaluate(() => {
   game.player.position.set(0, 0, 21);
   const res = bot.takeDamage(50, { part: 'body' });
   const vis = new Set(), shell = new Set();
+  bot.updateFiring = () => {};   // 这一秒里不让它开枪：NPC 自己开枪会提前结束保护、外壳散掉，这一项就偶尔失败（#329 发布时在 Colab 上碰到）
   for (let i = 0; i < 30; i++) { tick(1 / 30); vis.add(bot.model.root.visible); shell.add(!!bot.shell); }
+  delete bot.updateFiring;
   // 推到保护结束、外壳散完（breakTime）。原来固定推 0.4 秒，只有 NPC 提前开枪结束保护时才够（#180）
   tick(bot.protect + Game.Config.spawnProtect.shell.breakTime + 0.1);
   const end = { protect: bot.protect, visible: bot.model.root.visible, shell: !!bot.shell };

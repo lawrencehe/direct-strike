@@ -64,9 +64,10 @@ Game.Nav = (function () {
     // radius 是留了余量的半径（离墙远一点），support 是 NPC 真实的半径，脚底下踩着什么按它算（见 standAt）
     // ladders：world.ladders（#144），每道梯子连一对上下的边
     // jumpStep：跳得上去的最大高度（比脚底高多少，#223），0 = 不会跳；jumpCost：跳一次当成多走几米
-    constructor(colliders, { cell, radius, height, step, support = radius, ladders = [], jumpStep = 0, jumpCost = 0 }) {
+    // dropSafe / dropCost：往下掉超过 dropSafe 米（会摔伤，#329）当成多走 dropCost 米
+    constructor(colliders, { cell, radius, height, step, support = radius, ladders = [], jumpStep = 0, jumpCost = 0, dropSafe = Infinity, dropCost = 0 }) {
       const t0 = performance.now();
-      Object.assign(this, { cell, radius, height, step, support, jumpStep, jumpCost });
+      Object.assign(this, { cell, radius, height, step, support, jumpStep, jumpCost, dropSafe, dropCost });
       this.jumpLink = new Set();
       // 地面本身（顶面在 0）不算障碍；范围取其余碰撞盒的外包，限制在 ±150 米内
       this.solid = colliders.filter((c) => c.max.y > 0.001).filter((c) => c.max.x - c.min.x < 300 && c.max.z - c.min.z < 300);
@@ -137,7 +138,8 @@ Game.Nav = (function () {
           }
           ok[d] = nb >= 0 && !jump;
           if (nb >= 0) {
-            out.push(nb, cell * (d >= 4 ? Math.SQRT2 : 1) + (jump ? this.jumpCost : 0));
+            // 往下掉超过 dropSafe 米会摔伤（#329）：多算 dropCost 米，有梯子、楼梯就走梯子、楼梯，没别的路照样跳
+            out.push(nb, cell * (d >= 4 ? Math.SQRT2 : 1) + (jump ? this.jumpCost : 0) + (h - this.nh[nb] > this.dropSafe ? this.dropCost : 0));
             if (jump) this.jumpLink.add(id * 1e6 + nb);
           }
         }

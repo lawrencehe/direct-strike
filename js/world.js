@@ -1265,7 +1265,7 @@ Game.World = (function () {
       mapName: map.name || Game.Config.map,   // 界面上显示的地图名
       map,                                     // 原始地图数据（map-check 画编号和区域用）
       ...P, bounds: map.bounds,
-      spawn: new THREE.Vector3(P.spawns[0].x, 0, P.spawns[0].z),
+      spawn: new THREE.Vector3(P.spawns[0].x, P.spawns[0].y, P.spawns[0].z),
     });
   }
 
@@ -1278,11 +1278,13 @@ Game.World = (function () {
     const spawns = sp.filter((e) => e !== start && e !== fb);
     spawns.unshift(start);
     if (fb) spawns.splice(3, 0, fb);
-    const pick = ({ x, z, yaw }) => ({ x, z, yaw: yaw || 0 });
+    // y：出生点脚下的高度（二楼的点，#329），默认地面；backup：备用点，小队对战里自家别的点都不安全才用
+    const pick = ({ id, x, y, z, yaw, backup }) => ({ id, x, y: y || 0, z, yaw: yaw || 0, backup: !!backup });
     const range = of('rangeSpawn')[0] || { ...start, y: 0 };
     return {
       spawns: spawns.map(pick),
-      navPoints: of('nav').map(({ x, y, z }) => ({ x, y: y || 0, z })),   // y：箱顶上的巡逻点（#141），默认地面
+      navPoints: of('nav').map(({ x, y, z, role }) => ({ x, y: y || 0, z, role: role || null })),   // y：箱顶上的巡逻点（#141），默认地面；role：攻守地图里的守位 guard / 入口 entry（#329）
+      assault: map.assault || null,   // 攻守地图（#329）：{ defender: 'north' | 'south', hold: { x, z, w, d } 守方要守的范围 }
       rangeSpawn: { x: range.x, y: range.y || 0, z: range.z, yaw: range.yaw || 0 },
       targetLayout: of('target').map(({ x, z, move }) => (move ? { x, z, move } : { x, z })),
     };

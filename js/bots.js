@@ -148,6 +148,12 @@ Game.Bots = (function () {
       this.onGround = true;
       this.airT = 0;                   // 离地多久了（走下台阶的一瞬间不算跳）
       this.jumped = false;             // 这次离地是自己跳的
+      this.fallTop = 0;                // 这次离地以来到过的最高处（脚底高度），落地时算摔了多高（#329）
+      this.landSlow = 0;               // 摔了以后腿软的剩余时间：走得慢（#329）
+      this.role = manager.roleOf(team); // 攻守地图的小队对战（#329）：'defend' 守楼 / 'attack' 攻楼；别的都是 null
+      this.post = null;                // 守方：现在守的位置（world.navPoints 里 role 是 guard 的点）
+      this.postUntil = 0;              // 守到什么时候（mgr.clock）换一个位置
+      this.entry = null;               // 攻方：这条命打算从哪个入口进楼（role 是 entry 的点），定了不换
       this.cover = null;               // 正在用的掩体（#223）：{ x, y, z, kind: 'crouch' | 'stand', peek, side, phase: 'go' | 'hide' | 'peek', t, cycles, max }
       this.coverThink = rand(0.5, 1.5); // 多久后考虑一次要不要找掩体
 
@@ -375,6 +381,13 @@ Game.Bots = (function () {
           this.waypoint = null;
           [mx, mz] = this.steer(lead.position.x, lead.position.z, lead.position.y);
           speed = cfg.runSpeed;
+        } else if (this.role === 'defend' && this.post) {
+          // 守楼（#329）：走到守位站住，朝楼外张望（有线索就多看线索那边）；守一阵换一个位置（guard）
+          const q = this.post, d = Math.hypot(q.x - this.pos.x, q.z - this.pos.z);
+          if (d > 0.6 || Math.abs(q.y - this.pos.y) > 0.5) {
+            [mx, mz] = this.steer(q.x, q.z, q.y);
+            speed = d > Game.Config.bots.assault.postRun ? cfg.runSpeed : cfg.walkSpeed;
+          } else this.pauseYaw = q.yaw;
         } else {
           this.following = false;
           if (!this.waypoint || Math.hypot(this.waypoint.x - this.pos.x, this.waypoint.z - this.pos.z) < 1) {
@@ -397,7 +410,8 @@ Game.Bots = (function () {
       } else if (this.state === 'combat') {
         faceYaw = yawTo(dx, dz);
         const [near, far] = cfg.preferredRange;
-        const fwd = dist > far ? 1 : dist < near ? -1 : 0;  // 太远靠近，太近后退
+        let fwd = dist > far ? 1 : dist < near ? -1 : 0;  // 太远靠近，太近后退
+        if (fwd > 0 && this.role === 'defend' && foe && !this.mgr.inHold(foe.position) && this.mgr.inHold(this.pos)) fwd = 0;   // 守楼的不追出去（#329）
 
         // 隔一会儿换一次横移方向，0 表示站定射击
         this.strafeTimer -= dt;
@@ -449,6 +463,7 @@ Game.Bots = (function () {
       const C = cfg.crouch, want = this.wantsCrouch();
       this.crouchT = want ? Math.min(1, this.crouchT + dt / C.time) : Math.max(0, this.crouchT - dt / C.time);
       if (this.crouchT > 0.5) speed = Math.min(speed, C.speed);
+      if (this.landSlow > 0) { this.landSlow -= dt; speed *= Game.Config.fall.slowMul; }   // 刚摔了一下（#329）
       const mlen = Math.hypot(mx, mz);
       if (mlen > 0.001) {
         mx /= mlen; mz /= mlen;
@@ -609,8 +624,15 @@ Game.Bots = (function () {
     startSearch(pos) {
       const M = Game.Config.bots.memory;
       this.wallbang = null;   // 有了新线索（听到枪声、扫完了）就不再隔墙打（#102）
-      const via = this.state === 'search' && this.flanking && Math.hypot(pos.x - this.searchOrigin.x, pos.z - this.searchOrigin.z) < M.keepFlank
+      // 守楼的（#329）：线索在楼外就不出去找，换到朝那边的守位；线索在楼里照常去搜
+      if (this.role === 'defend' && !this.mgr.inHold(pos)) { this.takePost(pos); return; }
+      let via = this.state === 'search' && this.flanking && Math.hypot(pos.x - this.searchOrigin.x, pos.z - this.searchOrigin.z) < M.keepFlank
         ? this.searchPos.clone() : this.flankPoint(pos);   // 又听到差不多的位置：接着走原来的绕路点，不来回改主意
+      // 攻楼的（#329）：要去的地方在楼里、自己还在楼外，先去这条命选定的入口（门、箱顶、楼顶豁口），从那里进
+      if (!via && this.role === 'attack' && this.mgr.inHold(pos) && !this.mgr.inHold(this.pos)) {
+        this.entry = this.entry || this.mgr.pickEntry(this);
+        via = this.entry;
+      }
       this.state = 'search';
       this.hasIntel = true;
       this.searchTimer = this.ab.searchTime;
@@ -682,6 +704,7 @@ Game.Bots = (function () {
         this.dangers.set('self', { pos: mem.diedAt, t: this.mgr.clock });
       }
       const info = this.mgr.heardShot(this) || this.watchMates() || (mem && { pos: mem.pos, foe: mem.foe, age: Infinity });
+      if (this.role === 'defend' && !(info && this.mgr.inHold(info.pos))) return this.guard(info);   // 守楼的不出去找人（#329）
       const pos = info ? info.pos : this.mgr.guessSpawn(this);
       if (!pos) return false;
       this.hasIntel = true;
@@ -698,6 +721,31 @@ Game.Bots = (function () {
       this.guessing = !info;
       this.searchTimer += (info ? 0 : S.spawnSearch - this.ab.searchTime) + len * 1.5 / Game.Config.bots.searchSpeed;   // 走过去的时间另算，不然没到就放弃了
       return true;
+    }
+
+    // 守楼（#329）：没有要去楼里搜的线索时调。记下听到的枪声（多往那边看），没有守位、守够了时间就换一个
+    guard(info = null) {
+      if (info) {
+        this.hasIntel = true;
+        this.intelOf = info.foe;
+        this.lastSeen.set(info.pos.x, info.pos.y || 0, info.pos.z);
+        this.lastSeenVel.set(0, 0, 0);
+      }
+      if (!this.post || this.mgr.clock >= this.postUntil) this.takePost(info ? info.pos : null);
+      return false;
+    }
+
+    // 换守位：toward 是线索的位置（没有就 null）。回到巡逻状态，update 的巡逻分支带着走过去
+    takePost(toward = null) {
+      const T = Game.Config.bots.assault.postTime;
+      this.state = 'patrol';
+      this.waypoint = null;
+      this.flanking = this.hunting = this.guessing = false;
+      if (toward) this.hasIntel = true;
+      const q = this.mgr.pickPost(this, toward);
+      if (q !== this.post) this.path = null;
+      this.post = q;
+      this.postUntil = this.mgr.clock + rand(T[0], T[1]);
     }
 
     // 看得见的队友刚开过枪（#216）：顺着他枪口的方向推测敌人在哪，碰到墙就停。不读队友的目标
@@ -818,6 +866,7 @@ Game.Bots = (function () {
           if (this.pos.y <= l.y0) { this.pos.y = l.y0; this.climb = null; }
         }
       }
+      this.fallTop = this.pos.y;   // 爬梯子不算摔（#329）
       if (!this.climb) { this.progressTimer = 0; this.progressFrom.copy(this.pos); this.repathT = 0; }
       this.updateBox();
     }
@@ -928,6 +977,7 @@ Game.Bots = (function () {
     // 搜索点算不算查看过了：走到 2 米内，或者 5 米内已经能看清那里（点贴着箱子时走不到正上方）
     reachedSpot(d) {
       if (d < 2 && Math.abs(this.pos.y - this.searchPos.y) < 1) return true;   // 搜索点在箱顶、自己在箱子脚下不算到了（#141）
+      if (this.flanking && this.searchPos.y > 0.5) return false;               // 绕路点 / 入口在高处（箱顶、楼顶豁口）：要真的上去，不是在底下看到就算（#329）
       if (d > 5) return false;
       this._eye = this._eye || new THREE.Vector3();
       this._spot = this._spot || new THREE.Vector3();
@@ -1279,6 +1329,15 @@ Game.Bots = (function () {
       if (P.moveAxis(this.pos, 'y', this.vel.y * dt, RADIUS, H, lists)) { this.onGround = falling; this.vel.y = 0; }
       else this.onGround = false;
       this.airT = this.onGround ? 0 : this.airT + dt;
+      // 摔伤（#329）：从高处下来轻微掉血、腿软一下，和玩家同一套数值（config.fall）；摔不死
+      if (this.onGround) {
+        const dmg = Game.Physics.fallDamage(this.fallTop - this.pos.y);
+        if (dmg > 0 && this.protect <= 0) {
+          this.health = Math.max(1, this.health - dmg);
+          this.landSlow = Game.Config.fall.slowTime;
+        }
+        this.fallTop = this.pos.y;
+      } else this.fallTop = Math.max(this.fallTop, this.pos.y);
       if (this.onGround) this.jumped = false;
       this.updateBox();
     }
@@ -1381,7 +1440,8 @@ Game.Bots = (function () {
       // 寻路格子（#92）：按地图的碰撞盒建一次，NPC 共用。半径比 NPC 实际的大一点，路线离墙留余量
       const N = Game.Config.bots.nav;
       this.nav = new Game.Nav.Grid(world.colliders, { cell: N.cell, radius: RADIUS + N.margin, height: HEIGHT, step: Game.Config.bots.stepHeight, support: RADIUS, ladders: world.ladders || [],
-        jumpStep: Game.Config.bots.jump.maxStep, jumpCost: Game.Config.bots.jump.cost });
+        jumpStep: Game.Config.bots.jump.maxStep, jumpCost: Game.Config.bots.jump.cost,
+        dropSafe: Game.Config.fall.on ? Game.Config.fall.safeHeight : Infinity, dropCost: N.dropCost });
       this.obstacles = world.shootables;  // 挡视线、挡子弹的静态物体
       this.bots = [];
       this.raycaster = new THREE.Raycaster();
@@ -1436,7 +1496,9 @@ Game.Bots = (function () {
     startSquad() {
       const H = Game.Config.squad.homeSide;
       this.homeSide = H === 'south' ? 1 : H === 'north' ? -1 : Math.random() < 0.5 ? 1 : -1;
-      const start = this.homeStart(this.homeSide);
+      // 攻守地图（#329）：你也在自家的出生点里随机挑一个（守方可能在二楼）；别的地图是固定的开局点
+      const start = this.world.assault ? this.pickSquadSpawn(this.player.team, null) : this.homeStart(this.homeSide);
+      this.lastPlayerSpawn = start;
       this.player.setSpawn(start);
       this.player.respawn();
       const n = this.squadSize();
@@ -1444,23 +1506,80 @@ Game.Bots = (function () {
       this.phase = 'fighting';
       const stats = levelStats(this.level);
       const p = this.player.position, me = this.player.team;
+      const used = [];
       for (let i = 1; i < n; i++) {
+        if (this.world.assault) {   // 攻守地图（#329）：队友各占一个自家的出生点（守方分在一楼、二楼），不挤在你身边
+          const s = this.pickSquadSpawn(me, null, [start, ...used]);
+          used.push(s);
+          const b = new Bot(this, s.x, s.z, s.yaw, stats, this.pickGuns(), me);
+          b.pos.y = b.fallTop = s.y || 0; b.updateBox(); b.syncModel(0);
+          b.home = s;
+          this.bots.push(b);
+          continue;
+        }
         const at = this.spotNear(p, i);
         const b = new Bot(this, at.x, at.z, this.player.yaw, stats, this.pickGuns(), me);
         b.home = { x: at.x, y: 0, z: at.z };   // 队友开局站在你身边，出生圈以它自己站的地方算
         this.bots.push(b);
       }
-      const used = [];
+      used.length = 0;
       for (let i = 0; i < n; i++) {
         const s = this.pickSquadSpawn(1 - me, [p], used);
         used.push(s);
         const at = this.jitter(s);
         const b = new Bot(this, at.x, at.z, s.yaw, stats, this.pickGuns(), 1 - me);
+        b.pos.y = b.fallTop = s.y || 0; b.updateBox(); b.syncModel(0);   // 二楼的出生点（#329）
         b.home = { x: at.x, y: s.y || 0, z: at.z };   // 开局位置错开过，无敌范围以它实际站的地方算；按出生点算的话错开超过 1 米的一出生就在范围外、保护当场没了（#202、#203）
         this.bots.push(b);
       }
       this.updateHud();
+      const role = this.roleOf(me);
+      if (role && this.hud.roleBanner) this.hud.roleBanner(role);   // 攻守地图：开局告诉你这一局是攻还是守（#329）
       if (this.onChange) this.onChange();
+    }
+
+    // 攻守地图的小队对战（#329）：地图写了 assault（哪一头是守方、守的范围），那一头的队是守方 'defend'，另一队是攻方 'attack'。
+    // 哪队在哪头每局开局随机定（homeSide），所以你是攻是守也是随机的。别的地图、别的模式返回 null
+    roleOf(team) {
+      const A = this.world.assault;
+      if (!A || this.mode !== 'squad') return null;
+      return this.sideOf(team) === (A.defender === 'south' ? 1 : -1) ? 'defend' : 'attack';
+    }
+
+    // p 在不在守方要守的范围里（主楼和贴着它的集装箱）
+    inHold(p) {
+      const A = this.world.assault, h = A && A.hold;
+      return !!h && Math.abs(p.x - h.x) <= h.w / 2 && Math.abs(p.z - h.z) <= h.d / 2;
+    }
+
+    // 守方挑守位：role 是 guard 的巡逻点里，没有活着的队友占着的。有线索（toward）就在离线索最近的 postNear 个里随机挑
+    // （现在守的就在里面的话不换），没有就全部里随机挑。返回 { x, y, z, yaw 朝楼外的方向 }
+    pickPost(bot, toward = null) {
+      const A = this.world.assault, C = Game.Config.bots.assault;
+      const taken = this.bots.filter((b) => b !== bot && b.alive && b.team === bot.team && b.post).map((b) => b.post.src);
+      let l = this.world.navPoints.filter((n) => n.role === 'guard' && !taken.includes(n));
+      if (!l.length) l = this.world.navPoints.filter((n) => n.role === 'guard');
+      if (!l.length) return null;
+      if (toward) {
+        l.sort((a, b) => Math.hypot(a.x - toward.x, a.z - toward.z) - Math.hypot(b.x - toward.x, b.z - toward.z));
+        l = l.slice(0, C.postNear);
+        if (bot.post && l.includes(bot.post.src)) return bot.post;
+      } else if (bot.post && l.length > 1) l = l.filter((n) => n !== bot.post.src);
+      const n = l[randInt(0, l.length - 1)];
+      return { src: n, x: n.x, y: n.y || 0, z: n.z, yaw: yawTo(n.x - A.hold.x, n.z - A.hold.z) };
+    }
+
+    // 攻方挑入口：role 是 entry 的巡逻点里按权重随机——近的优先，要爬的（箱顶、楼顶豁口）少一点，队友已经选了的再少一点（分头进）
+    pickEntry(bot) {
+      const C = Game.Config.bots.assault;
+      const l = this.world.navPoints.filter((n) => n.role === 'entry');
+      if (!l.length) return null;
+      const mates = this.bots.filter((b) => b !== bot && b.alive && b.team === bot.team && b.entry).map((b) => b.entry);
+      const w = l.map((n) => (n.y > 2.8 ? C.entryRoof : n.y > 0.5 ? C.entryClimb : 1) * (mates.includes(n) ? C.entryShared : 1)
+        / (1 + Math.hypot(n.x - bot.pos.x, n.z - bot.pos.z) / C.entryDist));
+      let r = Math.random() * w.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < l.length; i++) if ((r -= w[i]) <= 0) return l[i];
+      return l[l.length - 1];
     }
 
     // 玩家身边找块空地站队友：第 i 个队友绕着玩家转一圈找，离玩家 1.6 米上下
@@ -1477,10 +1596,10 @@ Game.Bots = (function () {
     jitter(s) {
       const j = Game.Config.spawnProtect.squad.radius * 0.5;
       for (let k = 0; k < 6; k++) {
-        const q = { x: s.x + rand(-j, j), z: s.z + rand(-j, j) };
+        const q = { x: s.x + rand(-j, j), y: s.y || 0, z: s.z + rand(-j, j) };
         if (this.isFree(q)) return q;
       }
-      return { x: s.x, z: s.z };
+      return { x: s.x, y: s.y || 0, z: s.z };
     }
 
     // 某一头的开局点：南边是地图标的 start（spawns[0]），北边取和它南北对称的那个点（货场是 S4），不对称的地图取离对称位置最近的自家点
@@ -1496,8 +1615,8 @@ Game.Bots = (function () {
     // 每队几个人（#191）：config 的 squad.size，但不超过"自家那头的出生点数 − 1"，地图大小决定能容纳多少人
     squadSize() {
       const side = this.sideOf(this.player.team);
-      const own = this.world.spawns.filter((s) => s.z * side > Game.Config.squad.sideZ).length;
-      return Math.max(1, Math.min(Game.Config.squad.size, own - 1));
+      const cap = (sd) => this.world.spawns.filter((s) => !s.backup && s.z * sd > Game.Config.squad.sideZ).length - 1;   // 备用点不算（#329）
+      return Math.max(1, Math.min(Game.Config.squad.size, cap(side), cap(-side)));
     }
 
     // 刚出生时保护几秒（#97）：小队对战另有一套（#191）
@@ -1551,6 +1670,7 @@ Game.Bots = (function () {
 
     // 队友跟着谁：小队对战里和玩家同队的 NPC 跟着活着的玩家，别的都不跟
     leaderOf(b) {
+      if (this.world.assault) return null;   // 攻守地图（#329）：队友按攻 / 守的角色自己打，不跟着你
       return this.mode === 'squad' && b.team === this.player.team && this.player.alive ? this.player : null;
     }
 
@@ -1720,12 +1840,12 @@ Game.Bots = (function () {
         s, own: s.z * side > sideZ,
         d: av.length ? Math.min(...av.map((a) => Math.hypot(s.x - a.x, s.z - a.z))) : Infinity,
         seen: eyes.some((e) => this.spawnSeen(e, s)),
-        taken: taken.some((u) => Math.hypot(u.x - s.x, u.z - s.z) < 2),
+        taken: taken.some((u) => Math.hypot(u.x - s.x, u.z - s.z) < 2 && Math.abs((u.y || 0) - s.y) < 2),   // 楼上楼下同一个位置不算占了（#329）
       }));
       const near = Game.Config.squad.spawnNear;
       for (const m of mem ? [mem, null] : [null]) {
-        for (const own of [true, false]) {
-          let pool = c.filter((o) => o.own === own && !o.seen && o.d >= near && !o.taken && !(m && this.remembered(m, o.s)));
+        for (const tier of [0, 1, 2]) {   // 自家的点 → 自家的备用点（#329）→ 中路的点
+          let pool = c.filter((o) => (o.own ? (o.s.backup ? 1 : 0) : 2) === tier && !o.seen && o.d >= near && !o.taken && !(m && this.remembered(m, o.s)));
           if (pool.length > 1 && last) pool = pool.filter((o) => o.s !== last);
           if (pool.length) return pool[randInt(0, pool.length - 1)].s;
         }
@@ -1746,7 +1866,7 @@ Game.Bots = (function () {
     // 只算掩体不算烟雾（烟一会儿就散），也不管对方朝哪边看（转身只要一瞬间）
     spawnSeen(eye, s) {
       return Game.Config.spawnPick.checkHeights.some((h) => {
-        const dir = new THREE.Vector3(s.x, h, s.z).sub(eye), dist = dir.length();
+        const dir = new THREE.Vector3(s.x, (s.y || 0) + h, s.z).sub(eye), dist = dir.length();
         this.raycaster.set(eye, dir.normalize());
         this.raycaster.far = dist;
         return this.raycaster.intersectObjects(this.obstacles, false).length === 0;
@@ -1760,6 +1880,7 @@ Game.Bots = (function () {
       const s = this.mode === 'squad' ? this.pickSquadSpawn(team, avoid, used, this.lastSpawn[team], mem) : this.pickSpawn(avoid, used, this.lastSpawn[team], mem);
       this.lastSpawn[team] = s;
       const bot = new Bot(this, s.x, s.z, s.yaw, stats, this.pickGuns(), team);
+      bot.pos.y = bot.fallTop = s.y || 0; bot.updateBox(); bot.syncModel(0);   // 二楼的出生点（#329）
       bot.home = s;
       this.bots.push(bot);
       if (this.hunts() && bot.engage(mem)) bot.yaw = yawTo(bot.searchPos.x - bot.pos.x, bot.searchPos.z - bot.pos.z);   // 一出生就有目标，面朝要去的方向（#216）
@@ -1792,8 +1913,8 @@ Game.Bots = (function () {
 
     isFree(p) {
       const b = new THREE.Box3(
-        new THREE.Vector3(p.x - 0.6, 0, p.z - 0.6),
-        new THREE.Vector3(p.x + 0.6, HEIGHT, p.z + 0.6)
+        new THREE.Vector3(p.x - 0.6, (p.y || 0) + 0.05, p.z - 0.6),   // 从脚底往上一个身高（二楼的点按二楼算，#329）
+        new THREE.Vector3(p.x + 0.6, (p.y || 0) + HEIGHT, p.z + 0.6)
       );
       return !this.colliders.some((c) => Game.Physics.overlaps(b, c));
     }

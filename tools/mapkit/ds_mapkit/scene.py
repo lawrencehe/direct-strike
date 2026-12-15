@@ -110,6 +110,7 @@ def _set_fields(o, kind, d):
         p.move_speed = d['move'].get('speed', 1)
     if 'style' in d: p.style = d['style']
     known |= {'color', 'label', 'model', 'text', 'note', 'material', 'start', 'fallback', 'collide', 'shoot', 'move', 'style', 'name'}
+    if kind == 'ladder': known.discard('h')   # 梯子的高度（哨所 4.5 米的高梯，#329）面板上没有，放进"其他字段"原样写回；Blender 里还是显示 2.6 米的梯子
     extra = {k: v for k, v in d.items() if k not in known}
     p.extra = json.dumps(extra, ensure_ascii=False) if extra else ''
 
