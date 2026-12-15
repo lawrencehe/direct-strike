@@ -281,6 +281,7 @@ def helpers(m):
     o = bpy.data.objects.new('场地', protos.unit_plane_mesh())
     c.objects.link(o)
     o.scale = (yd['w'], yd['d'], 1)
+    o.location = (yd.get('x', 0), -yd.get('z', 0), 0)   # 场地中心不在原点的地图（#324）
     _style(o, 'SOLID', protos.flat_mat('ds asphalt', schema.MATERIALS['asphalt']))
     # 网格线：从 bounds 西北角起，每格 grid 米（和 map-check 俯视图的网格一样）
     g = m.get('grid', 2)

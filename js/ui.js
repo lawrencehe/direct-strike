@@ -164,6 +164,22 @@ Game.UI = class UI {
     img.addEventListener('error', () => img.classList.add('missing'));
     img.src = `${Game.Config.ui.mapPreview}${Game.Config.map}.webp`;
     $('map-name').textContent = this.world.mapName;
+    // 选地图（#324）：可选的在 config.js 的 maps。游戏场景一个页面只建一次，所以选了就存下来、刷新页面
+    const maps = Object.entries(Game.Config.maps);
+    const pick = $('map-pick');
+    pick.hidden = maps.length < 2;
+    for (const [key, label] of maps) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.dataset.key = key;
+      b.classList.toggle('on', key === Game.Config.map);
+      b.addEventListener('click', () => {
+        if (key === Game.Config.map) return;
+        Game.Settings.set('map', key);
+        location.reload();
+      });
+      pick.appendChild(b);
+    }
 
     // 天气 / 时段（#77）：存进设置，main.js 收到变化后换场景
     const weather = $('weather-pick');

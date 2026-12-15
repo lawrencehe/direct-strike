@@ -686,7 +686,8 @@ Game.World = (function () {
     Object.assign(sun.shadow.camera, { left: -sr, right: sr, top: sr, bottom: -sr, near: 5, far: 140 });
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.02;
-    scene.add(sun);
+    sun.target.position.set(map.yard.x || 0, 0, map.yard.z || 0);   // 阴影范围以场地中心为中心（#324）
+    scene.add(sun, sun.target);
 
     // 云：积云贴在远处、低仰角的一圈，越低的越偏地平线的暖灰色；高处再挂几条淡淡的卷云
     const cloudTexes = [0, 1, 2].map((v) => T.cloud(v));
@@ -744,8 +745,11 @@ Game.World = (function () {
     shootables.push(ground);
     colliders.push(new THREE.Box3(new THREE.Vector3(-200, -1, -200), new THREE.Vector3(200, 0, 200)));
 
+    // 沥青场地：中心默认在原点，往一边扩的地图写 yard.x / yard.z（#324）
+    const yardX = map.yard.x || 0, yardZ = map.yard.z || 0;
     const yard = plane(map.yard.w, map.yard.d, mats.asphalt);
     yard.rotation.x = -Math.PI / 2;
+    yard.position.set(yardX, 0, yardZ);
     yard.receiveShadow = true;
     scene.add(yard);
     yard.userData.pen = 'ground';
@@ -788,7 +792,7 @@ Game.World = (function () {
       const most = Math.max(0, ...Object.values(Game.Config.weather.presets).map((p) => p.extraPuddles || 0));
       for (let i = 0; i < most; i++) {
         const w = 0.6 + rnd() * 1.6;
-        const m = puddle((rnd() - 0.5) * (map.yard.w - 3), (rnd() - 0.5) * (map.yard.d - 3), w, w * (0.4 + rnd() * 0.4), rnd() * Math.PI);
+        const m = puddle(yardX + (rnd() - 0.5) * (map.yard.w - 3), yardZ + (rnd() - 0.5) * (map.yard.d - 3), w, w * (0.4 + rnd() * 0.4), rnd() * Math.PI);
         m.visible = false;
         extraPuddles.push(m);
       }
@@ -1112,7 +1116,7 @@ Game.World = (function () {
       const s = 0.06 + Math.random() * 0.18;
       const m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), debrisMat);
       m.scale.set(1, 0.35 + Math.random() * 0.3, 0.6 + Math.random() * 0.6);
-      m.position.set((Math.random() - 0.5) * (map.yard.w - 2), s * 0.12, (Math.random() - 0.5) * (map.yard.d - 2));
+      m.position.set(yardX + (Math.random() - 0.5) * (map.yard.w - 2), s * 0.12, yardZ + (Math.random() - 0.5) * (map.yard.d - 2));
       m.rotation.set(Math.random() * 0.3, Math.random() * Math.PI, Math.random() * 0.3);
       m.castShadow = m.receiveShadow = true;
       scene.add(m);
@@ -1155,9 +1159,9 @@ Game.World = (function () {
     const dustW = map.yard.w - 1, dustD = map.yard.d - 1;   // 尘埃飘在场地范围内
     const dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3] = (Math.random() - 0.5) * dustW;
+      dustPos[i * 3] = yardX + (Math.random() - 0.5) * dustW;
       dustPos[i * 3 + 1] = 0.2 + Math.random() * 5;
-      dustPos[i * 3 + 2] = (Math.random() - 0.5) * dustD;
+      dustPos[i * 3 + 2] = yardZ + (Math.random() - 0.5) * dustD;
     }
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
@@ -1199,6 +1203,7 @@ Game.World = (function () {
       sun.color.setHex(p.sun.color);
       sun.intensity = p.sun.intensity;
       sun.position.copy(dir).multiplyScalar(60);
+      sun.position.x += yardX; sun.position.z += yardZ;   // 阴影范围跟着场地中心（sun.target 在建灯时挪过去了）
       sunSprite.position.copy(dir).multiplyScalar(250);
       hills.material.color.copy(hillsBase).multiply(tmp.setHex(p.hills));
       lampMat.emissiveIntensity = p.lampGlow;
@@ -1241,7 +1246,7 @@ Game.World = (function () {
       for (let i = 0; i < dustCount; i++) {
         p[i * 3] += Math.sin(time * 0.5 + i) * 0.15 * dt + 0.08 * dt;
         p[i * 3 + 1] += Math.cos(time * 0.7 + i * 0.3) * 0.1 * dt;
-        if (p[i * 3] > dustW / 2) p[i * 3] = -dustW / 2;
+        if (p[i * 3] > yardX + dustW / 2) p[i * 3] = yardX - dustW / 2;
         if (p[i * 3 + 1] < 0.1) p[i * 3 + 1] = 5;
         if (p[i * 3 + 1] > 5.2) p[i * 3 + 1] = 0.2;
       }
