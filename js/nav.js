@@ -255,8 +255,10 @@ Game.Nav = (function () {
       return best;
     }
 
-    // 从 a 直线走到 b 走不走得通（脚从 a.y 开始，沿途按台阶规则上下）
-    walkable(ax, ay, az, bx, bz) {
+    // 从 a 直线走到 b 走不走得通（脚从 a.y 开始，沿途按台阶规则上下）。
+    // by：b 的高度。给了就要求走到头正好站在这一层——楼板底下能走人的地方（哨所的小楼，#324），
+    // 直线从一楼走到"二楼那个点"的正下方不算走到了，不然拉直会把楼梯那几个拐角抄掉，NPC 走到楼板底下就以为到了
+    walkable(ax, ay, az, bx, bz, by = null) {
       const len = Math.hypot(bx - ax, bz - az);
       const n = Math.max(1, Math.ceil(len / (this.cell * 0.5)));
       let y = ay;
@@ -266,7 +268,7 @@ Game.Nav = (function () {
         if (h === null) return false;
         y = h;
       }
-      return true;
+      return by === null || Math.abs(y - by) < 0.05;
     }
 
     // A*：从 from 到 to 的路径（拉直后的拐角点数组 [{x, y, z}, ...]，最后一个是终点）。走不到返回 null。
@@ -343,7 +345,7 @@ Game.Nav = (function () {
         while (li < pts.length && !pts[li].ladder) li++;
         const last = li < pts.length ? li - 1 : pts.length - 1;
         for (let m = last; m > k; m--) {
-          if (this.walkable(a.x, a.y, a.z, pts[m].x, pts[m].z) && !(avoid && cuts(a, pts[m]))) { far = m; break; }
+          if (this.walkable(a.x, a.y, a.z, pts[m].x, pts[m].z, pts[m].y) && !(avoid && cuts(a, pts[m]))) { far = m; break; }
         }
         out.push(pts[far]);
         a = pts[far];

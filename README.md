@@ -1,4 +1,4 @@
-# Direct-Strike v1.17
+# Direct-Strike v1.18
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -117,6 +117,9 @@ NPC 死亡是实时物理（布娃娃）：爆头会被打飞，打身体有踉�
 格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，插件放负责人云盘的 `mapkit/`，`tools/drive.sh mapkit`）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩、中央战术平台、弹药箱堆、出生点的砖墙是 Blender 脚本建的模型（弹药箱的贴图、砖墙的破损贴片是 codex 生成的，砖墙的砖面是平铺的 Poly Haven 贴图），军用卡车是脚本建的车身加 Tripo 的篷布，油桶是 Tripo 生成再修整的，沙袋墙是开源 TripoSG 生成的袋子用脚本垒的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
 轮胎、木托盘和远景还是 `js/textures.js` 用 Canvas 画的贴图，正在逐个换成模型（#50）。
 
+第二张地图**货场哨所**（`maps/outpost.json`，灰盒试验图，#324）在首页地图卡片右上角选：货场往东扩 16 米，放一栋方块搭的两层小楼（室内楼梯、门窗、二楼室内和露台），
+用来试"有高度、有室内"好不好玩；道具和素材全部借用货场的，不多下载。
+
 首页地图下面可以选**天气 / 时段**：晴天，或者阴雨傍晚（厚云、冷蓝灰、刚下过雨的湿地面和水洼，比晴天暗但看得清对手）。
 点了立刻换，记在浏览器里。每种天气的天空、雾、灯光、曝光、地面湿度在 `config.js` 的 `weather.presets`（#77）。
 
@@ -143,6 +146,7 @@ direct-strike/
 │   ├── art-sources.md    现有美术资源一览、目录规则、素材来源和授权
 │   └── deploy.md         部署架构、首次接入、回滚
 ├── maps/yard.json    ★ 地图数据：布局（掩体、地面、远景）和玩法实体（出生点、巡逻点、靶子），每个都有编号
+├── maps/outpost.json   第二张地图"货场哨所"（灰盒）：货场 + 一栋方块搭的两层小楼，素材借用货场的；首页能选的地图列在 config.js 的 maps
 ├── tools/            开发工具（验证、模型、图片、骨骼、地图、资源清单 build-manifest.mjs、云盘中转 drive.sh、执行机入口 run.sh / regress.sh / fps.sh（默认用哪台在 runners.conf）、astra.sh、mac.sh（Mac mini 暂时下线），GitHub 托管的 macOS 执行机在 tools/gh/（工作流 .github/workflows/runner.yml），Colab 上跑全套测试和比帧率在 tools/colab/；Mac mini 的连接、OSS 中转、体检在 tools/macmini/，见 docs/macmini.md），不发布；tools/tests/ 是留在仓库里的针对性测试，
 │                     tools/mapkit/ 是 Blender 地图工具（插件源码、打包脚本），
 │                     tools/devlog/analyze.mjs 分析开发者模式上传的数据
