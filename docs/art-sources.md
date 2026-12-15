@@ -60,7 +60,7 @@ assets-src/
 
 ## 授权规则（先看）
 
-- **参考图**（照片、线稿、别人的作品截图）只是用来看的，不进游戏，**不受授权限制**。放进云盘的 `refer/`（按 `guns/`、`props/`、`ui/`、`brand/`、`feedback/` 分类），不提交 git；
+- **参考图**（照片、线稿、别人的作品截图）只是用来看的，不进游戏，**不受授权限制**。负责人放进云盘的 `inbox/`，有长期参考价值的 Claude 挪进 `refer/`（按 `guns/`、`props/`、`ui/`、`brand/`、`feedback/` 分类），不提交 git；
   开发机的 `refer/` 是它的副本（`tools/drive.sh refer pull`）。生成模型实际用到的那几张，复制一份到资产目录的 `ref/` 进 git。
 - **进游戏的素材**（模型、贴图、HDRI、音效）**用 CC0、MIT 或 CC BY 4.0**，来源登记在 `assets/LICENSES.md`。
   - CC BY 要署名：作者名、原作链接、授权名称、做过哪些修改，写进 `LICENSES.md` 的表格（首页的"素材来源与署名"链接指向它）。

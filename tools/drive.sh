@@ -5,14 +5,16 @@
 #   tools/drive.sh pull [前缀…]            云盘 assets-raw/ → assets-src/<前缀>/raw/，只下缺的和变了的；不写前缀就全部（约 900 MB）
 #   tools/drive.sh push [前缀…]            本地 raw/ → 云盘 assets-raw/（只增改，不删云盘上的），然后重写清单
 #   tools/drive.sh refer pull|push         参考图 refer/ ↔ 云盘 refer/（同样只增改不删）
-#   tools/drive.sh inbox [目录]            列出云盘 inbox/（负责人给的文件）；给了目录就下载到那里
+#   tools/drive.sh refer keep <inbox里的路径> <refer子目录>   有长期参考价值的从云盘 inbox/ 挪进 refer/，再同步到本地
+#   tools/drive.sh inbox [目录]            列出云盘 inbox/（负责人给的所有文件）；给了目录就下载到那里
+#   tools/drive.sh outbox <主题> <文件…>   传到云盘 outbox/<日期>-<主题>/ 给负责人看（截图、对比图、视频），随时可用
 #   tools/drive.sh preview <glb> [目录]    出 4 个角度的预览图 + 转一圈的 turntable.mp4（默认 tools/out/share/<名字>/）
 #   tools/drive.sh share <名字> <文件…>    上传到云盘 share/<名字>/，朋友能看到。只在负责人说要分享时用
 #
 # 前缀是 assets-src/ 下的路径，例如 models/gun/m4、maps/yard/props/sandbag。
 # 远端：rclone 的 ds:（根目录就是项目文件夹）。云盘上：
 #   assets-raw/  和 assets-src/ 同路径，只放各资产的 raw/
-#   refer/  inbox/  share/  colab/
+#   refer/  inbox/  outbox/  share/  colab/
 set -euo pipefail
 cd "$(dirname "$0")/.."
 R=${DRIVE_REMOTE:-ds}
@@ -64,9 +66,30 @@ case "$cmd" in
     case "${1:-}" in
       pull) rclone copy "$R:refer" refer "${JUNK[@]}" -v 2>&1 | grep -E 'Copied|ERROR' || true ;;
       push) rclone copy refer "$R:refer" "${JUNK[@]}" -v 2>&1 | grep -E 'Copied|ERROR' || true ;;
-      *) echo "用法：tools/drive.sh refer pull|push" >&2; exit 2 ;;
+      keep)
+        src=${2:?用法：tools/drive.sh refer keep <inbox里的路径> <refer子目录>}; dst=${3:?用法：tools/drive.sh refer keep <inbox里的路径> <refer子目录>}
+        src=${src#inbox/}; dst=${dst#refer/}; dst=${dst%/}
+        if rclone lsjson --stat "$R:inbox/$src" | grep -q '"IsDir": *true'; then
+          rclone move "$R:inbox/$src" "$R:refer/$dst" "${JUNK[@]}" --delete-empty-src-dirs   # 整个文件夹挪过去
+          rclone rmdir "$R:inbox/$src" 2>/dev/null || true
+        else
+          rclone moveto "$R:inbox/$src" "$R:refer/$dst/$(basename "$src")"
+        fi
+        rclone copy "$R:refer/$dst" "refer/$dst" "${JUNK[@]}"
+        echo "✓ inbox/$src → refer/$dst/（本地 refer/$dst/ 已同步）" ;;
+      *) echo "用法：tools/drive.sh refer pull|push|keep" >&2; exit 2 ;;
     esac
     echo "✓ refer/"
+    ;;
+  outbox)
+    topic=${1:?用法：tools/drive.sh outbox <主题> <文件或目录…>}; shift
+    [ $# -gt 0 ] || { echo "用法：tools/drive.sh outbox <主题> <文件或目录…>" >&2; exit 2; }
+    dir="outbox/$(date +%F)-$topic"
+    for f in "$@"; do
+      if [ -d "$f" ]; then rclone copy "$f" "$R:$dir" "${JUNK[@]}"; else rclone copyto "$f" "$R:$dir/$(basename "$f")"; fi
+    done
+    rclone lsl "$R:$dir"
+    echo "✓ 已放到云盘 $dir/"
     ;;
   inbox)
     if [ $# -eq 0 ]; then rclone lsl "$R:inbox"; else rclone copy "$R:inbox" "$1" -v 2>&1 | grep -E 'Copied|ERROR' || true; echo "✓ inbox → $1"; fi
@@ -93,5 +116,5 @@ case "$cmd" in
     rclone lsl "$R:share/$name"
     echo "✓ 已放到云盘 share/$name/"
     ;;
-  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

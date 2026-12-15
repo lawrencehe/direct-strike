@@ -121,4 +121,5 @@
 
 - 参考图和创意草图放负责人云盘的 `refer/`，按 `guns/`、`props/<名字>/`、`ui/`、`brand/`、`feedback/` 分类（#136）；开发机的 `refer/` 是副本（`tools/drive.sh refer pull`），已 gitignore。
   生成模型实际用到的那几张另外复制到资产目录的 `ref/` 进 git。
+- 负责人给的图都先进云盘 `inbox/`，Claude 判断有长期参考价值的才挪进 `refer/`；Claude 要给负责人看的图放 `outbox/`（#138，`tools.md` 的"云盘"）。
 - 负责人说"看图"就是指这里。动手前先看图；参考图不必照搬，按游戏整体风格调整。

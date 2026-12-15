@@ -241,13 +241,15 @@ SEEDS=42,7 tools/colab/triposg.sh …                                        # �
 ## 云盘（Google Drive，负责人和开发机之间的中转，#135）
 
 负责人买了 Google Drive 5 TB，专门做项目的数据共享。开发机用 [rclone](https://rclone.org)（MIT）读写其中**一个项目文件夹**，
-干三件事：负责人给大文件（放 `inbox/`）；Claude 把要给大家看的模型放进 `share/`，负责人和朋友一起看、提意见；资产的原始大文件放这里，不进 git（#136）。
+干这几件事：负责人给 Claude 的文件都放 `inbox/`；Claude 要给负责人看的图放 `outbox/`（Claude Code 的终端显示不了图片，#138）；
+Claude 把要给大家看的模型放进 `share/`，负责人和朋友一起看、提意见；资产的原始大文件放这里，不进 git（#136）。
 
 | 云盘目录 | 放什么 | 谁写 |
 |---|---|---|
 | `assets-raw/` | 各资产的 `raw/`，路径和 `assets-src/` 一样（清单 `assets-src/raw.md5`，规则见 `assets-src/README.md`） | `tools/drive.sh push` |
-| `refer/` | 参考图和草图，按 `guns/`、`props/<名字>/`、`ui/`、`brand/`、`feedback/` 分类；开发机的 `refer/` 是副本 | 负责人放；`drive.sh refer push` |
-| `inbox/` | 负责人给 Claude 的文件（下载的模型、录屏、素材库） | 负责人 |
+| `refer/` | 有长期参考价值的参考图和草图，按 `guns/`、`props/<名字>/`、`ui/`、`brand/`、`feedback/` 分类；开发机的 `refer/` 是副本 | Claude 从 `inbox/` 挑出来挪进来（`drive.sh refer keep`）；负责人也可以直接放 |
+| `inbox/` | 负责人给 Claude 的**所有**文件（草图、参考图、下载的模型、录屏、素材库），随时可删 | 负责人 |
+| `outbox/<日期>-<主题>/` | Claude 给负责人看的截图、对比图、预览图和视频，随时可删 | Claude，随时可以放（#138） |
 | `share/<名字>/` | 给朋友看的：预览图、转台视频、glb | Claude，**只在负责人说要分享时** |
 | `colab/` | Colab 任务的大输出（需要时） | Claude |
 
@@ -257,6 +259,8 @@ tools/drive.sh pull models/gun/m4      # 取回原始文件（新 worktree 跑�
 tools/drive.sh push models/gun/m4      # 新的或改过的原始文件传上去（不删云盘上的），重写 raw.md5，记得提交
 tools/drive.sh refer pull              # 参考图同步到开发机的 refer/（push 反过来）
 tools/drive.sh inbox [目录]            # 列出 / 下载 inbox/
+tools/drive.sh refer keep 枪草图 guns  # inbox/枪草图（文件或文件夹）挪进 refer/guns/，并同步到本地 refer/
+tools/drive.sh outbox 沙袋墙对比 tools/out/verify/a.png tools/out/verify/b.png   # 传到 outbox/2026-11-30-沙袋墙对比/
 tools/drive.sh preview 模型.glb        # 0/90/180/270 度四张图 + 转一圈的 turntable.mp4，放 tools/out/share/<名字>/
 tools/drive.sh share 沙袋墙 tools/out/share/sandbag   # 传到 share/沙袋墙/
 ```
@@ -266,6 +270,11 @@ tools/drive.sh share 沙袋墙 tools/out/share/sandbag   # 传到 share/沙袋�
   转台用游戏同款 three.js 渲染（`tools/glb-view.mjs turntable`），72 帧在开发机上约 2 分钟；mp4 用 Blender 自带的 FFmpeg 合成（`tools/lib/frames2mp4.py`），开发机不用装 ffmpeg。
   评论 rclone 读不到，负责人把意见汇总贴进会话。
 - **速度**（实测，300 MB）：上传约 24 MB/s，下载约 41 MB/s。全部原始文件（191 个，948 MB）首次上传约 3 分钟。
+- **负责人和 Claude 怎么交换文件**（#138）：
+  - 负责人给 Claude 的不用分类，都扔 `inbox/`。Claude 判断：对项目有长期参考价值的（草图、参考图、要反复对照的录屏截图）分好类挪进 `refer/`，其余留在 `inbox/` 用完不管。
+  - 需要负责人看图才能决定的事（选方案、确认模型、看 bug 画面、verify 截图），Claude 主动 `outbox` 上传，并在会话里写清楚传到了哪个目录、要看什么、要回答什么。
+  - `inbox/`、`outbox/` 是临时的，谁都可以随时删。要留档的放 `refer/`、`share/`，或者写进 issue / PR。
+  - 云盘和 git 仓库可以有重复，不强求严格区分（例如 `refer/` 里的图复制一份到资产的 `ref/` 进 git）。只有原始大文件这条是硬的：`raw/` 不进 git。
 - **规则**：rclone 只配了这一个文件夹（`root_folder_id`），不碰负责人 Drive 里别的东西；`share/` 只在负责人说要分享时才放（放进去朋友就能看到）；
   部署密钥、GitHub 令牌、服务器密码、玩家数据不放云盘；仓库是公开的，文件夹链接和 ID 不写进仓库。
 - **配置**（开发机已配好，换机器时照做）：
