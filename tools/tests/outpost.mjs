@@ -59,6 +59,26 @@ check(!lay.ladders.includes('LD5') && !lay.ladders.includes('LD6') && lay.westSh
 check(lay.up === 2 && lay.backup === 1 && lay.ladders.includes('LD7'), '二楼有 2 个出生点、1 个备用点，北墙的高梯在', lay);
 check(!lay.ladders.includes('LD1') && !lay.ladders.includes('LD2') && lay.stack.c4 && lay.stack.c5, 'C4 / C5 没有梯子，上面各叠着一个集装箱（#337）', { ladders: lay.ladders, stack: lay.stack });
 
+// 1b. 主楼的模型（#340）：加载上了，配置里点名的哨所材质都在模型里——墙、楼板、砖、铁皮顶换成了平铺的底、带顶点色，污渍是相乘的，破损贴片有深度偏移；碰撞方块看不见
+const art = await p.evaluate(() => {
+  const G = Game.Config.graphics, T = G.tiled, mats = new Map();
+  let model = null;
+  game.scene.traverse((o) => { if (o.userData.prop === 'outpostBuilding') model = o; });
+  if (model) model.traverse((m) => { if (m.isMesh) mats.set(m.material.name, { mat: m.material, vcol: !!m.geometry.attributes.color, shadow: m.castShadow }); });
+  const mine = (n) => n.startsWith('outpost_');
+  return {
+    model: !!model,
+    tiled: Object.keys(T.materials).filter(mine).map((n) => [n, mats.has(n) && !!mats.get(n).mat.userData.tiled && mats.get(n).vcol && !mats.get(n).mat.map]),
+    stains: G.stainMaterials.filter(mine).map((n) => [n, mats.has(n) && !!mats.get(n).mat.userData.stain && !mats.get(n).shadow]),
+    marks: G.markMaterials.filter(mine).map((n) => [n, mats.has(n) && mats.get(n).mat.polygonOffset && mats.get(n).mat.polygonOffsetFactor === -2]),
+    names: [...mats.keys()],
+    visibleBox: game.scene.children.filter((o) => o.isMesh && o.geometry.type === 'BoxGeometry' && o.material.visible !== false && o.position.x > -7 && o.position.x < 15 && o.position.z > -27 && o.position.z < -15 && o.position.y > 0.5).length,
+  };
+});
+check(art.model && art.tiled.length >= 4 && art.tiled.every((t) => t[1]), '主楼的模型加载上了，墙、楼板、砖、铁皮顶是平铺的底 + 顶点色（#340）', art);
+check(art.stains.length && art.stains.every((t) => t[1]) && art.marks.length && art.marks.every((t) => t[1]), '主楼的污渍贴片是相乘的、不投影子，破损贴片有深度偏移', { stains: art.stains, marks: art.marks });
+check(art.visibleBox === 0, '主楼的方块只管碰撞，不再画出来', art.visibleBox);
+
 // 2. 室内楼梯、东侧的外楼梯
 const walk = await p.evaluate(() => {
   place(-1.6, 0, -22.05, 6, -22.05);

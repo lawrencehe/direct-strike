@@ -357,7 +357,7 @@
     { "id": "N57", "type": "nav", "x": -6.6, "z": -15.8, "role": "entry" },
     { "id": "N58", "type": "nav", "x": 14.6, "z": -15.8, "role": "entry" },
     { "id": "N59", "type": "nav", "x": 0, "z": -26.6, "role": "entry" },
-      { "id": "N61", "type": "nav", "x": 16.8, "y": 3, "z": -21, "role": "entry" },
+    { "id": "N61", "type": "nav", "x": 16.8, "y": 3, "z": -21, "role": "entry" },
     { "id": "N62", "type": "nav", "x": 13, "y": 4.5, "z": -27.5, "role": "entry" },
     { "id": "N63", "type": "nav", "x": -13, "z": -31 },
     { "id": "N64", "type": "nav", "x": 22.5, "z": -29.5 },

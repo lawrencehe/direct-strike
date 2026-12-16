@@ -51,7 +51,8 @@ check(plat.length === 1, '中央战术平台用模型显示', plat.length);
 {
   const G = await p.evaluate(() => {
     const C = Game.Config.graphics, T = C.tiled;
-    const out = { want: C.propAnisotropy, names: Object.keys(T.materials), stains: C.stainMaterials, aniso: [], tiled: {}, stain: {} };
+    const here = (n) => !n.startsWith('outpost_');   // outpost_ 开头的是哨所地图自己的模型（#340），货场里没有，由 tools/tests/outpost.mjs 查
+    const out = { want: C.propAnisotropy, names: Object.keys(T.materials).filter(here), stains: C.stainMaterials.filter(here), aniso: [], tiled: {}, stain: {} };
     game.scene.traverse((o) => {
       if (!o.userData.prop) return;
       o.traverse((m) => {
