@@ -1,0 +1,9 @@
+Generate ONE image with your built-in image generation tool and save it as dado-chips.png. Square 1:1.
+Subject: FOUR separate patches of damage on a wall painted with old faded olive-green oil paint, on a pure flat magenta background (#FF00FF), in a 2 x 2 grid with wide magenta gaps; none touches another or the image edge. Each one shows ONLY the damaged spot, as if lifted off the wall: areas where the green paint has flaked and peeled off, exposing dirty pale grey-white cement plaster underneath, with curling paint-flake edges, scratches and scuffs. The exposed plaster is the subject; include only a very thin irregular fringe of the cracked green paint around it, then pure magenta. Outlines very ragged and irregular, with many small detached flakes (never rectangular, never round, no straight edges).
+1) a large area of flaking with several islands of remaining green paint inside it;
+2) a long horizontal scuffed band, as if things were dragged along the wall;
+3) a cluster of many small chips and scratches;
+4) a patch at the foot of a wall where damp has lifted the paint, the plaster darker and stained at the bottom.
+All four clearly different. Colours muted, dusty, aged.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border, no text.
+If you have no image generation tool, say so and stop; do not draw it with code.

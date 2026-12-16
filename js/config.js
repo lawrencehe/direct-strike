@@ -87,21 +87,23 @@ Game.Config = {
     // （地图文件的 surfaces，按世界坐标从三个方向贴，不用模型的 UV），模型只带顶点色（做旧）和贴片。见 docs/performance.md 的"大平面"
     tiled: {
       // glb 里的材质名 → 用哪种地面材质（平台的台子和楼梯是同一个材质；砖墙的墙身用砖、基座用水泥）
-      materials: { platform_base: 'concrete', brick_wall_base: 'brick', brick_wall_footing: 'concrete' },
+      materials: { platform_base: 'concrete', brick_wall_base: 'brick', brick_wall_footing: 'concrete',
+        // 哨所的主楼和走廊（#340）：抹灰墙、水泥楼板和楼梯、断口露出来的砖、抹灰剥落露砖的面片、走廊的波纹铁皮顶
+        outpost_plaster: 'plaster', outpost_concrete: 'concrete', outpost_brick: 'brick', outpost_brick_patch: 'brick', outpost_roof: 'roofsheet' },
       // 一张贴图铺多少米：水泥 2048 的图铺 1.5 米 ≈ 每米 1,365 像素（地面自己是 4 米一铺）；
       // 砖的图是 14 皮砖，铺 1.05 米正好一皮 7.5 厘米（和砖墙模型墙头缺砖的台阶一样高），≈ 每米 1,950 像素
-      tile: { concrete: 1.5, brick: 1.05 },
+      tile: { concrete: 1.5, brick: 1.05, plaster: 2.0, roofsheet: 1.8 },
       // 乘在贴图上的颜色，可以按地面材质给，也可以按 glb 的材质名单独给（水泥贴图本身偏白，平台要旧一点、深一点）
-      tint: { concrete: 0x7a756d, brick: 0xffffff },
+      tint: { concrete: 0x7a756d, brick: 0xffffff, plaster: 0xffffff, roofsheet: 0xffffff, outpost_concrete: 0xa39d92 },   // 哨所屋里的楼板、天花板比外面的水泥墩浅一点（屋里没有直射光）
       // 贴图挪多少米 [x, y, z]：砖缝要落在墙头台阶的高度上（基座高 0.12，往上每 7.5 厘米一皮）
       offset: { brick: [0, -0.023, 0] },
       normal: 1.0,                    // 凹凸强度（0 = 不要）
     },
     // 标记贴片（#313）：glb 里这些材质是贴在墙上、压在污渍上面的贴片（模板字、警戒漆带、弹坑、手喷字）。
     // 它们往镜头方向的深度偏移要比污渍贴片（-1）大，不然斜着看时污渍会闪到字上面；又要比弹孔（-4）小，弹孔打在字上
-    markMaterials: ['platform_decal', 'platform_spray', 'brick_wall_decal'],
+    markMaterials: ['platform_decal', 'platform_spray', 'brick_wall_decal', 'outpost_brick_patch', 'outpost_decal'],
     // 污渍贴片（#301）：glb 里这些材质的面片和底下的颜色相乘（贴图是白底的污渍，白 = 不变）
-    stainMaterials: ['platform_stain', 'brick_wall_stain'],
+    stainMaterials: ['platform_stain', 'brick_wall_stain', 'outpost_stain'],
     // 文字贴片（#301）：glb 里这些材质是贴在表面上的字（集装箱箱号、卡车门上的白字），用单独一张高清的字图。
     // 图只管哪里有漆，漆的颜色在这里给（网页上的 sRGB 颜色）
     labelMaterials: { container_label: 0xe7e6e1, truck_number: 0xcfcec7 },
@@ -424,8 +426,8 @@ Game.Config = {
       postNear: 3,         // 守方：听到 / 看到楼外有动静时，在离动静最近的这几个守位里挑
       postRun: 8,          // 守方：离守位超过这么远（米）就跑过去
       entryDist: 30,       // 攻方挑入口：离入口每远这么多米，被挑中的机会减半左右（近的优先，但不是只走最近的）
-      entryClimb: 0.7,     // 攻方挑入口：要爬集装箱的入口，权重乘几
-      entryRoof: 0.5,      // 攻方挑入口：楼顶豁口（爬高梯，爬的时候不能还手），权重乘几
+      entryClimb: 0.7,     // 攻方挑入口：在楼外高处的入口（哨所东侧外楼梯的平台，y 0.5 ~ 4），权重乘几
+      entryRoof: 0.5,      // 攻方挑入口：楼顶豁口（y > 4，爬高梯，爬的时候不能还手），权重乘几
       entryShared: 0.4,    // 攻方挑入口：队友已经选了的入口，权重乘几（分头进）
       laneUse: 0.7,        // 攻方去入口前穿走廊的机会（地图里 role 是 approach 的巡逻点，#333）：顺路时有这么大机会走，不是每次都走，守方猜不准
       laneDetour: 1.35,    // 穿走廊的总路程不超过直接去入口的这么多倍才算顺路（去正门的不会特地绕去东西两路）
