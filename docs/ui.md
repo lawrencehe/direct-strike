@@ -168,7 +168,7 @@
 ## 地图预览图
 
 首页地图卡片读 `assets/ui/maps/<地图名>.webp`（640×360），是游戏里的俯瞰截图：
-把摄像机放到地图一角高处（yard 用的是位置 `(-16, 9, 22)` 看向 `(4, 0, -6)`；outpost 由 `tools/tests/outpost.mjs` 顺手拍出 `outpost-preview.png`（位置 `(-13, 12, 12)` 看向 `(8, 1, -19)`），`cwebp -q 80 -resize 640 360` 缩到 640×360），隐藏界面和枪模截图，
+把摄像机放到地图一角高处（yard 用的是位置 `(-16, 9, 22)` 看向 `(4, 0, -6)`；outpost 由 `tools/tests/outpost.mjs` 顺手拍出 `outpost-preview.png`（位置 `(-15, 12, 12)` 看向 `(4, 1, -19)`），`cwebp -q 80 -resize 640 360` 缩到 640×360），隐藏界面和枪模截图，
 再用 `tools/img.sh webp` 压缩。图缺失时卡片只显示地图名，不会报错（但 `/verify` 会报 404）。
 
 ## 验证
