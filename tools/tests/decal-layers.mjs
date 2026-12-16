@@ -30,8 +30,9 @@ const L = await p.evaluate(() => {
   game.scene.traverse((o) => { if (o.isMesh && o.material && o.material.name) mats.set(o.material.name, o.material); });
   const off = (m) => (m && m.polygonOffset ? [m.polygonOffsetFactor, m.polygonOffsetUnits] : [0, 0]);
   return {
-    marks: G.markMaterials.map((n) => [n, mats.has(n), ...off(mats.get(n))]),
-    stains: G.stainMaterials.map((n) => [n, mats.has(n), ...off(mats.get(n))]),
+    // outpost_ 开头的是哨所地图自己的模型（#340），货场里没有，由 tools/tests/outpost.mjs 查
+    marks: G.markMaterials.filter((n) => !n.startsWith('outpost_')).map((n) => [n, mats.has(n), ...off(mats.get(n))]),
+    stains: G.stainMaterials.filter((n) => !n.startsWith('outpost_')).map((n) => [n, mats.has(n), ...off(mats.get(n))]),
     holes: [off(game.effects.holes.material), off(game.weapon.decalMat)],
     // 模型里带透明度裁切 / 半透明、名字像贴片的材质：都应该在 markMaterials 或 stainMaterials 里
     unlisted: [...mats.values()].filter((m) => /decal|spray|stain/.test(m.name) && !G.markMaterials.includes(m.name) && !G.stainMaterials.includes(m.name)).map((m) => m.name),

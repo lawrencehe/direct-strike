@@ -201,24 +201,37 @@ Game.World = (function () {
     });
   }
 
+  // 一张地图用到的素材目录（#340）：自己的 assets/maps/<id>/，加上它另外借的。
+  // 借别人整套素材的地图（哨所的 id 是 yard）自己多出来的东西放 assets/maps/<另一个名字>/，免得被借的那张图也跟着多下载：
+  // surfaces 里写成 { tile, dir: '<名字>' }，models 里写成 '../<名字>/props/xxx.glb'
+  function assetDirs(map, name) {
+    const dirs = new Set([`assets/maps/${map.id || name}/`]);
+    for (const v of Object.values(map.surfaces || {})) if (v && v.dir) dirs.add(`assets/maps/${v.dir}/`);
+    for (const f of Object.values(map.models || {})) { const m = /^\.\.\/([^/]+)\//.exec(f); if (m) dirs.add(`assets/maps/${m[1]}/`); }
+    return [...dirs];
+  }
+
   async function loadAssets(name, map) {
     const dir = `assets/maps/${name}/`;
-    await Game.Assets.prefetch(Game.Assets.under(dir));   // 整个地图目录先读进内存（本地缓存有就不下载，#85）
+    const at = (f) => (/^\.\.\//.test(f) ? 'assets/maps/' + f.slice(3) : dir + f);   // '../outpost/…' → assets/maps/outpost/…
+    await Game.Assets.prefetch(assetDirs(map, name).flatMap(Game.Assets.under));   // 整个地图目录先读进内存（本地缓存有就不下载，#85）
     const texLoader = new THREE.TextureLoader();
-    const tex = (file, srgb) => texLoader.loadAsync(dir + file).then((t) => {
+    const tex = (file, srgb) => texLoader.loadAsync(file).then((t) => {
       if (srgb) t.encoding = THREE.sRGBEncoding;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = 8;
       return t;
     });
-    const jobs = Object.entries(map.surfaces || {}).map(async ([key, tile]) => {
+    const jobs = Object.entries(map.surfaces || {}).map(async ([key, v]) => {
+      const tile = v && v.tile !== undefined ? v.tile : v;
+      const d = v && v.dir ? `assets/maps/${v.dir}/` : dir;
       const [diff, nor, rough] = await Promise.all([
-        tex(`textures/${key}_diff.webp`, true), tex(`textures/${key}_nor.webp`), tex(`textures/${key}_rough.webp`),
+        tex(`${d}textures/${key}_diff.webp`, true), tex(`${d}textures/${key}_nor.webp`), tex(`${d}textures/${key}_rough.webp`),
       ]);
       loaded.surfaces[key] = { diff, nor, rough, tile };
     });
     for (const [type, file] of Object.entries(map.models || {})) {
-      jobs.push(loadGLB(dir + file).then((m) => { loaded.models[type] = m; }));
+      jobs.push(loadGLB(at(file)).then((m) => { loaded.models[type] = m; }));
     }
     // 集装箱每种颜色一张颜色贴图（几何、法线、粗糙度共用），文件名 container_<颜色>_diff.webp，和 glb 放一起
     if (map.models && map.models.container) {
@@ -1290,5 +1303,5 @@ Game.World = (function () {
     };
   }
 
-  return { build, loadMap, loadMapData, setLocalMap, checkFormat, weatherDirs };
+  return { build, loadMap, loadMapData, setLocalMap, checkFormat, weatherDirs, assetDirs };
 })();

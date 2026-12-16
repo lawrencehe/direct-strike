@@ -12,4 +12,5 @@ __pycache__/
 assets-src/**/raw/
 # 构建脚本生成的中间母版，随时可重新生成
 assets-src/maps/*/props/*/*.glb
+assets-src/maps/*/building/*.glb
 assets/manifest.json

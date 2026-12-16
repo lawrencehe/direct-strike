@@ -1,0 +1,8 @@
+Generate ONE image with your built-in image generation tool and save it as scorch.png. Square 1:1.
+Subject: FOUR separate soot / scorch stains left by an explosion and fire on a pale wall, on a pure flat WHITE background (#FFFFFF) with no texture at all, in a 2 x 2 grid with wide clean white gaps; none touches another or the image edge. Only the soot itself is shown, as if lifted off the wall onto white paper: NO wall, NO surface texture. Each stain is semi-transparent and uneven: dense black-brown in its core, thinning to grey haze, with feathered, smoky, irregular edges that fade out completely into white (never a hard or straight outline, never a star or spiky splat shape).
+1) a big blast scorch: a dense dark core low down with smoke licking upward and fanning out wide toward the top, like above a burnt-out window;
+2) a broad soft cloud of grey soot haze with a few darker patches, wider than tall;
+3) a tall plume of smoke staining rising from a point, drifting slightly to one side, with faint vertical streaks;
+4) a scatter of radial blast streaks and speckles around a dark centre, the streaks soft and smoky, fading outward.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border, no text.
+If you have no image generation tool, say so and stop; do not draw it with code.

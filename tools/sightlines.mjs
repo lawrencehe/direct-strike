@@ -27,7 +27,7 @@ const setup = await p.evaluate(([Y, hold, b]) => {
   const inHold = (x, z) => Math.abs(x - hold.x) <= hold.w / 2 && Math.abs(z - hold.z) <= hold.d / 2;
   const eyes = [], cells = [];
   for (let x = hold.x - hold.w / 2; x <= hold.x + hold.w / 2; x += 0.5) for (let z = hold.z - hold.d / 2; z <= hold.z + hold.d / 2; z += 0.5)
-    if (free(x, Y, z) && (Y < 0.5 || !free(x, Y - 0.3, z))) eyes.push([x, z]);
+    if (free(x, Y, z) && (Y < 0.5 || !free(x, Y - 0.1, z))) eyes.push([x, z]);   // 脚下 0.1 米内有地板才算：矮一截的东西（外楼梯的护墙顶 2.8 米，够不着）不算这一层（#341）
   for (let x = b.minX + 0.5; x < b.maxX; x++) for (let z = b.minZ + 0.5; z < b.maxZ; z++) if (!inHold(x, z) && free(x, 0, z)) cells.push([x, z]);
   // 碰撞盒的占地（画图用）
   const boxes = m.colliders.filter((c) => c.min.y < 2.5 && c.max.y > 0.3 && c.max.x - c.min.x < 60 && c.max.z - c.min.z < 70).map((c) => [c.min.x, c.min.z, c.max.x, c.max.z, c.max.y]);

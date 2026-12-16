@@ -1587,13 +1587,13 @@ Game.Bots = (function () {
       return { src: n, x: n.x, y: n.y || 0, z: n.z, yaw: yawTo(n.x - A.hold.x, n.z - A.hold.z) };
     }
 
-    // 攻方挑入口：role 是 entry 的巡逻点里按权重随机——近的优先，要爬的（箱顶、楼顶豁口）少一点，队友已经选了的再少一点（分头进）
+    // 攻方挑入口：role 是 entry 的巡逻点里按权重随机——近的优先，要上楼的（外楼梯、楼顶豁口）少一点，队友已经选了的再少一点（分头进）
     pickEntry(bot) {
       const C = Game.Config.bots.assault;
       const l = this.world.navPoints.filter((n) => n.role === 'entry');
       if (!l.length) return null;
       const mates = this.bots.filter((b) => b !== bot && b.alive && b.team === bot.team && b.entry).map((b) => b.entry);
-      const w = l.map((n) => (n.y > 2.8 ? C.entryRoof : n.y > 0.5 ? C.entryClimb : 1) * (mates.includes(n) ? C.entryShared : 1)
+      const w = l.map((n) => (n.y > 4 ? C.entryRoof : n.y > 0.5 ? C.entryClimb : 1) * (mates.includes(n) ? C.entryShared : 1)
         / (1 + Math.hypot(n.x - bot.pos.x, n.z - bot.pos.z) / C.entryDist));
       let r = Math.random() * w.reduce((a, b) => a + b, 0);
       for (let i = 0; i < l.length; i++) if ((r -= w[i]) <= 0) return l[i];

@@ -1,10 +1,10 @@
 // #329 的针对性测试：哨所第二版（maps/outpost.json，灰盒）——主楼在北侧，小队对战一攻一守 3v3
 //   1. 地图：借用货场的素材、场地往东往北扩、写了 assault（守方在北头）、二楼地面 3 米
-//   2. 玩家：走室内楼梯上二楼；从集装箱 C9 的箱顶跨进二楼
+//   2. 玩家：走室内楼梯上二楼；走东侧的外楼梯上二楼（#341），西墙没有门洞、跳不上护墙
 //   3. 楼顶：爬北墙的高梯从豁口翻进去，直接掉到二楼、不掉血；从豁口、二楼怎么跳都上不了屋顶
 //   4. 手雷：站在 C11 箱顶、站在后巷地面高抛，都能扔进屋顶的大洞、落在二楼
 //   5. 摔伤：从箱顶、二楼下来轻微掉血、腿软；从中央平台跳下来不掉；NPC 一样；摔不死
-//   6. 寻路：地面 → 二楼（楼梯）、箱顶入口（梯子）、楼顶豁口（高梯）；有梯子时不从会摔伤的高处往下跳
+//   6. 寻路：地面 → 二楼（室内楼梯、东侧外楼梯）、楼顶豁口（高梯）；有梯子时不从会摔伤的高处往下跳
 //   7. 小队对战：3v3；守方都出生在楼里（含二楼），攻方在南头；备用点只在自家的点都不安全时用，再不行才用中路
 //   8. NPC：守方各占一个守位、不出楼；攻方会分头选入口、进楼；指定走楼顶豁口的能爬高梯翻进二楼
 //   9. 首页能选地图：选了刷新页面，换成哨所
@@ -49,32 +49,74 @@ await p.evaluate(() => {
 const lay = await p.evaluate(() => {
   const m = game.world.map, w = game.world;
   const solid = (x, y, z) => game.bots.colliders.some((c) => c.containsPoint(new THREE.Vector3(x, y, z)));
-  return { id: m.id, bounds: m.bounds, stack: { c4: solid(-11.3, 4, 0), c5: solid(11.3, 4, -0.55) }, assault: w.assault, ladders: w.ladders.map((l) => l.id), spawns: w.spawns.length,
+  return { id: m.id, bounds: m.bounds, stack: { c4: solid(-11.3, 4, 0), c5: solid(11.3, 4, -0.55) }, westShut: solid(-7.85, 4, -21) && !solid(-9.24, 1.3, -21), southWall: solid(16.95, 6, -20.05) && solid(16.95, 0.5, -20.05), assault: w.assault, ladders: w.ladders.map((l) => l.id), spawns: w.spawns.length,
     up: w.spawns.filter((s) => s.y > 0).length, backup: w.spawns.filter((s) => s.backup).length,
     guard: w.navPoints.filter((n) => n.role === 'guard').length, entry: w.navPoints.filter((n) => n.role === 'entry').length };
 });
 check(lay.id === 'yard' && lay.bounds.maxX === 26 && lay.bounds.minZ === -36, '借用货场的素材，场地往东扩到 x = 26、往北扩到 z = -36', lay.bounds);
-check(lay.assault && lay.assault.defender === 'north' && lay.guard >= 8 && lay.entry === 7, '攻守地图：守方在北头，有守位和 7 个入口（四个门、两个箱顶、楼顶豁口）', lay);
+check(lay.assault && lay.assault.defender === 'north' && lay.guard >= 8 && lay.entry === 6, '攻守地图：守方在北头，有守位和 6 个入口（四个门、东侧外楼梯、楼顶豁口）', lay);
+check(!lay.ladders.includes('LD5') && !lay.ladders.includes('LD6') && lay.westShut && lay.southWall, '东西两侧的集装箱和直梯去掉了，二楼西墙的门洞砌上，外楼梯南头的墙封到屋檐（#341）', lay);
 check(lay.up === 2 && lay.backup === 1 && lay.ladders.includes('LD7'), '二楼有 2 个出生点、1 个备用点，北墙的高梯在', lay);
 check(!lay.ladders.includes('LD1') && !lay.ladders.includes('LD2') && lay.stack.c4 && lay.stack.c5, 'C4 / C5 没有梯子，上面各叠着一个集装箱（#337）', { ladders: lay.ladders, stack: lay.stack });
 
-// 2. 楼梯、箱顶
+// 1b. 主楼的模型（#340）：加载上了，配置里点名的哨所材质都在模型里——墙、楼板、砖、铁皮顶换成了平铺的底、带顶点色，污渍是相乘的，破损贴片有深度偏移；碰撞方块看不见
+const art = await p.evaluate(() => {
+  const G = Game.Config.graphics, T = G.tiled, mats = new Map();
+  let model = null;
+  game.scene.traverse((o) => { if (o.userData.prop === 'outpostBuilding') model = o; });
+  if (model) model.traverse((m) => { if (m.isMesh) mats.set(m.material.name, { mat: m.material, vcol: !!m.geometry.attributes.color, shadow: m.castShadow }); });
+  const mine = (n) => n.startsWith('outpost_');
+  return {
+    model: !!model,
+    tiled: Object.keys(T.materials).filter(mine).map((n) => [n, mats.has(n) && !!mats.get(n).mat.userData.tiled && mats.get(n).vcol && !mats.get(n).mat.map]),
+    stains: G.stainMaterials.filter(mine).map((n) => [n, mats.has(n) && !!mats.get(n).mat.userData.stain && !mats.get(n).shadow]),
+    marks: G.markMaterials.filter(mine).map((n) => [n, mats.has(n) && mats.get(n).mat.polygonOffset && mats.get(n).mat.polygonOffsetFactor === -2]),
+    names: [...mats.keys()],
+    visibleBox: game.scene.children.filter((o) => o.isMesh && o.geometry.type === 'BoxGeometry' && o.material.visible !== false && o.position.x > -7 && o.position.x < 15 && o.position.z > -27 && o.position.z < -15 && o.position.y > 0.5).length,
+  };
+});
+check(art.model && art.tiled.length >= 4 && art.tiled.every((t) => t[1]), '主楼的模型加载上了，墙、楼板、砖、铁皮顶是平铺的底 + 顶点色（#340）', art);
+check(art.stains.length && art.stains.every((t) => t[1]) && art.marks.length && art.marks.every((t) => t[1]), '主楼的污渍贴片是相乘的、不投影子，破损贴片有深度偏移', { stains: art.stains, marks: art.marks });
+check(art.visibleBox === 0, '主楼的方块只管碰撞，不再画出来', art.visibleBox);
+
+// 2. 室内楼梯、东侧的外楼梯
 const walk = await p.evaluate(() => {
   place(-1.6, 0, -22.05, 6, -22.05);
   hold('KeyW');
   let maxStep = 0, last = 0;
   for (let i = 0; i < 360 && !(game.player.position.y > 2.99 && game.player.onGround); i++) { tick(1 / 60); maxStep = Math.max(maxStep, game.player.position.y - last); last = game.player.position.y; }
   const stair = { at: at(), maxStep: r2(maxStep), hp: game.player.health };
-  place(-9.24, 2.6, -21, 6, -21);
+  // 东侧外楼梯（#341）：从北头起步往南走到平台，再转身进东墙的门洞
+  place(16.8, 0, -27, 16.8, -10);
+  hold('KeyW');
+  maxStep = 0; last = 0;
+  for (let i = 0; i < 360 && !(game.player.position.y > 2.99 && game.player.onGround); i++) { tick(1 / 60); maxStep = Math.max(maxStep, game.player.position.y - last); last = game.player.position.y; }
+  const ext = { at: at(), maxStep: r2(maxStep), hp: game.player.health };
+  place(16.8, 3, -21, -4, -21);
   hold('KeyW'); tick(1.2);
-  const c9 = { at: at(), hp: game.player.health };
-  place(17.24, 2.6, -21, -4, -21);
+  const door = { at: at() };
+  // 护墙跳不上去：在平台和楼梯中段朝外边走边跳，脚底到不了护墙顶
+  let top = 0;
+  for (const [x, y, z] of [[16.8, 3, -21], [16.8, 1.6, -23.75], [16.8, 3, -21.5]]) {
+    place(x, y, z, x + 5, z);
+    tick(0.05); hold('KeyW'); press('Space');
+    for (let i = 0; i < 120; i++) { tick(1 / 60); if (game.player.onGround) top = Math.max(top, game.player.position.y - y); if (i % 20 === 19) press('Space'); }
+  }
+  // 从地面也跳不进楼梯（护墙最矮处 1.6 米）
+  place(19.5, 0, -25.7, 10, -25.7);
+  tick(0.05); hold('KeyW'); press('Space');
+  let side = 0;
+  for (let i = 0; i < 120; i++) { tick(1 / 60); if (game.player.onGround) side = Math.max(side, game.player.position.y); if (i % 20 === 19) press('Space'); }
+  // 二楼里面朝西墙原来的门洞走：出不去
+  place(-6, 3, -21, -14, -21);
   hold('KeyW'); tick(1.2);
-  return { stair, c9, c12: { at: at() } };
+  return { stair, ext, door, parapet: r2(top), side: r2(side), west: { at: at() } };
 });
 check(Math.abs(walk.stair.at[1] - 3) < 0.01 && walk.stair.maxStep <= 0.46 && walk.stair.hp === 100, '按住 W 走室内楼梯上到二楼（一级一级上）', walk.stair);
-check(Math.abs(walk.c9.at[1] - 3) < 0.01 && walk.c9.at[0] > -7.6, '从 C9 箱顶一步跨进二楼（西墙的门洞）', walk.c9);
-check(Math.abs(walk.c12.at[1] - 3) < 0.01 && walk.c12.at[0] < 15.6, '从 C12 箱顶一步跨进二楼（东墙的门洞）', walk.c12);
+check(Math.abs(walk.ext.at[1] - 3) < 0.01 && walk.ext.at[2] > -22.2 && walk.ext.maxStep <= 0.46 && walk.ext.hp === 100, '按住 W 走东侧外楼梯上到平台（一级一级上，#341）', walk.ext);
+check(Math.abs(walk.door.at[1] - 3) < 0.01 && walk.door.at[0] < 15.6, '从外楼梯的平台走进二楼（东墙的门洞）', walk.door);
+check(walk.parapet < 0.5 && walk.side < 0.1, '外楼梯的护墙跳不上去，从地面也翻不进楼梯', { parapet: walk.parapet, side: walk.side });
+check(Math.abs(walk.west.at[1] - 3) < 0.01 && walk.west.at[0] > -7.7, '二楼西墙没有门洞了：从里面走不出去（#341）', walk.west);
 
 // 3. 楼顶豁口
 const roof = await p.evaluate(() => {
@@ -187,24 +229,25 @@ const paths = await p.evaluate(() => {
     const e = path[path.length - 1];
     let drop = 0, y = a[1];
     for (const q of path) { if (!q.ladder) drop = Math.max(drop, y - q.y); y = q.y; }
-    return { n: path.length, end: [r2(e.x), r2(e.y), r2(e.z)], ladders: path.filter((q) => q.ladder).map((q) => q.ladder.id), drop: r2(drop) };
+    return { n: path.length, foot: path.some((q) => Math.abs(q.x - 16.8) < 0.8 && q.z < -25 && q.y < 1), end: [r2(e.x), r2(e.y), r2(e.z)], ladders: path.filter((q) => q.ladder).map((q) => q.ladder.id), drop: r2(drop) };
   };
   return {
     room: go([8, 0, 0], [0.5, 3, -26.6]),
-    c9: go([-12, 0, -10], [-9.24, 2.6, -21]),
+    ext: go([20, 0, -8], [16.8, 3, -21]),
+    extDown: go([16.8, 3, -21], [20, 0, -8]),
     roof: go([13, 0, -33], [13, 4.5, -27.5]),
     roofIn: go([13, 4.5, -27.5], [6.5, 3, -24.5]),
-    down: go([-9.24, 2.6, -21], [-12, 0, -10]),
+    down: go([7, 2.6, -31.2], [-12, 0, -10]),
     out: go([4, 3, -17], [4, 0, -6]),
     cells: nav.count, buildMs: Math.round(nav.buildMs),
   };
 });
 const endAt = (q, x, y, z) => q && Math.hypot(q.end[0] - x, q.end[2] - z) < 1 && Math.abs(q.end[1] - y) < 0.05;
 check(endAt(paths.room, 0.5, 3, -26.6) && !paths.room.ladders.length, '寻路：货场 → 二楼西北屋，走室内楼梯', paths.room);
-check(endAt(paths.c9, -9.24, 2.6, -21) && paths.c9.ladders.includes('LD5'), '寻路：西道 → C9 箱顶，爬 LD5', paths.c9);
+check(endAt(paths.ext, 16.8, 3, -21) && !paths.ext.ladders.length && paths.ext.foot && paths.extDown && paths.extDown.foot && !paths.extDown.ladders.length, '寻路：东道 ↔ 东侧外楼梯的平台，上下都从楼梯北头走（#341）', { up: paths.ext, down: paths.extDown });
 check(endAt(paths.roof, 13, 4.5, -27.5) && paths.roof.ladders.includes('LD7'), '寻路：后巷 → 楼顶豁口，爬高梯 LD7', paths.roof);
 check(endAt(paths.roofIn, 6.5, 3, -24.5) && !paths.roofIn.ladders.length && paths.roofIn.drop > 1.4, '寻路：豁口 → 二楼，直接跳进去', paths.roofIn);
-check(paths.down && paths.down.ladders.includes('LD5') && paths.down.drop < 2.5, '寻路：从箱顶下来走梯子，不往下跳（会摔伤）', paths.down);
+check(paths.down && paths.down.ladders.includes('LD8') && paths.down.drop < 2.5, '寻路：从 C11 箱顶下来走梯子，不往下跳（会摔伤）', paths.down);
 check(endAt(paths.out, 4, 0, -6) && paths.out.drop < 2.5, '寻路：二楼 → 货场，走楼梯，不跳窗', paths.out);
 console.log('    寻路格子', paths.cells, '个节点，建格子', paths.buildMs, 'ms');
 
@@ -295,7 +338,7 @@ check(npc.guard.outside === 0 && npc.atPost.every((t) => t > 5), '守方 40 秒�
 check(npc.distinct === 3, '三个守方各守各的位置', npc.distinct);
 check(npc.heard.every((h) => h.state === 'patrol' && h.post) && npc.afterHear, '守方听到楼外的枪声：不出去找，换守位', npc.heard);
 const used = Object.keys(npc.entries);
-check(used.length === 7 && Math.min(...Object.values(npc.entries)) >= 8, '攻方挑入口：7 个入口都会被挑到（近的多、要爬的少）', npc.entries);
+check(used.length === 6 && Math.min(...Object.values(npc.entries)) >= 8, '攻方挑入口：6 个入口都会被挑到（近的多、要爬的少）', npc.entries);
 check(npc.enter.tIn.every((t) => t !== null && t < 80), '两个攻方队友（没人拦）都在 80 秒内进了楼', npc.enter);
 check(npc.roof.t !== null && npc.roof.top > 4.4 && npc.roof.hp === 100, 'NPC 走楼顶豁口：爬高梯、翻进去落在二楼，不掉血', npc.roof);
 
@@ -420,6 +463,9 @@ await shot('west', [-13.5, 3.2, 12], [-16.7, 1.4, -8]);
 await shot('east', [19.5, 3.2, 16], [24.6, 1.4, -8]);
 await shot('stack', [-3, 1.7, 9], [-11.5, 2.6, 0]);              // 攻方视角看叠了两层的 C4 和东移的油桶堆（#337）
 await shot('east-lane', [20, 1.7, 17], [20, 1.5, -15]);         // 攻方视角看收窄后的东路
+await shot('stairs', [22, 1.7, -32], [16.5, 2.2, -22]);              // 东侧外楼梯：从东北角看，北头起步往南上（#341）
+await shot('stairs-south', [22, 1.7, -8], [17, 3, -21]);           // 攻方从东路过来看到的：南头的墙和护墙，看不到楼梯上的人
+await shot('stairs-top', [14, 4.6, -21], [24, 2, -22]);            // 二楼门洞里往外看平台
 await shot('breach', [-14, 1.7, -4], [-7, 3.6, -15.5]);          // 从西南面的地面看炸开的墙角
 await shot('breach-in', [1, 4.6, -19.6], [-6.5, 3.2, -15.5]);    // 二楼大厅往坑看
 await shot('breach-view', [-4.4, 4.6, -16.5], [-13, 0, -2]);      // 坑的东沿往外看（西路）

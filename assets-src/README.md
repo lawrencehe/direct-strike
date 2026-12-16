@@ -50,6 +50,8 @@ assets-src/<分类>/<名字>/
 | `maps/yard/props/tire-*.glb` | `maps/yard/props/tire/` | `build.py`（几种轮胎一个脚本，高模烘法线），入口 `build.sh tire` | `tire-*.glb`（Tripo Studio 网页生成，几百万面）、`*_normal_bake.png`；codex 参考图在 `ref/`（提示词和记录在 `ref/gen/`，原图在 `raw/ref-gen/`） | 同上（#219） |
 | `maps/yard/props/military-truck.glb` | `maps/yard/props/military-truck/` | `build.py`：车身纯脚本建模、烘做旧贴图（#268），破损贴图由 `damage_tex.py` 从 codex 生成的图处理出来（`ref/dmg/`，改了原图才要重跑），篷布从 Tripo 底模里切出来重新烘贴图；入口 `build.sh truck` | `model.glb`（Tripo 四视角整车，任务号见 `tripo.json`，现在只用它的篷布；第一版 `model-v1-54bd7297.glb` / `tripo-v1.json`）；codex 生成的五视图参考图在 `ref/`（提示词和记录在 `ref/gen/`，原图和没选上的在 `raw/ref-gen/`），`sheet.jpeg`、`back-src.jpeg` 是负责人原来的图，`v1-*.png` 是第一版从原图裁的四视角；锈的贴图用 `maps/yard/raw/` 的 Poly Haven 原图 | 车身脚本重新生成；篷布要 `model.glb`，花 Tripo 积分重新生成形状会变（#155、#173） |
 | `maps/yard/textures/`、`env.hdr` | `maps/yard/` | `fetch_textures.py` | Poly Haven 2k 原图 | 脚本自动重新下载 |
+| `maps/outpost/props/outpost-building.glb` | `maps/outpost/building/` | `build.py`（照着 `maps/outpost.json` 里 X70 以后的方块生成主楼、外楼梯、走廊；顶点色做旧、摆贴片，不烘贴图，#340），入口 `maps/outpost/build.sh`；贴片的图由 `decals.sh` 从 codex 原图处理到 `ref/tex/` | codex 原图 `raw/ref-gen/codex/`（`decals.sh` 要用；处理过的 `ref/tex/` 在 git，提示词在 `ref/gen/`）；配色方向和外楼梯的参考图在 `maps/outpost/raw/ref-gen/codex/` | 不需要（`ref/tex/` 够用） |
+| `maps/outpost/textures/` | `maps/yard/` | `fetch_textures.py plaster roofsheet`（和货场的贴图一个脚本，输出到 `assets/maps/outpost/`） | Poly Haven 2k 原图（在 `maps/yard/raw/`） | 脚本自动重新下载 |
 | `weather/rain-dusk/sky.webp` | `weather/` | `fetch_weather.py` | Poly Haven HDRI（本地没留） | 脚本自动重新下载 |
 | `sound/*.mp3` | `sound/` | `build.py`（`blender -b --python`） | `sonniss/`（Sonniss #GameAudioGDC 合集里用到的 33 个 wav，约 70 MB，#264） | `fetch.py` 从镜像重新下载 |
 | `brand/`、`ui/` | —— | 负责人给的图 / 游戏截图 | logo 原图在云盘 `refer/brand/` | —— |
