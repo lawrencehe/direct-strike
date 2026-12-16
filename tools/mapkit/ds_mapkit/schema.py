@@ -57,7 +57,7 @@ BACKDROP_LISTS = {
 
 # 玩法实体（entities）
 ENTITIES = {
-    # y：二楼的出生点（#329，哨所），在 Blender 里把点抬到楼板上就行；backup（备用点）、巡逻点的 role（守位 guard / 入口 entry）插件不认识，放在"其他字段"里原样写回
+    # y：二楼的出生点（#329，哨所），在 Blender 里把点抬到楼板上就行；backup（备用点）、巡逻点的 role（守位 guard / 入口 entry / 走廊路点 approach 和它的 lane，#333）插件不认识，放在"其他字段"里原样写回
     'spawn':      dict(label='出生点', shape='inst', rot='yaw', fields=['x', 'y?', 'z', 'yaw', 'start?', 'fallback?']),
     'nav':        dict(label='巡逻点', shape='inst', rot=None, fields=['x', 'y?', 'z']),
     'rangeSpawn': dict(label='训练场出生点', shape='inst', rot='yaw', fields=['x', 'y', 'z', 'yaw']),

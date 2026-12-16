@@ -1283,7 +1283,7 @@ Game.World = (function () {
     const range = of('rangeSpawn')[0] || { ...start, y: 0 };
     return {
       spawns: spawns.map(pick),
-      navPoints: of('nav').map(({ x, y, z, role }) => ({ x, y: y || 0, z, role: role || null })),   // y：箱顶上的巡逻点（#141），默认地面；role：攻守地图里的守位 guard / 入口 entry（#329）
+      navPoints: of('nav').map(({ x, y, z, role, lane }) => ({ x, y: y || 0, z, role: role || null, lane: lane || null })),   // y：箱顶上的巡逻点（#141），默认地面；role：攻守地图里的守位 guard / 入口 entry（#329）/ 走廊路点 approach，lane 是哪条走廊（#333）
       assault: map.assault || null,   // 攻守地图（#329）：{ defender: 'north' | 'south', hold: { x, z, w, d } 守方要守的范围 }
       rangeSpawn: { x: range.x, y: range.y || 0, z: range.z, yaw: range.yaw || 0 },
       targetLayout: of('target').map(({ x, z, move }) => (move ? { x, z, move } : { x, z })),

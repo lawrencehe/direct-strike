@@ -154,6 +154,7 @@ Game.Bots = (function () {
       this.post = null;                // 守方：现在守的位置（world.navPoints 里 role 是 guard 的点）
       this.postUntil = 0;              // 守到什么时候（mgr.clock）换一个位置
       this.entry = null;               // 攻方：这条命打算从哪个入口进楼（role 是 entry 的点），定了不换
+      this.lane = [];                  // 攻方：去入口前先穿过的走廊路点（role 是 approach 的点，#333），按顺序走，走一个去掉一个
       this.cover = null;               // 正在用的掩体（#223）：{ x, y, z, kind: 'crouch' | 'stand', peek, side, phase: 'go' | 'hide' | 'peek', t, cycles, max }
       this.coverThink = rand(0.5, 1.5); // 多久后考虑一次要不要找掩体
 
@@ -435,6 +436,12 @@ Game.Bots = (function () {
           mx = mz = 0;
         } else if (!this.reachedSpot(Math.hypot(mx, mz))) {
           [mx, mz] = this.steer(this.searchPos.x, this.searchPos.z, this.searchPos.y);   // 绕着掩体走过去（#92），目标在箱顶上就爬梯子上去（#141、#144）
+        } else if (this.flanking && this.onLanePoint()) {
+          // 走廊里的一个路点到了（#333）：去下一个，走完了去入口
+          this.lane.shift();
+          const n = this.lane[0] || this.entry;
+          this.searchPos.set(n.x, n.y || 0, n.z);
+          mx = mz = 0;
         } else if (this.flanking) {
           // 绕到位了（#216）：从这个方向过去
           this.flanking = false;
@@ -630,8 +637,8 @@ Game.Bots = (function () {
         ? this.searchPos.clone() : this.flankPoint(pos);   // 又听到差不多的位置：接着走原来的绕路点，不来回改主意
       // 攻楼的（#329）：要去的地方在楼里、自己还在楼外，先去这条命选定的入口（门、箱顶、楼顶豁口），从那里进
       if (!via && this.role === 'attack' && this.mgr.inHold(pos) && !this.mgr.inHold(this.pos)) {
-        this.entry = this.entry || this.mgr.pickEntry(this);
-        via = this.entry;
+        if (!this.entry) { this.entry = this.mgr.pickEntry(this); this.lane = this.entry ? this.mgr.pickLane(this, this.entry) : []; }
+        via = this.lane[0] || this.entry;   // 先穿走廊（#333），再去入口
       }
       this.state = 'search';
       this.hasIntel = true;
@@ -647,6 +654,10 @@ Game.Bots = (function () {
       }
       const d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
       if (via) this.searchTimer += (d(this.pos, via) + d(via, pos)) * 1.5 / Game.Config.bots.searchSpeed;   // 绕路的时间另算，不然没到就放弃了
+      if (via && via === this.lane[0]) {   // 走廊剩下的路点和出走廊到入口那段也算上（#333）
+        let q = via;
+        for (const n of [...this.lane.slice(1), this.entry]) { this.searchTimer += d(q, n) * 1.5 / Game.Config.bots.searchSpeed; q = n; }
+      }
     }
 
     // 搜索途中看到新的尸体：还去原来的地方，换个方向
@@ -974,8 +985,15 @@ Game.Bots = (function () {
       return true;
     }
 
+    // 现在要去的是不是走廊里的路点（lane 的第一个）
+    onLanePoint() {
+      const n = this.lane[0];
+      return !!n && this.searchPos.x === n.x && this.searchPos.z === n.z;
+    }
+
     // 搜索点算不算查看过了：走到 2 米内，或者 5 米内已经能看清那里（点贴着箱子时走不到正上方）
     reachedSpot(d) {
+      if (this.flanking && this.onLanePoint()) return d < 1;   // 走廊里的路点要真的走进去：隔着墙 2 米内、从缺口看到一眼都不算（#333）
       if (d < 2 && Math.abs(this.pos.y - this.searchPos.y) < 1) return true;   // 搜索点在箱顶、自己在箱子脚下不算到了（#141）
       if (this.flanking && this.searchPos.y > 0.5) return false;               // 绕路点 / 入口在高处（箱顶、楼顶豁口）：要真的上去，不是在底下看到就算（#329）
       if (d > 5) return false;
@@ -1580,6 +1598,25 @@ Game.Bots = (function () {
       let r = Math.random() * w.reduce((a, b) => a + b, 0);
       for (let i = 0; i < l.length; i++) if ((r -= w[i]) <= 0) return l[i];
       return l[l.length - 1];
+    }
+
+    // 攻方去入口前要不要先穿走廊（#333）：地图里 role 是 approach 的巡逻点按 lane 分组，一组是一条走廊。
+    // 只走"比自己离入口更近"的那几个点（已经走过半条的不回头），离入口远的先走；穿走廊的总路程不超过直接去的 laneDetour 倍才考虑，再按 laneUse 的机会决定走不走。
+    // 返回要依次走的点（不走就是空的）
+    pickLane(bot, entry) {
+      const C = Game.Config.bots.assault, d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+      const lanes = {};
+      for (const n of this.world.navPoints) if (n.role === 'approach' && n.lane) (lanes[n.lane] = lanes[n.lane] || []).push(n);
+      const direct = d(bot.pos, entry);
+      let best = [], bestLen = Infinity;
+      for (const k in lanes) {
+        const l = lanes[k].filter((n) => d(n, entry) < direct).sort((a, b) => d(b, entry) - d(a, entry));
+        if (!l.length) continue;
+        let len = d(bot.pos, l[0]) + d(l[l.length - 1], entry);
+        for (let i = 1; i < l.length; i++) len += d(l[i - 1], l[i]);
+        if (len < bestLen) { best = l; bestLen = len; }
+      }
+      return bestLen <= direct * C.laneDetour && Math.random() < C.laneUse ? best : [];
     }
 
     // 玩家身边找块空地站队友：第 i 个队友绕着玩家转一圈找，离玩家 1.6 米上下
