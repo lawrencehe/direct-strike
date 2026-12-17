@@ -64,9 +64,10 @@ Game.Nav = (function () {
     // radius 是留了余量的半径（离墙远一点），support 是 NPC 真实的半径，脚底下踩着什么按它算（见 standAt）
     // ladders：world.ladders（#144），每道梯子连一对上下的边
     // jumpStep：跳得上去的最大高度（比脚底高多少，#223），0 = 不会跳；jumpCost：跳一次当成多走几米
-    constructor(colliders, { cell, radius, height, step, support = radius, ladders = [], jumpStep = 0, jumpCost = 0 }) {
+    // dropSafe / dropCost：往下掉超过 dropSafe 米（会摔伤，#329）当成多走 dropCost 米
+    constructor(colliders, { cell, radius, height, step, support = radius, ladders = [], jumpStep = 0, jumpCost = 0, dropSafe = Infinity, dropCost = 0 }) {
       const t0 = performance.now();
-      Object.assign(this, { cell, radius, height, step, support, jumpStep, jumpCost });
+      Object.assign(this, { cell, radius, height, step, support, jumpStep, jumpCost, dropSafe, dropCost });
       this.jumpLink = new Set();
       // 地面本身（顶面在 0）不算障碍；范围取其余碰撞盒的外包，限制在 ±150 米内
       this.solid = colliders.filter((c) => c.max.y > 0.001).filter((c) => c.max.x - c.min.x < 300 && c.max.z - c.min.z < 300);
@@ -137,7 +138,8 @@ Game.Nav = (function () {
           }
           ok[d] = nb >= 0 && !jump;
           if (nb >= 0) {
-            out.push(nb, cell * (d >= 4 ? Math.SQRT2 : 1) + (jump ? this.jumpCost : 0));
+            // 往下掉超过 dropSafe 米会摔伤（#329）：多算 dropCost 米，有梯子、楼梯就走梯子、楼梯，没别的路照样跳
+            out.push(nb, cell * (d >= 4 ? Math.SQRT2 : 1) + (jump ? this.jumpCost : 0) + (h - this.nh[nb] > this.dropSafe ? this.dropCost : 0));
             if (jump) this.jumpLink.add(id * 1e6 + nb);
           }
         }
@@ -255,8 +257,10 @@ Game.Nav = (function () {
       return best;
     }
 
-    // 从 a 直线走到 b 走不走得通（脚从 a.y 开始，沿途按台阶规则上下）
-    walkable(ax, ay, az, bx, bz) {
+    // 从 a 直线走到 b 走不走得通（脚从 a.y 开始，沿途按台阶规则上下）。
+    // by：b 的高度。给了就要求走到头正好站在这一层——楼板底下能走人的地方（哨所的小楼，#324），
+    // 直线从一楼走到"二楼那个点"的正下方不算走到了，不然拉直会把楼梯那几个拐角抄掉，NPC 走到楼板底下就以为到了
+    walkable(ax, ay, az, bx, bz, by = null) {
       const len = Math.hypot(bx - ax, bz - az);
       const n = Math.max(1, Math.ceil(len / (this.cell * 0.5)));
       let y = ay;
@@ -266,7 +270,7 @@ Game.Nav = (function () {
         if (h === null) return false;
         y = h;
       }
-      return true;
+      return by === null || Math.abs(y - by) < 0.05;
     }
 
     // A*：从 from 到 to 的路径（拉直后的拐角点数组 [{x, y, z}, ...]，最后一个是终点）。走不到返回 null。
@@ -343,7 +347,7 @@ Game.Nav = (function () {
         while (li < pts.length && !pts[li].ladder) li++;
         const last = li < pts.length ? li - 1 : pts.length - 1;
         for (let m = last; m > k; m--) {
-          if (this.walkable(a.x, a.y, a.z, pts[m].x, pts[m].z) && !(avoid && cuts(a, pts[m]))) { far = m; break; }
+          if (this.walkable(a.x, a.y, a.z, pts[m].x, pts[m].z, pts[m].y) && !(avoid && cuts(a, pts[m]))) { far = m; break; }
         }
         out.push(pts[far]);
         a = pts[far];

@@ -1,0 +1,62 @@
+# GitHub 执行机（#284）：GitHub 托管的 macOS（苹果芯片虚拟机，有 Metal 虚拟 GPU），公开仓库不计分钟费。
+# 开发机的 tools/gh/runner.mjs 推一个临时分支 runner/…（当前 worktree 的快照 + 任务说明 .runner.json）触发这里，跑完删掉分支。
+# 不用 workflow_dispatch：它要求工作流先在 main 上，开发分支上改的工作流、测试就用不了。
+# plan 读 .runner.json 定开几台（全套测试拆成几份、比帧率开几台），work 每台跑 tools/gh/job.sh 的一份，tools/out/ 传成附件。
+# 仓库公开：日志和附件别人也看得到。这里只跑测试、截图、测速，不放密钥，不碰开发者模式录的数据。
+name: 执行机
+run-name: ${{ github.event.head_commit.message }}
+on:
+  push:
+    branches: ['runner/**']
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .runner.json
+          sparse-checkout-cone-mode: false
+      - id: p
+        run: |
+          echo "matrix=$(jq -c '[.jobs | to_entries[] | {i: .key, blender: (.value.blender // 0)}]' .runner.json)" >> "$GITHUB_OUTPUT"
+  work:
+    needs: plan
+    name: 第 ${{ matrix.job.i }} 份
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/package-lock.json') }}
+      - name: 装工具和浏览器
+        working-directory: tools
+        run: npm ci --no-audit --no-fund && npx playwright install chromium
+      - name: 装 Blender（只有 mapkit 那份）
+        if: matrix.job.blender == 1
+        run: |
+          brew install --cask blender
+          command -v blender || ln -s /Applications/Blender.app/Contents/MacOS/Blender /opt/homebrew/bin/blender
+          blender --version | head -1
+      - name: 跑
+        run: bash tools/gh/job.sh ${{ matrix.job.i }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-${{ matrix.job.i }}
+          path: tools/out/
+          retention-days: 7
+      - name: 结果
+        run: exit "$(cat tools/out/gh-rc 2>/dev/null || echo 3)"

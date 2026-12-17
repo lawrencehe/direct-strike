@@ -245,6 +245,15 @@
       if (this.audio) this.audio.waveStart();
     },
 
+    // 攻守地图开局（#329）：这一局你是攻还是守
+    roleBanner(role) {
+      const el = $('wave-banner');
+      el.innerHTML = '<div class="strip"></div>' + (role === 'defend' ? stamp('守楼', 'DEFEND') : stamp('攻楼', 'ATTACK', 'gold'));
+      el.className = '';
+      void el.offsetWidth;
+      el.className = 'show';
+    },
+
     waveClear(wave) {
       const el = $('wave-banner');
       el.innerHTML = '<div class="check">' + svg(ICONS.check) + '</div>' + stamp('清空', 'WAVE ' + String(wave).padStart(2, '0') + ' CLEAR', 'clear');

@@ -2,10 +2,11 @@
 //   1. 首次下载：打开网页（首页）请求了哪些文件；点"进入战斗"（对决）又请求了哪些。按文件原大小加起来（线上 gzip 后更小，偏保守），
 //      清单 manifest.json 是现算的，不算
 //   2. 三角面、绘制次数：对决里几个固定机位各画一帧，取最大的（世界 + 手里的枪两遍加起来）
-//   3. 帧率：只在 Mac mini 上查（真 GPU）；开发机、astra 是软件渲染，数字没意义，只打印
+//   3. 帧率：只在 Mac 上查：Mac mini（真 GPU，暂时下线）、GitHub 执行机（虚拟 M1，门槛单独定，#284）；Colab 的 T4 是真 GPU 但 2 核 CPU、数字跳得厉害，只打印（比帧率用 tools/colab/fps.sh，#271）；
+//      开发机、astra 是软件渲染，数字没意义，只打印
 // 上限 = 现在的数 + 一些余量。真要加东西超了预算：先想办法省（压缩、减面、合并绘制），省不下来再和负责人商量调上限，
 // 改了上限写进提交说明（docs/testing.md 的"性能预算"）。
-// 用法（在仓库根目录）：node tools/tests/perf-budget.mjs        Mac 上：tools/mac.sh node tools/tests/perf-budget.mjs
+// 用法（在仓库根目录）：node tools/tests/perf-budget.mjs        在执行机上：tools/run.sh node tools/tests/perf-budget.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -15,12 +16,14 @@ import { startServer, GL_ARGS, ROOT } from '../lib/game-page.mjs';
 // 三角面 54 ~ 56 万、绘制 420 ~ 435 次（最多的是出生点朝中央那个机位）；Mac 上 60 帧（无头浏览器封顶 60）。
 // #224 起量三角面时不算 NPC（见下面），当时实测出生点朝中央 56.8 万（沙袋墙减面后）
 // #238 弹药箱、油桶、手枪 / SG / M4 减面，货斗的货不投阴影：64.5 万 → 38.0 万，上限跟着收紧到 45 万（明细 docs/performance.md）
+// #301 以基础款 M3 / 16 GB 为基准机器：下载 150 MB、三角面 150 万、绘制 1000 次（docs/decisions.md 的"基准机器"）
 const BUDGET = {
   homeKB: 1800,       // 打开网页（到首页能点）下载的总量
-  battleKB: 50000,    // 点"进入战斗"（对决）再下载的总量，含开打后后台预载的其余 NPC 形象。负责人定 50 MB：现在的 FPS 动辄几百 MB，不必卡太紧（#222）
-  tris: 450000,       // 一帧最多多少个三角面（#238 减面后实测 38.0 万，原来上限 65 万）
-  calls: 500,         // 一帧最多多少次绘制
+  battleKB: 150000,   // 点"进入战斗"（对决）再下载的总量，含开打后后台预载的其余 NPC 形象。负责人定 150 MB（#301，原来 50 MB，#222）：是上限不是目标，体积花在值得的地方
+  tris: 1500000,      // 一帧最多多少个三角面。150 万是按基准机器（基础款 M3）定的临时数（#301，原来 45 万）：真机录像在 4K 下 30 万面稳 60 帧，显卡余量没量出来，量过再校准
+  calls: 1000,        // 一帧最多多少次绘制（#301，原来 500）：基准机器上 425 次时每帧 CPU 只用 1.3 毫秒
   macFps: 50,         // Mac mini 上对决里的平均帧率不低于
+  ghMacFps: 10,       // GitHub 执行机（虚拟 M1、和别人共用硬件）上不低于：实测 16.8，机器之间能差 70%，只拦成倍的退步（#284）
 };
 
 let fails = 0;
@@ -101,8 +104,9 @@ const fps = await page.evaluate(() => new Promise((resolve) => {
   requestAnimationFrame(f);
 }));
 const gpu = await page.evaluate(() => { const gl = game.renderer.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : '?'; });
-if (process.platform === 'darwin') check(fps >= BUDGET.macFps, `Mac 上对决平均帧率 ≥ ${BUDGET.macFps}`, { fps, gpu });
-else console.log(`帧率 ${fps}（${gpu}，软件渲染，不查）`);
+const onGh = process.env.GITHUB_ACTIONS === 'true';
+if (process.platform === 'darwin') check(fps >= (onGh ? BUDGET.ghMacFps : BUDGET.macFps), `${onGh ? 'GitHub 执行机' : 'Mac'} 上对决平均帧率 ≥ ${onGh ? BUDGET.ghMacFps : BUDGET.macFps}`, { fps, gpu });
+else console.log(`帧率 ${fps}（${gpu}，${process.env.DS_GPU ? 'Colab，数字跳得厉害' : '软件渲染'}，不查）`);
 
 check(problems.length === 0, '没有报错、没有请求失败', problems.slice(0, 3));
 await browser.close(); server.close();

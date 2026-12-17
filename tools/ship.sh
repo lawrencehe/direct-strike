@@ -3,6 +3,8 @@
 # 流程约定见 docs/workflow.md，Claude Code 里是 /deploy。需要 gh 已登录（gh auth status）。
 # 输出尽量少：每步一行，出错才打印细节。
 #
+# 多个会话同时跑时排队（tools/deploy-lock.sh，#263）：提交完就排队，前面的做完才合并 main、测试、上线。
+#
 # 用法：tools/ship.sh [-v vX.Y] [-m 提交信息文件] [-c 6,27] [--tag] [--no-deploy] [--no-pr] [--live-verify] [--skip-verify] [--skip-tests]
 #   -v vX.Y          发版：把 README.md 标题和 index.html 的 <small> 改成这个版本号
 #   -m 文件          提交信息（首行 "vX.Y：摘要"，版本号必须和 README 一致）。工作区没改动时可省略
@@ -14,7 +16,7 @@
 #                    加了 --tag 时还会建 GitHub Release；同名 Milestone 的 issue 都关了就关掉 Milestone
 #   --live-verify    部署后再用无头浏览器验证线上（慢，约 1 分钟）
 #   --skip-verify    跳过本地 verify（只改了文档时会自动跳过）
-#   --skip-tests     跳过推送前的回归测试（只改了文档时会自动跳过）。只在 Mac 连不上、已经在别处跑过全套时用，跑过的结果写进提交说明
+#   --skip-tests     跳过推送前的回归测试（只改了文档时会自动跳过）。只在 tools/regress.sh 哪台都跑不成、已经在别处跑过全套时用，跑过的结果写进提交说明
 set -euo pipefail
 # SHIP_DIR：要发布的仓库目录，默认是脚本所在的仓库
 cd "${SHIP_DIR:-$(dirname "$0")/..}"
@@ -36,6 +38,7 @@ while [ $# -gt 0 ]; do
 done
 die() { echo "✗ $*"; exit 1; }
 SITE=https://game.lightup.host
+source tools/deploy-lock.sh   # 发布排队锁（#263）
 if [ $PR = 1 ]; then
   gh auth status >/dev/null 2>&1 || die "gh 没登录（gh auth login），或者加 --no-pr 走本地合并"
   REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner) || die "gh 读不到仓库信息"
@@ -74,6 +77,18 @@ else
   echo "✓ 提交 $(git log --oneline -1)"
 fi
 
+# ---- 发布排队（#263）----
+# 上面的提交和本地 verify 各会话可以并行；从这里起（合并 main → 回归测试 → 推送 → 合并 PR → 部署 → tag → 关 issue）一次只能一个。
+# 回归测试也在锁里：测过的就是合并了最新 main、马上要上线的代码，不会被排在前面刚上线的改动绕过去。锁到脚本退出才放
+deploy_lock "ship.sh $CUR（分支 $BR，$(pwd)）" || die "没排上发布队（已经提交，没推送）：前面的发布做完后再跑一次"
+# 并行开发的两个会话可能定了同一个新版本号：排在前面的已经用它发布了（有了 tag），这里停下换号，不然 tag 打不上、线上版本号重复
+if [ $TAG = 1 ]; then
+  git fetch -q --tags origin
+  if OLD=$(git rev-parse -q --verify "refs/tags/$CUR^{commit}") && ! git merge-base --is-ancestor HEAD "$OLD"; then
+    die "版本 $CUR 已经被别的发布用了（tag 在 $(git rev-parse --short "$OLD")）：用 -v 换下一个版本号再跑（已经提交，没推送）"
+  fi
+fi
+
 # ---- 3a. 先把 main 合进分支（#47）----
 # 几个 PR 从同一个旧 main 开出来，前一个上线后，后面的会在版本号和文档登记这几处冲突，GitHub 上合并不了。
 # 只有这几处冲突时自动解决：版本号、status.md 取分支自己的（逐段，不冲突的地方照常合并）。LEDGER_UNION 里的文件两边都留（现在没有）。
@@ -110,19 +125,30 @@ sync_main() {
   echo "✓ 合并 main 进分支，自动解决了：$fixed"
 }
 
-# ---- 3b. 回归测试（#180）：推送前在 Mac mini 上把 tools/tests/ 全跑一遍（含性能预算），不过就不推送 ----
-# 比的是和 origin/main 的差别：只改了文档就跳过。约 4 分钟（含同步）
+# ---- 3b. 回归测试（#180）：推送前把 tools/tests/ 全跑一遍（含性能预算），不过就不推送 ----
+# 在哪跑由 tools/regress.sh 按 tools/runners.conf 定（现在 GitHub 的 Mac 优先，跑不成退 Colab、再退 astra，#271、#284）。GitHub 约 6 分钟（Colab 约 15、astra 约 40 分钟）
+# 比的是和 origin/main 的差别：只改了文档就跳过
 run_tests() {
   git fetch -q origin main
   if [ $SKIPT = 1 ]; then echo "· 跳过回归测试（--skip-tests）"; return 0; fi
   local changed out rc=0
   changed=$(git diff --name-only origin/main...HEAD)   # 先读进变量：pipefail 下 git diff | grep -q 会被 SIGPIPE 误判（#85 同类）
   if [ -z "$changed" ] || ! grep -qvE '^(docs/|\.claude/|.*\.md$)' <<<"$changed"; then echo "· 跳过回归测试（只改了文档）"; return 0; fi
-  out=$(tools/mac.sh node tools/run-tests.mjs 2>&1) || rc=$?
-  if [ $rc = 0 ]; then echo "✓ 回归测试：$(echo "$out" | grep '^回归测试' | sed 's/^回归测试：//')"; return 0; fi
-  echo "$out" | grep -vE '^\[macmini\]|^✓' | tail -30
-  [ $rc = 1 ] && die "回归测试没通过（已经提交，没推送）：修好再跑；完整输出在 tools/out/mac/tests/logs/"
-  die "回归测试没跑成（Mac mini 连不上？退出码 $rc）：在 astra 或本机跑完全套（docs/testing.md）再加 --skip-tests"
+  # 边跑边打印（#281）：每个测试跑完打一行，完整输出存 tools/out/ship-regress.log；以前收进变量跑完才出，Colab 上 15 分钟没动静像卡住了。
+  # 9>&-：不把发布锁的文件描述符传给 regress.sh，它万一留下后台进程也不会一直占着锁（#263）
+  echo "· 回归测试（tools/regress.sh，GitHub 的 Mac 约 6 分钟，退到 Colab 约 15、astra 约 40 分钟），每跑完一个打一行："
+  local log=tools/out/ship-regress.log; mkdir -p tools/out
+  set +e
+  tools/regress.sh 9>&- 2>&1 | tee "$log" \
+    | grep --line-buffered -E '^(✓|✗|·) |^     FAIL|^\[regress\] |^\[gh\] |^\[colab\] (开机|没改|开不了|colab|代码传|环境没|没拿回|没有)|槽位都在用|独占' \
+    | sed -u 's/^/    /'
+  rc=${PIPESTATUS[0]}
+  set -e
+  out=$(cat "$log")
+  local where; where=$(echo "$out" | grep '^\[regress\] 执行机' | tail -1 | sed 's/^\[regress\] //')
+  if [ $rc = 0 ]; then echo "✓ 回归测试：$(echo "$out" | grep '^回归测试' | tail -1 | sed 's/^回归测试：//')（$where）"; return 0; fi
+  [ $rc = 1 ] && die "回归测试没通过（已经提交，没推送）：修好再跑；$where，完整输出在 $log"
+  die "回归测试没跑成（退出码 $rc，GitHub、Colab 和 astra 都不行？）：按 docs/testing.md 的\"回归测试\"排查，在别处跑完全套再加 --skip-tests；输出在 $log"
 }
 
 # ---- 3. 并入 main 并推送（分支也推，分支不删） ----

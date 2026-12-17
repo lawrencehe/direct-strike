@@ -1,0 +1,11 @@
+Generate ONE image with your built-in image generation tool and save it as spray-red.png. Square 1:1.
+Subject: SIX separate hand-sprayed RED spray-paint markings, freehand with an aerosol can (rough, hurried, not stencilled, not a font), on a pure flat WHITE background (#FFFFFF) with no texture at all. Arranged in a loose 3 columns x 2 rows grid with wide clean white gaps; no marking touches another marking or the image edge:
+1) the words KEEP OUT in rough capital letters, with paint runs dripping down from the letters;
+2) the word DANGER with a rough underline;
+3) a large crude arrow pointing right;
+4) the words NO ENTRY;
+5) a big rough X inside a hand-sprayed circle (a search marking);
+6) the text A-02 written large.
+Paint colour: dark slightly brownish blood-red, like old aerosol paint faded by sun, NOT bright pink. Uneven coverage, soft overspray halo around strokes, some drips running downward, a few strokes thinning out and fading. Only red paint on white, nothing else: no wall, no surface texture, no shadows.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border.
+If you have no image generation tool, say so and stop; do not draw it with code.

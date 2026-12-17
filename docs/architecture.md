@@ -112,6 +112,17 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
 ## 各系统要点
 
 - **碰撞**（`physics.js`）：只有轴对齐方块。玩家和 NPC 都是"分轴移动 + 自动上台阶"，台阶上限 `player.stepHeight`。
+- **子弹穿透**（#102，`ballistics.js`，数值在 `config.penetration` 和各枪的 `penetration`）：挡人（`colliders`）、挡子弹（`shootables`）是两套，子弹只看后者。
+  玩家（`weapon.fire`）和 NPC（`Manager.fireRay`）开枪都走 `Ballistics.trace`：射线和所有物体的交点从近到远过一遍，打到人（判定盒、靶子）就停；
+  **打中人时头优先**（#326，`Ballistics.preferHead`，玩家和 NPC 的子弹都用）：判定盒是挂在骨头上的方块，NPC 举枪、跑动时上身前倾，躯干和手臂的盒子会挡在头的盒子前面一截（从背后看最明显，特种兵站着有三成）。
+  所以不是"碰到的第一个盒子算数"：同一条射线只要还穿过同一个人的头部判定盒，就按爆头算，弹着点也取头上那一点。头部判定盒的大小没有因此变大，背面、蹲着时头露得少，本来就难打一些。
+  打到东西按 `enter + 厚度 × perMeter` 扣穿透力，扣得起就穿过去，扣不起就停。打中人时伤害 × 剩下的穿透力 / 枪的穿透力（`mul`；NPC 那边人和墙分开算，用 `powerAt(距离)`）。
+  **厚度**：从入口沿射线往前一个物体直径，再反着对这一个物体打一条射线，碰到的第一个面就是出口——代理方块（`proxyMat`）只有正面，正着打碰不到背面；双面的网反着打碰到同一个面，厚度 0。
+  非凸的东西（轮胎圆环）这样量会把中间的空当也算进去，偏厚，反正都是打不穿的 solid。
+  **分类**：`userData.pen`（`world.js` 的 `register(mesh, { pen })`，或按材质 `penOf`：木头 `wood`、油桶漆 `barrel`）；地面 `ground`；镂空材质（铁丝网、伪装网）自动 `net`；其余 `solid`，只有擦边几厘米能过。
+  看不见的代理方块没有材质，加新道具要打得穿就得登记 `pen`（油桶的圆柱代理就是这样）。弹药箱堆用木头材质画兜底方块，但负责人定按实心算，写了 `pen: 'solid'`。
+  打穿的东西入口、出口都调 `weapon.addDecal`（出口用反向射线那个交点，弹孔、尘土落在背面）；NPC 的子弹没有弹孔，和以前一样。
+  NPC 的视线（`hasLineOfSight`）和手雷的遮挡**没改**：打得穿的油桶、铁丝网照样挡 NPC 视线、挡爆炸。
 - **爬梯子**（#144，`player.js` 的 `climbLadder`，参数在 `config.ladder`）：梯子不是碰撞盒，是 `world.ladders` 里的判定范围（梯子中线左右 `halfWidth`、离箱壁 `reach` 内、脚底在底和"顶 - `topMargin`"之间），身体中心进了范围就挂上，没有重力。
   手感照 CS（Source 引擎的算法）：想走的方向按视线算（含上下），朝箱壁走的那部分换成往上，再加上视线本身的上下分量，所以平视按 W 往上、往下看超过 45° 按 W 往下、S 反过来；
   横向分量照走，挪出梯子宽度就掉下去。站在地上往下 / 往后就是正常走路。爬的时候身体往箱壁贴（离箱壁半径 + 2 厘米）。
@@ -145,7 +156,7 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   出生保护：`player.protect` / `bot.protect` 是剩余秒数，`bots.protectTime()` 按模式给（对决、波次 `spawnProtect.time`，小队对战 `spawnProtect.squad.time`），
   玩家 `reset(秒数)` 时设（`protectMax` 记总时长，盾牌的倒计时环用），NPC 构造时设，各自 `update` 里扣。
   小队对战里还有三条（#191）：走出无敌范围（出生点周围 `spawnProtect.squad.radius` 米；NPC 的中心是 `bot.home`——这条命实际出生时站的位置，开局错开过的按错开后的算，#202；玩家是 `player.spawn`）就清零，在 `Manager.update` 的小队分支里查；
-  扔雷也清零（玩家 `weapon.onThrow`，NPC `startThrow`）；玩家跳起来（离地、往上的速度超过 1）、NPC 自己跳（`bot.jumped`，#223）也清零，同样在小队分支里查（跳起来眼睛能越过出生点的沙袋墙）；保护中的人是"幽灵"（`Manager.ghost(a)`）——
+  扔雷也清零（玩家 `weapon.onThrow`，NPC `startThrow`）；玩家跳起来（离地、往上的速度超过 1）、NPC 自己跳（`bot.jumped`，#223）也清零，同样在小队分支里查（跳起来眼睛能越过出生点的砖墙）；保护中的人是"幽灵"（`Manager.ghost(a)`）——
   身体半透明（`model.setGhost(opacity)`，只改这个 NPC 自己克隆的材质 `flashMats`，枪的材质是共用的不动），子弹穿过去（玩家的 `shootables` 里没有它，`fireRay` 跳过它，挡不了队友的子弹），
   NPC 不把它当目标（`foesOf(a, true)` 去掉幽灵，`currentFoe` 也不再盯着）。幽灵的个数变了 `Manager` 调 `onChange` 刷新 `shootables`。
   无敌范围画成出生点上的一根光柱（#203，`bots.js` 的 `SpawnField`，参数 `spawnProtect.squad.field`）：`Manager.updateFields` 给每个幽灵（玩家和 NPC）在它的中心立一根、不跟人走，
@@ -185,11 +196,27 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   - 雷不撞丢雷者自己（`collisionBoxes(owner)`），飞行和预演都一样：NPC 出手点离身体中心只有 0.38 米，不排除的话某些朝向雷会卡在自己手上。
 - **NPC**：`bots.js` 是状态机 AI（巡逻 → 发现 → 交火），`character.js` 负责模型、动画、持枪姿势、判定盒和死亡；
   死亡时 `character.die(hit)` 创建 `ragdoll.js` 的布娃娃。
+- **摔伤**（#329，`config.fall`，`Game.Physics.fallDamage`）：玩家和 NPC 各记一个 `fallTop`——离地以来脚底到过的最高处，落地时按 `fallTop − 落地高度` 算：`safeHeight`（2.5 米）以内不掉血，超过了掉 `baseDamage + 每米 perMeter`、封顶 `maxDamage`，
+  并且 `landSlow` 秒内走得慢（`slowMul`）、玩家不能跳、镜头往下一沉；最少剩 1 点血，摔不死（所以不用管击杀归谁）。挂在梯子上、NPC 爬梯子时 `fallTop` 跟着脚底走，不算摔；出生保护中不掉。
+  2.5 米是照着"中央平台 1.4 + 一跳 1.05 = 2.45 不掉、集装箱顶 2.6 掉"定的。**把人直接挪到别处的代码（测试里的 `place`、出生）要同时把 `fallTop` 设成新的高度**，不然落地时按旧的高度算一次摔伤；`spawnBot`、`player.respawn` 已经设了。
+- **攻守地图**（#329，地图文件写了 `assault` 的，现在是哨所；参数在 `config.bots.assault`）：只在小队对战里起作用，`Manager.roleOf(team)` 按"这一队的 HOME 是不是 `assault.defender` 那一头"给 `'defend'` / `'attack'`，NPC 出生时记在 `bot.role`；哪队在哪头本来就是每局随机，所以玩家是攻是守也随机。
+  - **守方**：没有"楼里有敌人"的线索时不出去找人——`engage()` 转到 `guard()`，挑一个守位（`pickPost`：`role: guard` 的巡逻点里队友没占的；有楼外的线索就在离线索最近的 `postNear` 个里挑），巡逻分支带着走过去站住，朝楼外张望（有线索多看线索那边），守 `postTime` 秒换一个。
+    `startSearch(pos)` 里 `pos` 在 `assault.hold` 之外就改成 `takePost(pos)`（听到楼外枪声、被楼外的人打、丢了视线都走这里），在楼里照常去搜；交战中目标在楼外就不往前追（`fwd = 0`）。楼被占了、从中路重生的守方照样往守位走，路上碰见人就打，等于从外面往回打。
+  - **攻方**：照常 `engage()`（听枪声、看队友、记忆、推算出生点——推算出来的就是楼里的出生点）；要去的地方在 `hold` 里、自己还在外面时，`startSearch` 先把这条命选定的入口当绕路点（`pickEntry`：`role: entry` 的点按权重随机，近的多、要爬的少、队友选了的少），到了再进去。
+    入口在高处（外楼梯的平台、豁口的墙头）时 `reachedSpot` 要真的站上去才算到，不然在底下看见那个点就算到了、不会去爬。
+    **穿走廊**（#333）：选入口时顺便 `pickLane(bot, entry)`——地图里 `role: approach` 的点按 `lane` 分组，一组是一条走廊；只取"比自己离入口更近"的点（在走廊中段出生的不回头），离入口远的先走；穿走廊的总路程不超过直接去的 `laneDetour` 倍、再按 `laneUse` 的机会才走，结果记在 `bot.lane`。
+    `startSearch` 的绕路点先是 `lane[0]`，搜索分支里到一个去掉一个、换下一个，走完才去入口（一直是 `flanking`）。走廊路点要走进 1 米内才算到（`onLanePoint`）：平常"2 米内 / 5 米内看得见"的判断隔着墙、从缺口看一眼就算到了，等于没进走廊。
+  - **队友不跟人**：`leaderOf()` 在攻守地图上返回 null，队友按自己的角色打；开局队友各占一个自家的出生点（`startSquad`），玩家也在自家的点里随机挑。
+  - **出生点带高度和备用**（`world.js` 的 `points`）：`spawns[i]` 是 `{ id, x, y, z, yaw, backup }`，二楼的点 `y = 3`。`isFree`、`spawnSeen`、"有队友站着"都按这个高度算（楼上楼下同一个平面位置不算占了），NPC 出生后把 `pos.y` 设上去。
+    `pickSquadSpawn` 分三档挑：自家的点 → 自家的备用点 → 中路的点；`squadSize` 的上限按两头里正式的点（不算备用）少的那头 − 1。
 - **阵营和小队对战**（#187，参数在 `config.squad`）：玩家 `player.team = 0`，每个 NPC 有 `bot.team`。对决、波次里 NPC 都是 1 队；小队对战里还有和玩家同队的队友 NPC。
   - **NPC 打谁**：`Manager.foesOf(a)` 是 a 对方队里活着的玩家和 NPC。`perceive` 在看得见的敌人里挑最近的当 `bot.foe`，正在打的那个距离打 `targetStick` 折（别的近很多才换，不来回甩），换目标也要重新反应一下；
     开枪、追击、推算位置、丢雷、枪口抬高都对着 `foe`（`currentFoe()`：盯着的死了就换最近的）。NPC 有和玩家同名的 `position / velocity / height / horizontalSpeed() / getBox()`，眼睛位置用 `Manager.eyeOf`，
     所以 AI 不用分目标是玩家还是 NPC。`seesPlayer` 这个名字沿用下来，意思是"看得见目标"。对决和波次里敌人只有玩家，行为和以前一样。
-  - **子弹**：`fireRay` 先找墙，再看先打到谁——玩家（一个碰撞盒，按高度分部位）或对方 NPC 的判定盒（`aliveMeshes(keep)`，按判定盒的部位算伤害，`hit.attacker` 是开枪的 NPC）。同队的穿过去。
+  - **子弹**：`fireRay` 先用 `Ballistics.trace` 算墙（打得穿的穿过去，停在打不穿的上，#102），再看先打到谁——玩家（一个碰撞盒，按高度分部位）或对方 NPC 的判定盒（`aliveMeshes(keep)`，按判定盒的部位算伤害，`hit.attacker` 是开枪的 NPC），伤害按飞到那里剩下的穿透力打折。同队的穿过去。
+  - **隔墙扫射**（#102，`tryWallbang`，参数 `bots.wallbang`，概率 `wallbangChance` 随战术）：交战中刚看不见目标（`perceive` 里"丢失视线、不是自己躲掩体"那一支），推算他在哪（`guessPlayer(lead)`，胸口偏下），
+    用同一个 `trace` 从眼睛打过去：中间隔着东西、全打得穿、剩下 `minPower` 以上，就进 `bot.wallbang`，站着朝那一点点射 `time` 秒（`shoot` 瞄 `wallbang.pos`，散布乘 `spreadMul`），完了 `endWallbang` 去搜。
+    瞄的是推算的位置，对方挪开就打空；又看见了、听到新动静（`startSearch`）就停。打不穿（集装箱、沙袋……）的照旧直接去搜。
     玩家的 `shootables` 里不放队友的判定盒（`refreshShootables`），所以玩家打不到队友。NPC 开枪时对方的 NPC 听得见（`hear(pos, src)`），玩家开枪只有敌方 NPC 听得见。
   - **手雷**：`grenades.explodeFrag` 跳过 `bots.friendly(丢雷的人, 被炸的人)` 为真的（小队对战、`friendlyFire` 关着、同队、不是自己），自己的雷照样炸自己；对决和波次照旧（波次里 NPC 的雷还会炸到别的 NPC）。闪光不分敌我。
   - **被打的反应**：`takeDamage` 看 `hit.attacker`（没写时 `byBot` 以外都算玩家），是敌人就警觉、转头去找他，自己人的雷不算。
@@ -262,7 +289,10 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
     以前踩的面也按加了余量的半径算，窄台阶（以前集装箱的钢楼梯，每级只深 0.35，#141）上会以为站在高一级上，算出一步跨不上去的路，NPC 走下台阶撞箱子。一个格点可以有几层（地面、平台顶上），节点是 (列, 行, 高度)；
     只保留从地面走得到的节点（加上梯子顶上的箱顶），边是有方向的（能从平台、箱顶边上掉下去，只能走楼梯、爬梯子上来），斜着走要两个直角方向都通（不切墙角）。
     **梯子**（#144）：格子连不上竖直的梯子，每道梯子在"梯子脚下"（离箱壁 0.65 米的地面节点）和"箱顶上梯子那头"（往里 0.55 米）之间加一对边，代价按高度 × 2 + 1 算（平路绕得过去就不爬），记在 `ladderLink`。
-    `findPath` 给经过梯子的那个点（梯子另一头）带上 `ladder`、`climb`（1 往上 / -1 往下）；拉直时不越过梯子、也不越过梯子前面那个点。从箱顶下来 A* 多半直接从箱沿跳下去（掉下去的边更便宜），这和玩家一样。
+    `findPath` 给经过梯子的那个点（梯子另一头）带上 `ladder`、`climb`（1 往上 / -1 往下）；拉直时不越过梯子、也不越过梯子前面那个点。
+    **拉直要核对楼层**（#324）：`walkable(a, b, by)` 沿直线一步步按台阶规则走，给了 `by` 就要求走到头正好站在 b 那一层。哨所的小楼楼板底下能走人，
+    不核对的话"从一楼直线走到二楼那个点的正下方"也算走得通，楼梯那几个拐角被抄掉，NPC 走到楼板底下就停住（货场的平台、箱顶底下站不了人，所以以前没暴露）。
+    **往下跳有代价**（#329）：落差超过 `fall.safeHeight`（会摔伤）的边多算 `bots.nav.dropCost` 米，所以从箱顶、二楼下来有梯子、楼梯就走梯子、楼梯，没有别的路照样跳（以前掉下去的边最便宜，NPC 多半直接从箱沿跳）。
     **跳**（#223）：一步跨不上去、但比脚底高不超过 `bots.jump.maxStep`（0.75）的东西（轮胎、两层弹药箱）可以跳上去：建格子时直的四个方向走不上去就按 `jumpStep` 再试一次，
     跳上去的边多算 `jump.cost` 米（绕两步过得去的不跳），记在 `jumpLink`，`findPath` 给落脚的点带 `jump`；拉直时 `walkable` 按台阶规则查，自然不会越过它。跳下来和走下平台边一样，不用跳。
     隔离墩 0.85 米跳不上去，照样绕开。
@@ -346,9 +376,31 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
 
 - **用了 PBR 贴图的方块不能共用几何体。** `world.js` 的 `tileUV` 按每个物体的尺寸改写 UV（真实尺寸铺贴图），材质的 `userData.tile` 记一张贴图覆盖几米；
   新造型要用 PBR 材质时也要调 `tileUV`，否则一个面只铺一张、纹理随物体大小拉伸（#50）。
+- **平铺的底和污渍贴片是按材质名给 glb 的材质改着色**（`world.js` 的 `addTiled`、`stainMaterial`，#301）：`loadAssets` 下载完后按 `Config.graphics.tiled.materials`、`stainMaterials` 里的材质名找。
+  `addTiled` 在 `onBeforeCompile` 里加世界坐标的三向采样，改的是模型里那一份材质，`placeModel` 克隆出来的物体共用它；之后要是 `material.clone()`（像油桶换漆色那样），克隆的材质要自己再调一次。
+  `stainMaterial` 把材质整个换成相乘的 `MeshBasicMaterial`：相乘是在做完色调映射的画面上乘的，所以它自己不做色调映射、不吃雾；`placeModel` 看 `userData.stain` 不让它投影子。
+  平铺的贴图可以挪（`tiled.offset`，米）：砖缝要落在砖墙墙头的台阶上；颜色可以按地面材质给，也可以按 glb 的材质名单独给（`tiled.tint`）。平铺是按世界坐标贴的，砖这种有方向的图案只适合 90° 倍数摆放的东西。
+- **文字贴片**（`world.js` 的 `labelMaterial`、`setContainerLabel`，#301）：集装箱箱号、卡车门上的白字是 glb 里单独的面片（材质名在 `Config.graphics.labelMaterials`），用单独一张高清的字图。几个坑：
+  **图只当透明度用，颜色由材质给**——压缩成 WebP 以后全透明的像素颜色是黑的，照着图的颜色画，字的边上会混进一圈黑，所以 `labelMaterial` 把着色里取贴图的那句换成只取透明度；
+  面片是半透明的（不写深度），离表面 2.5 毫米，不投影子（`placeModel`、`placeNode` 里半透明的贴片都不投）；不要加 `polygonOffset`——卡车门上的弹孔贴片在表面外 3 毫米，要压在字上面，加了偏移字会盖到弹孔的卷边上；
+  集装箱所有箱子共用一个模型，箱号靠挪 UV 区分：`setContainerLabel` 按箱号克隆一份贴片的几何、把大字那几个面的 UV 往下挪几行（行高和箱号表在贴片节点的 `userData.ds`），规格小字那一行不挪；
+  `addContainer` 给模型换颜色贴图时要跳过贴片的材质（不然箱号贴片被换成箱子的颜色图）。
+  建模那头（`lib.py` 的 `conform_decal`）：表面不是平的（瓦楞、压筋），贴片是把表面的面抄一份、裁到字的范围、往外推出来的，不是一块平板；字图和掉漆用 ImageMagick 在最终分辨率上生成（`worn_text`）。
+  glb 压缩时名字不同但内容一样的材质会被合并（平台的台子和楼梯都成了 `platform_base`），点名要按压缩后的名字。
+- **贴片和顶点色的几个坑**（#301，中央平台 `build.py`）：
+  相乘的污渍图白底必须是纯白，否则贴片的矩形会显出来；贴片和墙、贴片和贴片不能在同一个平面上（会闪），按层错开 1 ~ 4 毫米，搭接的两片再错开半毫米；
+  **只错开距离不够，叠在一起的两层还要按层给深度偏移**（#313）：污渍贴片带 `polygonOffset` -1（防它和墙闪），这个偏移斜着看时会放大，
+  压在它上面的标记贴片（模板字、漆带、弹坑）不跟着偏就会被污渍盖住、一闪一闪（BAY 07 的 "Y07" 在熏黑那片上忽明忽暗）。
+  现在按层排：污渍 -1 < 标记 -2（`Config.graphics.markMaterials`）< 弹孔 -4，新加一层贴片要排进这个顺序、材质名登记进配置（名字带 decal / spray / stain 而没登记的，测试会报），测试 `tools/tests/decal-layers.mjs`；
+  贴片要按墙面露出来的范围裁（UV 跟着裁），不然悬在倒角外面；顶点色只有顶点上有值，大平面要先切成网格（`Part.grid`）才记得住深浅变化；
+  Blender 脚本里新建的物体要先 `view_layer.update()`，`matrix_world` 才是对的（没更新时按世界坐标算的高度全错，而且不报错）；
+  导出顶点色要给 glTF 导出器传 `export_vertex_color='ACTIVE'`（`lib.export_glb(vcol=True)`），栏杆、钢架烘焙时留下的顶点色不能带出去。
 - **Poly Haven 的接口拒绝 Python 默认的 User-Agent（403）**，`fetch_textures.py` 用 curl 取（#50）。
+- **道具的建模脚本跑不成时不能把成品删了**（#301 踩过）：`props/build.sh` 原来先删 `assets/` 里的 glb 再压缩，Blender 那一步失败（新 worktree 里没有 `raw/` 的底模、脚本报错）就只剩删除。
+  现在砖墙、卡车先看中间产物在不在，不在就报错退出、旧模型不动；新 worktree 要重烘卡车先 `tools/drive.sh pull maps/yard/props/military-truck`。
+  `container.py` 读地图要从 `layout.objects` 取（地图格式 v2，#115；脚本在那之后一直没重跑过，#301 才发现）。脚本在跑的时候不要改 `build.sh`（bash 是边读边执行的）。
 - **同一个道具模型摆很多份用 `InstancedMesh`**（`world.js` 的 `instanced`，卡车货斗里的货，#155）：每个实例的矩阵要乘上网格在模型里的 `matrixWorld`（压缩过的 glb 靠节点变换还原顶点）；
-  r149 的 `InstancedMesh` 按原网格的包围球做视锥剔除，摆远了会被错剔，要 `frustumCulled = false`；`userData.prop` 别写成 `ammoCrate` / `drum`，`map-props.mjs` 按它数地图里的道具。
+  r149 的 `InstancedMesh` 按原网格的包围球做视锥剔除，摆远了会被错剔，要 `frustumCulled = false`；`userData.prop` 别写成 `ammoCrate` / `drum`，`map-props.mjs` 按它数地图里的道具（整堆的弹药箱是 `ammoPile`、出生点砖墙是 `brickWall`，#283）。
 
 - **枪模场景的光很亮。** 无贴图的非金属件亮度大约被放大 10 倍，所以 `gunmodel.js` 里的颜色看起来都很暗：
   想要屏幕上的某个颜色，把线性值除以 10 再填。文件里有注释。

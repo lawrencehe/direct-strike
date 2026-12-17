@@ -1,0 +1,9 @@
+Generate ONE image with your built-in image generation tool and save it as brick-plaster.png. Square 1:1.
+Subject: FOUR separate remnants of old grey-white lime plaster / cement render that are still clinging to a wall after most of the render has fallen off, on a pure flat magenta background (#FF00FF), in a 2 x 2 grid with wide magenta gaps; none touches another or the image edge. Each one is seen straight on and shows ONLY the plaster itself, as if the patch had been lifted off the wall: NO bricks, NO wall, NO surface behind it; everything that is not plaster is pure magenta, including holes inside a patch where the plaster has fallen out. The plaster is old, dirty and opaque: pale grey to off-white with yellowish and grey dirt, hairline cracks, small chips, a slightly thicker broken edge. The outline of each patch is very ragged and irregular with bays, peninsulas and a few small detached crumbs nearby (never rectangular, never round, no straight edges).
+1) a large sprawling patch, wider than tall, with two holes in it;
+2) a tall narrow patch, like what is left along a crack;
+3) a medium blob with a deeply notched edge and several crumbs around it;
+4) a few small scattered flakes close together.
+All four clearly different in shape and size.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border, no text.
+If you have no image generation tool, say so and stop; do not draw it with code.

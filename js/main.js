@@ -20,6 +20,7 @@ Game.Main = (function () {
   let game = null;      // startGame 的结果（也挂在 window.game 上）
   let loading = null;   // 正在下载、创建游戏的 Promise
   let mapId = null;     // 地图素材目录名（assets/maps/<mapId>/）
+  let mapDirs = [];     // 这张地图要下载的素材目录：自己的加上另外借的（#340，world.js 的 assetDirs）
 
   function fail(err, text) {
     console.error(err);
@@ -34,6 +35,7 @@ Game.Main = (function () {
     const local = Game.DevLog.useLocalMap();   // 开发者模式里载入的本地地图（#115）
     const mapData = await Game.World.loadMapData(Game.Config.map);
     mapId = mapData.id || Game.Config.map;     // 地图素材目录按地图文件里的 id 找，本地地图也能用 yard 的模型
+    mapDirs = Game.World.assetDirs(mapData, Game.Config.map);
     const input = new Game.Input($('game'));
     const audio = new Game.Audio();
     const hud = new Game.Hud();
@@ -81,7 +83,7 @@ Game.Main = (function () {
       //    本地缓存里有的不算。别的枪和形象进了游戏再在后台下载（startGame 末尾）
       const npcModel = npc ? Game.Character.paths()[Math.floor(Math.random() * Game.Character.paths().length)] : null;
       const files = [
-        `maps/${C.map}.json`, ...A.under(`assets/maps/${mapId}/`), ...Game.World.weatherDirs().flatMap(A.under),
+        `maps/${C.map}.json`, ...mapDirs.flatMap(A.under), ...Game.World.weatherDirs().flatMap(A.under),
         C.weapons.rifle.model, C.weapons.pistol.model, C.weapons.arms.model, ...A.under(C.audio.samples.dir), npcModel,
         mode === 'squad' ? C.squad.iff.model : null,   // 队友的识别灯（#190）
       ].filter(Boolean);
@@ -257,6 +259,12 @@ function startGame(mapData, { input, audio, hud, ui }) {
     };
   }
 
+  // 摔伤（#329）：没有攻击者，不出受击方向，只刷新血条、枪一沉、哼一声
+  player.onFall = (amount) => {
+    hud.setHealth(player.health, Game.Config.player.maxHealth);
+    weapon.onHurt(amount);
+    audio.hurt('player', amount / Game.Config.player.maxHealth);
+  };
   player.onDamage = (amount, fromPos) => {
     hud.setHealth(player.health, Game.Config.player.maxHealth);
     hud.showDamage(fromPos, amount);

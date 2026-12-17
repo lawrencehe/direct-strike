@@ -1,0 +1,9 @@
+Generate ONE image with your built-in image generation tool and save it as impacts.png. Square 1:1.
+Subject: FOUR separate groups of bullet damage in an old off-white plastered brick wall, on a pure flat magenta background (#FF00FF), in a 2 x 2 grid with wide magenta gaps; none touches another or the image edge. Each group shows ONLY the damage, as if lifted off the wall: irregular craters where the plaster is blown off (pale grey broken plaster edge, a little dull red brick or grey mortar visible at the bottom of the deeper ones, a small dark hole in the centre of some), with short cracks radiating out. Around each crater only a very thin fringe of plaster, then pure magenta; the gaps between craters of one group are magenta too.
+1) a diagonal string of five small pockmarks from a burst of automatic fire;
+2) one big crater about 25 cm across with a chunk of brick knocked out, plus two small ones;
+3) a tight cluster of three medium craters, partly merged;
+4) seven scattered small shrapnel nicks of different sizes.
+Craters irregular, never perfectly round. Colours muted, dusty, aged: brick dull dark red, not bright orange.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border, no text.
+If you have no image generation tool, say so and stop; do not draw it with code.

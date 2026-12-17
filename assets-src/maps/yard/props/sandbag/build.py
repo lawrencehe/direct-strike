@@ -1,5 +1,6 @@
 # ============================================================
 # 战场沙袋墙：TripoSG 生成的几种袋子，按"下宽上窄、随手垒"的样子堆成墙（#132，原来的整齐砌法见 #98）
+# #283 试过脚本建的"枕头"袋子压缝砌，负责人看了觉得太圆润、假，回到这套；颜色压深、显得脏（顶点色那一步）
 #   blender -b --factory-startup --python assets-src/maps/yard/props/sandbag/build.py
 #   调试时 TEX=1024 跑得快；PREVIEW=1 只出预览不烘 AO
 #
@@ -479,12 +480,13 @@ for name, (ob, w) in walls.items():
     tint = []
     for b in w.shown:
         t = rng.random()
-        c = Vector((1.0, 0.97, 0.9)).lerp(Vector((0.86, 0.82, 0.76)), t) * U(0.84, 1.06)
-        if rng.random() < 0.12:
-            c *= 0.78
+        # 颜色压深、偏褐（#283 负责人两次要"再深一点、做旧"）：整体只剩麻布贴图的三成亮、偏褐（顶点色乘在线性空间，压得少了在亮的麻布上看不出来），四分之一的袋子受潮发黑
+        c = Vector((0.36, 0.32, 0.25)).lerp(Vector((0.27, 0.24, 0.18)), t) * U(0.8, 1.04)
+        if rng.random() < 0.25:
+            c *= 0.7
         zb = float(b['co'][:, 2].min())
-        low = max(0.0, 1 - zb / 0.35)                     # 贴地的那几层沾泥土，更暗更褐
-        c = c.lerp(Vector((0.6, 0.5, 0.38)), 0.5 * low)
+        low = max(0.0, 1 - zb / 0.5)                      # 贴地的那几层沾泥土，更暗更褐
+        c = c.lerp(Vector((0.42, 0.34, 0.25)), 0.65 * low)
         tint.append(c)
     vbag = [0] * len(me.vertices)
     bag_attr = me.attributes['bag'].data
@@ -521,11 +523,10 @@ def export(objs, path):
 # 地图里再叠两道 0.9 的墙，游戏里退回两段普通的墙
 # 0.9 米的 len_2 / len_3 / len_4 和 1.5 米的 len_3_h15 也没用了（#224：掩体统一成 1.2 米的下蹲掩体），同样照垒不导出。
 # 地图里再放 0.9 / 1.5 的沙袋墙，游戏里退回方块；要用就从这里去掉、重新生成
-UNUSED = {'len_4_tall', 'len_2', 'len_3', 'len_4', 'len_3_h15'}
+UNUSED = {'len_4_tall', 'len_2', 'len_3', 'len_4', 'len_3_h15', 'len_5_h20'}   # len_5_h20：出生点换成砖墙了（#283）
 objs = [ob for name, (ob, _) in walls.items() if name not in UNUSED]
 export(objs, os.path.join(lib.OUT, 'sandbag-triposg.glb'))
-export([walls['len_5_h20'][0]], os.path.join(lib.OUT, 'sandbag-h20-preview.glb'))   # 单独给负责人看新墙
-place = {'len_3_h12': (-3, 3), 'len_4_h12': (3, 3), 'len_5_h20': (0, -5)}
+place = {'len_3_h12': (-3, 3), 'len_4_h12': (3, 3)}
 for ob in objs:
     ob.location = (*place[ob.name], 0)
 export(objs, os.path.join(lib.OUT, 'sandbag-triposg-preview.glb'))

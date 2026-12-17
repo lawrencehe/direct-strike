@@ -164,6 +164,22 @@ Game.UI = class UI {
     img.addEventListener('error', () => img.classList.add('missing'));
     img.src = `${Game.Config.ui.mapPreview}${Game.Config.map}.webp`;
     $('map-name').textContent = this.world.mapName;
+    // 选地图（#324）：可选的在 config.js 的 maps。游戏场景一个页面只建一次，所以选了就存下来、刷新页面
+    const maps = Object.entries(Game.Config.maps);
+    const pick = $('map-pick');
+    pick.hidden = maps.length < 2;
+    for (const [key, label] of maps) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.dataset.key = key;
+      b.classList.toggle('on', key === Game.Config.map);
+      b.addEventListener('click', () => {
+        if (key === Game.Config.map) return;
+        Game.Settings.set('map', key);
+        location.reload();
+      });
+      pick.appendChild(b);
+    }
 
     // 天气 / 时段（#77）：存进设置，main.js 收到变化后换场景
     const weather = $('weather-pick');
@@ -457,8 +473,8 @@ Game.UI.MODES = {
   },
   // 小队对战（#187）：规则在 config.squad 和 bots.js 的 Manager
   squad: {
-    title: '小队对战', en: 'SQUAD', sub: '带一名 NPC 队友打 2v2', npc: true,
-    desc: '你带一名 NPC 队友对阵两名 NPC，队友打不到、手雷也不炸。队友的击杀算我方，先到指定击杀数的一队获胜。',
+    title: '小队对战', en: 'SQUAD', sub: '带 NPC 队友打小队战', npc: true,
+    desc: '你带 NPC 队友对阵一队 NPC（货场 2v2；哨所 3v3，一队守楼、一队攻楼，攻守每局随机），队友打不到、手雷也不炸。队友的击杀算我方，先到指定击杀数的一队获胜。',
     tags: () => [`${Game.UI.squadSize()}v${Game.UI.squadSize()}`, `对手 · ${Game.UI.levelName()}`, `先到 ${Game.Config.duel.winScore} 杀`, `阵亡 ${Game.Config.squad.respawnDelay} 秒重生`],
     goal: (k) => `我方先拿到 ${Game.Config.duel.winScore} 次击杀（队友的也算）。身上有绿灯、头顶有绿色箭头的是队友，打不到他；敌人身上什么标记都没有；出生在出生点按 ${k('quickBuy')} 一键买主武器。`,
   },

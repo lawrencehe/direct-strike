@@ -18,12 +18,12 @@
 | `docs/performance.md` | 三角面和阴影的开销、每类资产的面数标准、减面的做法和坑、还没做的优化（`tools/tri-report.mjs`） |
 | `docs/devmode.md` | 开发者模式：真机录帧数据和画面、上传、分析 |
 | `docs/tools.md` | 工具链安装和用法、开发机限制 |
-| `docs/macmini.md` | Mac mini 执行机：常驻连接、OSS 中转和密钥、体检（`tools/mac.sh doctor`）、出问题怎么办 |
+| `docs/macmini.md` | Mac mini 执行机（暂时下线）：常驻连接、OSS 中转和密钥、体检（`tools/mac.sh doctor`）、出问题怎么办 |
 | `docs/ui.md` | 界面流程、全屏规则、玩家设置、视觉规范 |
 | `docs/maps.md` | 地图格式（布局层、玩法实体、编号、网格坐标） |
 | `docs/blender-maps.md` / `docs/blender-lessons.md` | Blender 地图工具（负责人在 Blender 改地图 → 游戏里试玩 → 上传）；给负责人的 Blender 课 |
 | `docs/deploy.md` | 线上架构、发布、回滚 |
-| `docs/game-references.md` | 可参考的开源游戏：联网、手感数值、1v1 地图（只参考设计，不抄代码和素材） |
+| `docs/game-references.md` | 可参考的游戏：开源游戏（联网、手感数值、1v1 地图）和试玩测评过的网页商业游戏（产品形态）；只参考设计，不抄代码和素材 |
 | `docs/art-sources.md` | 美术参考图、CC0 模型和材质的来源，授权规则 |
 
 ## 运行
@@ -34,17 +34,22 @@
 ## 开发工具
 
 - 工具链在 `tools/`，安装用 `tools/setup.sh`。
-- 做负责人指定的 issue 用 `/issue`，验证用 `/verify`，模型用 `/glb`，图片用 `/img`，骨骼动画用 `/rig`，AI 生成底模用 `/tripo`，地图用 `/map`，提交推送部署一条龙用 `/deploy`，回滚和线上排查用 `/rollback`，分析真机录像用 `/analyze`，Mac mini 体检、OSS 密钥、连不上或变慢用 `/macmini`。命令和参数速查见 `docs/tools.md`。
-- 改完代码或资源要先跑 `/verify`，玩法逻辑的改动再写针对性测试（`docs/testing.md`）。全套回归测试是 `tools/mac.sh node tools/run-tests.mjs`（含性能预算），`ship.sh` 推送前自动跑，不过不上线。
+- 做负责人指定的 issue 用 `/issue`，验证用 `/verify`，模型用 `/glb`，图片用 `/img`，骨骼动画用 `/rig`，AI 生成底模用 `/tripo`，地图用 `/map`，提交推送部署一条龙用 `/deploy`，回滚和线上排查用 `/rollback`，分析真机录像用 `/analyze`，Mac mini（暂时下线）体检、OSS 密钥、连不上或变慢用 `/macmini`。命令和参数速查见 `docs/tools.md`。
+- 改完代码或资源要先跑 `/verify`，玩法逻辑的改动再写针对性测试（`docs/testing.md`）。全套回归测试是 `tools/regress.sh`（含性能预算），`ship.sh` 推送前自动跑，不过不上线。
   **发现新问题就补测试**：修 bug 时判断能不能用脚本自动复现，能就补一条检查（先失败、修好后通过），不能就在 PR 里说明、开 `待确认`（`docs/testing.md` 的"回归测试"，#180）。
-- 这台机器没有 GPU：截图和报错可信，帧率不可信。**浏览器验证和测试默认放到 Mac mini 上跑**（`tools/mac.sh node tools/verify.mjs`，真 GPU，大文件经阿里云 OSS 中转，#176），开发机的 CPU 留给写代码；
-  Mac 能不能用、慢在哪先 `tools/mac.sh doctor`（`/macmini`，`docs/macmini.md`，#233）；Mac 连不上时退到 astra（`tools/astra.sh …`，新加坡、没有 GPU，#158），都不行再在本机跑（`docs/tools.md`）；影响性能的改动（模型、贴图、特效、渲染、每帧逻辑）发版前在 Mac mini 上和 `main` 比一次帧率（`docs/workflow.md`）。真机上的帧率、动画和手感问题，让负责人用游戏里的开发者模式录下来上传，
+- 这台机器没有 GPU：截图和报错可信，帧率不可信。**浏览器验证和测试放到执行机上跑，默认用哪台只写在 `tools/runners.conf`**（#271，`docs/tools.md` 的"执行机怎么选"），开发机的 CPU 留给写代码：
+  verify、截图、单个测试用 `tools/run.sh node tools/…`（现在是 astra，新加坡、没有 GPU，#158）；全套回归测试用 `tools/regress.sh`（GitHub 托管的 macOS 优先，跑不成退 Colab 的 T4、再退 astra，#284）；
+  影响性能的改动（模型、贴图、特效、渲染、每帧逻辑）发版前用 `tools/fps.sh` 和 `main` 比一次（GitHub 的 Mac，跑不成退 Colab，`docs/workflow.md`）。Mac mini 暂时下线，恢复后只改 `runners.conf`。
+  执行机只跑测试，发布（合并、部署、打 tag）一直在开发机上。
+  **GitHub 执行机只用免费的**（负责人定，#284）：免费时 Claude 自己决定用不用；发现要付费（仓库不再公开、要用收费规格的机器、GitHub 记了计费时长）就停下，**负责人同意后才继续**（`docs/tools.md` 的"GitHub 执行机"）。
+  真机上的帧率、动画和手感问题，让负责人用游戏里的开发者模式录下来上传，
   再用 `/analyze <编号>`（`tools/devlog/analyze.mjs`）看报告、曲线和视频帧（`docs/devmode.md`）。
 
 ## 约定
 
 - **分支：可以开分支开发，开发完建 PR 并入 `main`，从 `main` 部署。** 分支也推到远端，本地和远端都不删除，保留历史。详见 `docs/workflow.md`。
   用户说"deploy"（或"commit push & deploy""部署""上线"，都是一个意思：部署就意味着前面的提交、推送、合并都要走到）时用 `/deploy`（`tools/ship.sh`）一次完成：提交 → 推送分支 → 建 PR（`Closes #N`）并在 GitHub 上合并 → 从 `main` 部署 → 线上检查 → tag 和 Release。
+  **开发、测试可以多个会话并行，发布必须排队**（#263）：`ship.sh` / `deploy.sh` 用全机共用的发布锁一个一个来（`tools/deploy-lock.sh`），别的会话在发布就等着，不要绕开它手动合并 `main` 或部署（`docs/workflow.md` 的"开发、测试并行，发布排队"）。
 - **GitHub 管进展**：需求、bug、待确认、想法都开 Issue，一个版本一个 Milestone，合并走 PR。仓库是公开的，不往 GitHub 贴录下的数据、密码、玩家信息。
   **Claude 在 GitHub 上用机器账号 `primorigin`**（负责人是 `lawrencehe`），负责人说"给 primorigin 处理"和"给 Claude 处理"一样，配置见 `docs/tools.md`。
   **开 issue 只是记录**；负责人在会话里说"ISSUE51 / #51 / 做 51"才做那一条，用 `/issue` skill 走完接手 → 开发 → PR 待验收 → 上线，Claude 不自己挑 issue（`docs/workflow.md`）。

@@ -99,6 +99,99 @@ Game.World = (function () {
   // 开局前全部下载好，build 时直接用；下载失败就退回 textures.js 画的贴图，游戏照常能玩。
   const loaded = { surfaces: {}, env: null, models: {}, containerDiff: {} };
 
+  // 平铺的底（#301）：大平面的道具（水泥台、楼梯）不烘整面的大图，给它的材质加一段着色，
+  // 颜色和凹凸用地面那套可平铺的材质（surf = loaded.surfaces 里的一种），按世界坐标从 x / y / z 三个方向各贴一次、
+  // 按面朝向混合（triplanar），所以和模型怎么展 UV 无关，清晰度也和面有多大无关。
+  // 模型自己只带顶点色（做旧：墙根返潮、踩暗、积灰、AO，three.js 自动乘上去）和贴片。参数在 Config.graphics.tiled。
+  function addTiled(mat, surf, tile, tint, offset) {
+    if (mat.userData.tiled) return;
+    mat.userData.tiled = true;
+    const T = Game.Config.graphics.tiled;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.tiledMap = { value: surf.diff };
+      sh.uniforms.tiledNor = { value: surf.nor };
+      sh.uniforms.tiledTint = { value: new THREE.Color(tint) };
+      sh.uniforms.tiledParams = { value: new THREE.Vector2(1 / tile, T.normal) };
+      sh.uniforms.tiledOffset = { value: new THREE.Vector3(...(offset || [0, 0, 0])) };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTiledPos;\nvarying vec3 vTiledNrm;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          {
+            mat4 tm = modelMatrix;
+            #ifdef USE_INSTANCING
+              tm = modelMatrix * instanceMatrix;
+            #endif
+            vTiledPos = (tm * vec4(transformed, 1.0)).xyz;
+            vTiledNrm = mat3(tm) * objectNormal;
+          }`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          uniform sampler2D tiledMap;
+          uniform sampler2D tiledNor;
+          uniform vec3 tiledTint;
+          uniform vec2 tiledParams;    // 1 / 铺多少米, 凹凸强度
+          uniform vec3 tiledOffset;    // 贴图挪多少米（砖缝要对上墙头缺砖的台阶）
+          #if __VERSION__ >= 300
+            #define TILED_SAMPLE(t, uv, dx, dy) textureGrad(t, uv, dx, dy)
+          #else
+            #define TILED_SAMPLE(t, uv, dx, dy) texture2D(t, uv)
+          #endif
+          varying vec3 vTiledPos;
+          varying vec3 vTiledNrm;`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          vec3 tP = (vTiledPos + tiledOffset) * tiledParams.x;
+          vec3 tW = pow(abs(normalize(vTiledNrm)), vec3(6.0));
+          // 平的面几乎只有一个方向有分量：不到 2% 的方向不采样（墙面、台面每个像素从 6 次采样降到 2 次，#301）。
+          // 分支里采样要自己给贴图坐标的变化率（分支外面先算好），不然分支边界上选错清晰度、出一条线
+          tW *= step(vec3(0.02), tW);
+          tW /= tW.x + tW.y + tW.z;
+          vec3 tDx = dFdx(tP), tDy = dFdy(tP);
+          vec3 tCol = vec3(0.0);
+          if (tW.x > 0.0) tCol += tW.x * TILED_SAMPLE(tiledMap, tP.zy, tDx.zy, tDy.zy).rgb;
+          if (tW.y > 0.0) tCol += tW.y * TILED_SAMPLE(tiledMap, tP.xz, tDx.xz, tDy.xz).rgb;
+          if (tW.z > 0.0) tCol += tW.z * TILED_SAMPLE(tiledMap, tP.xy, tDx.xy, tDy.xy).rgb;
+          diffuseColor.rgb *= tiledTint * tCol;`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          {
+            // 三个方向的切线空间法线各自摆回世界坐标的偏移量（u、v 对着哪两根世界轴就偏到哪两根上），再转到视图空间加在法线上
+            vec3 tN = vec3(0.0);
+            if (tW.x > 0.0) { vec2 t = TILED_SAMPLE(tiledNor, tP.zy, tDx.zy, tDy.zy).xy * 2.0 - 1.0; tN += tW.x * vec3(0.0, t.y, t.x); }
+            if (tW.y > 0.0) { vec2 t = TILED_SAMPLE(tiledNor, tP.xz, tDx.xz, tDy.xz).xy * 2.0 - 1.0; tN += tW.y * vec3(t.x, 0.0, t.y); }
+            if (tW.z > 0.0) { vec2 t = TILED_SAMPLE(tiledNor, tP.xy, tDx.xy, tDy.xy).xy * 2.0 - 1.0; tN += tW.z * vec3(t.x, t.y, 0.0); }
+            normal = normalize(normal + (viewMatrix * vec4(tN, 0.0)).xyz * tiledParams.y);
+          }`);
+    };
+    mat.customProgramCacheKey = () => 'tiled';
+    mat.needsUpdate = true;
+  }
+
+  // 污渍贴片（#301）：glb 里点了名的材质换成"和底下相乘"的材质。贴图是白底的污渍（白 = 不变），
+  // 所以看不出面片的矩形边，底下水泥的纹理也透得出来；不受光照（底下已经算过了），不投影子、不写深度。
+  // 相乘是在已经做完色调映射的画面上乘的，所以这个材质自己不做色调映射，也不吃雾（地图小，雾在这个距离上几乎没有）
+  function stainMaterial(mat) {
+    const m = new THREE.MeshBasicMaterial({
+      name: mat.name, map: mat.map, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false,
+      toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    });
+    m.userData.stain = true;
+    return m;
+  }
+
+  // 文字贴片（#301）：集装箱的箱号、卡车门上的白字原来烘在整个道具的大图里，一个字只有三十来个像素高，近看是锯齿。
+  // 现在是贴在表面外 2.5 毫米的面片，用单独一张高清的字图。图只管透明度（哪里有漆），漆的颜色是材质的颜色（Config.graphics.labelMaterials）：
+  // 压缩成 WebP 以后全透明的地方颜色是黑的，照着图的颜色画，字的边上会有一圈黑。不投影子。
+  // 不加 polygonOffset：卡车门上的弹孔贴片在表面外 3 毫米，比字靠外半毫米，弹孔要压在字上面（字被打穿了），加了偏移字会盖到弹孔的卷边上。
+  function labelMaterial(mat, color) {
+    if (mat.userData.label) return;
+    mat.userData.label = true;
+    mat.color.set(color).convertSRGBToLinear();
+    mat.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\n  diffuseColor.a *= texture2D( map, vUv ).a;\n#endif');
+    };
+    mat.customProgramCacheKey = () => 'label';
+    mat.needsUpdate = true;
+  }
+
   // 道具模型（#50）：地图文件的 models 列出 物体类型 → glb（相对 assets/maps/<地图>/），
   // 有模型的类型用模型显示，碰撞和子弹仍按原来的方块（看不见的碰撞盒），所以换模型不影响走位、NPC 和地图检查。
   // 没下载成功就退回方块，游戏照常能玩。
@@ -108,24 +201,37 @@ Game.World = (function () {
     });
   }
 
+  // 一张地图用到的素材目录（#340）：自己的 assets/maps/<id>/，加上它另外借的。
+  // 借别人整套素材的地图（哨所的 id 是 yard）自己多出来的东西放 assets/maps/<另一个名字>/，免得被借的那张图也跟着多下载：
+  // surfaces 里写成 { tile, dir: '<名字>' }，models 里写成 '../<名字>/props/xxx.glb'
+  function assetDirs(map, name) {
+    const dirs = new Set([`assets/maps/${map.id || name}/`]);
+    for (const v of Object.values(map.surfaces || {})) if (v && v.dir) dirs.add(`assets/maps/${v.dir}/`);
+    for (const f of Object.values(map.models || {})) { const m = /^\.\.\/([^/]+)\//.exec(f); if (m) dirs.add(`assets/maps/${m[1]}/`); }
+    return [...dirs];
+  }
+
   async function loadAssets(name, map) {
     const dir = `assets/maps/${name}/`;
-    await Game.Assets.prefetch(Game.Assets.under(dir));   // 整个地图目录先读进内存（本地缓存有就不下载，#85）
+    const at = (f) => (/^\.\.\//.test(f) ? 'assets/maps/' + f.slice(3) : dir + f);   // '../outpost/…' → assets/maps/outpost/…
+    await Game.Assets.prefetch(assetDirs(map, name).flatMap(Game.Assets.under));   // 整个地图目录先读进内存（本地缓存有就不下载，#85）
     const texLoader = new THREE.TextureLoader();
-    const tex = (file, srgb) => texLoader.loadAsync(dir + file).then((t) => {
+    const tex = (file, srgb) => texLoader.loadAsync(file).then((t) => {
       if (srgb) t.encoding = THREE.sRGBEncoding;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = 8;
       return t;
     });
-    const jobs = Object.entries(map.surfaces || {}).map(async ([key, tile]) => {
+    const jobs = Object.entries(map.surfaces || {}).map(async ([key, v]) => {
+      const tile = v && v.tile !== undefined ? v.tile : v;
+      const d = v && v.dir ? `assets/maps/${v.dir}/` : dir;
       const [diff, nor, rough] = await Promise.all([
-        tex(`textures/${key}_diff.webp`, true), tex(`textures/${key}_nor.webp`), tex(`textures/${key}_rough.webp`),
+        tex(`${d}textures/${key}_diff.webp`, true), tex(`${d}textures/${key}_nor.webp`), tex(`${d}textures/${key}_rough.webp`),
       ]);
       loaded.surfaces[key] = { diff, nor, rough, tile };
     });
     for (const [type, file] of Object.entries(map.models || {})) {
-      jobs.push(loadGLB(dir + file).then((m) => { loaded.models[type] = m; }));
+      jobs.push(loadGLB(at(file)).then((m) => { loaded.models[type] = m; }));
     }
     // 集装箱每种颜色一张颜色贴图（几何、法线、粗糙度共用），文件名 container_<颜色>_diff.webp，和 glb 放一起
     if (map.models && map.models.container) {
@@ -148,6 +254,24 @@ Game.World = (function () {
     }
     for (const r of await Promise.allSettled(jobs)) {
       if (r.status === 'rejected') console.warn('地图材质加载失败，退回程序生成的贴图：', r.reason);
+    }
+    // 道具模型的材质（#301）：贴图的各向异性过滤调高（GLTFLoader 默认是 1，斜着看的面会糊）；
+    // 配置里点了名的材质换成平铺的底（addTiled）或污渍贴片（stainMaterial）；手喷字这类半透明贴片排在污渍后面画
+    const G = Game.Config.graphics, T = G.tiled;
+    for (const m of Object.values(loaded.models)) {
+      m.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const mat = o.material;
+        // 标记贴片（#313）压在污渍贴片上面：两层只隔 1.5 毫米，污渍带着 -1 的深度偏移（斜着看时偏得更多），
+        // 标记不跟着偏的话斜看、远看会被污渍盖住、一闪一闪。分层靠偏移量排：污渍 -1 < 标记 -2 < 弹孔 -4
+        if (G.markMaterials.includes(mat.name)) { mat.polygonOffset = true; mat.polygonOffsetFactor = mat.polygonOffsetUnits = -2; }
+        for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) if (t) t.anisotropy = G.propAnisotropy;
+        const key = T.materials[mat.name];
+        if (key && loaded.surfaces[key]) addTiled(mat, loaded.surfaces[key], T.tile[key] || 1, T.tint[mat.name] || T.tint[key] || 0xffffff, (T.offset || {})[key]);
+        if (G.labelMaterials[mat.name] !== undefined) labelMaterial(mat, G.labelMaterials[mat.name]);
+        if (G.stainMaterials.includes(mat.name)) { o.material = stainMaterial(mat); o.renderOrder = 1; }
+        else if (mat.transparent) o.renderOrder = 2;
+      });
     }
   }
 
@@ -176,11 +300,27 @@ Game.World = (function () {
     const animated = [];   // 每帧需要更新的东西（尘埃、云）
 
     // ---------- 工具 ----------
-    function register(mesh, { collide = true, shoot = true } = {}) {
+    // pen：子弹穿透时算哪一类（#102，config.penetration.materials）；不写就按材质猜（penOf），猜不出是 solid
+    function register(mesh, { collide = true, shoot = true, pen = null } = {}) {
       mesh.updateMatrixWorld();
       if (collide) colliders.push(new THREE.Box3().setFromObject(mesh));
-      if (shoot) shootables.push(mesh);
+      if (shoot) {
+        const p = pen || penOf(mesh.material);
+        if (p) mesh.userData.pen = p;
+        shootables.push(mesh);
+      }
       return mesh;
+    }
+
+    // 材质 → 穿透类别（#102）：木头、油桶漆打得穿，其余（水泥、沙袋、铁皮…）按 solid；镂空的网 ballistics.js 自己认
+    function penOf(m) {
+      for (const [name, mat] of Object.entries(mats)) if (mat === m) return penOfName(name);
+      return null;
+    }
+    function penOfName(name) {
+      if (name === 'wood') return 'wood';
+      if (/^barrel/.test(name || '')) return 'barrel';
+      return null;
     }
 
     // y 指物体底部高度
@@ -273,7 +413,8 @@ Game.World = (function () {
       obj.rotation.y = rotY;
       obj.traverse((o) => {
         if (!o.isMesh) return;
-        o.castShadow = o.receiveShadow = true;
+        o.castShadow = o.receiveShadow = !o.material.userData.stain;      // 污渍贴片不投影子（#301）
+        if (o.material.userData.label) o.castShadow = false;             // 文字贴片也不投（离表面 2.5 毫米，投了底下发黑）
         if (materialFor) o.material = materialFor(o.material);
       });
       scene.add(obj);
@@ -444,12 +585,69 @@ Game.World = (function () {
       return ds || { move: 0.6, shoot: [[0, 0.9, 0.6, parseFloat(node.name.split('_')[1]) || 3]] };
     }
 
+    // 套一层组摆模型节点：压缩过的 glb 靠节点自己的位移和缩放还原顶点坐标，不能直接改节点的 position
+    function placeNode(node, x, y, z, rot, prop) {
+      const obj = new THREE.Group();
+      obj.userData.prop = prop;
+      obj.add(node.clone());
+      obj.position.set(x, y, z);
+      obj.rotation.y = rot;
+      // 污渍贴片（相乘）不投不接影子；半透明的贴片（手喷字、砖墙的弹坑和抹灰）贴着墙，不投影子（#301）
+      obj.traverse((m) => {
+        if (!m.isMesh) return;
+        m.receiveShadow = !m.material.userData.stain;
+        m.castShadow = !m.material.userData.stain && !m.material.transparent;
+      });
+      scene.add(obj);
+      return obj;
+    }
+    const nodeDs = (node) => (typeof node.userData.ds === 'string' ? (node.userData.ds = JSON.parse(node.userData.ds)) : node.userData.ds);
+
+    // 弹药箱堆（#283）：assets-src/maps/yard/props/ammo-box/build.py 码好的整堆模型，按节点名（o.pile）取。
+    // line_a / line_b 是地上的下蹲掩体（2.2 × 0.76、高 1.2，A1、A2），deck_a / deck_b 是中央平台台上南北两沿的（4.6 长、高 1.2）。
+    // 堆的规则"可以乱、不能透"（docs/maps.md 的"掩体和障碍物"）：碰撞是每个箱子一个方块（userData.ds.boxes，[x, 底, z, 宽, 高, 深]），
+    // 和画面一致。rot 只认 90° 的倍数（方块不转）
+    function ammoPile(o) {
+      const y0 = o.y || 0, rot = o.rot || 0, c = Math.cos(rot), s = Math.sin(rot), turn = Math.abs(s) > 0.5;
+      const M = loaded.models.ammoPile, node = M && M.getObjectByName(o.pile);
+      const at = (x, z) => [o.x + x * c + z * s, o.z - x * s + z * c];
+      if (!node) {
+        const [w, h, d] = /^deck/.test(o.pile) ? [4.6, 1.2, 0.76] : [2.2, 1.2, 0.76];
+        return addBox(turn ? d : w, h, turn ? w : d, o.x, y0, o.z, mats.wood, { pen: 'solid' });   // 弹药箱堆打不穿（#102）
+      }
+      for (const [x, y, z, w, h, d] of nodeDs(node).boxes) {
+        const [wx, wz] = at(x, z);
+        addProxy(turn ? d : w, h, turn ? w : d, wx, y0 + y, wz);
+      }
+      placeNode(node, o.x, y0, o.z, rot, 'ammoPile');
+    }
+
     // 集装箱：alongZ=false 时长边沿 x 轴。y 指底部高度（叠放时传 C_H）
     const containerModelMats = {};
+    // 箱号（#301）：模型里的箱号贴片按图集第一行排 UV，每个箱子按自己的箱号把大字那几个面的 UV 往下挪几行
+    // （行高、箱号表、规格小字从哪一行开始在贴片节点的 userData.ds 里，container.py 的 build_labels 写的）。同一个箱号共用一份几何
+    const containerLabelGeos = {};
+    function setContainerLabel(mesh, label) {
+      const ds = nodeDs(mesh), row = ds.labels.indexOf(label);
+      if (row <= 0) return;                       // 第一行不用挪；图集里没有的箱号就用第一行的
+      if (!containerLabelGeos[row]) {
+        const g = mesh.geometry.clone(), src = g.attributes.uv, ry = mesh.material.map.repeat.y, oy = mesh.material.map.offset.y;
+        const uv = new Float32Array(src.count * 2);
+        for (let i = 0; i < src.count; i++) {
+          const v = src.getY(i);
+          uv[i * 2] = src.getX(i);
+          uv[i * 2 + 1] = v * ry + oy < ds.fixed - 1e-4 ? v + row * ds.row / ry : v;
+        }
+        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        containerLabelGeos[row] = g;
+      }
+      mesh.geometry = containerLabelGeos[row];
+    }
     function addContainer(x, y, z, alongZ, color, label) {
       if (loaded.models.container) {
         const c = color.slice(1).toLowerCase();
         const mat = (base) => {
+          if (base.userData.label) return base;      // 箱号贴片用自己的材质
           if (!containerModelMats[c]) {
             containerModelMats[c] = base.clone();
             if (loaded.containerDiff[c]) containerModelMats[c].map = loaded.containerDiff[c];
@@ -458,7 +656,8 @@ Game.World = (function () {
         };
         // 门朝哪头按位置定，同一排的箱子不会全朝一个方向
         const flip = (Math.round(x * 7 + z * 13 + y) & 1) ? Math.PI : 0;
-        placeModel('container', x, y, z, (alongZ ? Math.PI / 2 : 0) + flip, mat);
+        const obj = placeModel('container', x, y, z, (alongZ ? Math.PI / 2 : 0) + flip, mat);
+        obj.traverse((o) => { if (o.isMesh && o.material.userData.label && label) setContainerLabel(o, label); });
         const w = alongZ ? C_W : C_L, d = alongZ ? C_L : C_W;
         return addProxy(w, C_H, d, x, y, z);
       }
@@ -500,7 +699,8 @@ Game.World = (function () {
     Object.assign(sun.shadow.camera, { left: -sr, right: sr, top: sr, bottom: -sr, near: 5, far: 140 });
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.02;
-    scene.add(sun);
+    sun.target.position.set(map.yard.x || 0, 0, map.yard.z || 0);   // 阴影范围以场地中心为中心（#324）
+    scene.add(sun, sun.target);
 
     // 云：积云贴在远处、低仰角的一圈，越低的越偏地平线的暖灰色；高处再挂几条淡淡的卷云
     const cloudTexes = [0, 1, 2].map((v) => T.cloud(v));
@@ -554,13 +754,18 @@ Game.World = (function () {
     ground.position.y = -0.02;
     ground.receiveShadow = true;
     scene.add(ground);
+    ground.userData.pen = 'ground';   // 地面打不穿（#102）
     shootables.push(ground);
     colliders.push(new THREE.Box3(new THREE.Vector3(-200, -1, -200), new THREE.Vector3(200, 0, 200)));
 
+    // 沥青场地：中心默认在原点，往一边扩的地图写 yard.x / yard.z（#324）
+    const yardX = map.yard.x || 0, yardZ = map.yard.z || 0;
     const yard = plane(map.yard.w, map.yard.d, mats.asphalt);
     yard.rotation.x = -Math.PI / 2;
+    yard.position.set(yardX, 0, yardZ);
     yard.receiveShadow = true;
     scene.add(yard);
+    yard.userData.pen = 'ground';
     shootables.push(yard);
 
     // 水泥浇筑区（地图的 pads；yard 现在没有，#248）
@@ -577,6 +782,7 @@ Game.World = (function () {
       pad.position.set(x, 0.004, z);
       pad.receiveShadow = true;
       scene.add(pad);
+      pad.userData.pen = 'ground';
       shootables.push(pad);
     }
 
@@ -599,7 +805,7 @@ Game.World = (function () {
       const most = Math.max(0, ...Object.values(Game.Config.weather.presets).map((p) => p.extraPuddles || 0));
       for (let i = 0; i < most; i++) {
         const w = 0.6 + rnd() * 1.6;
-        const m = puddle((rnd() - 0.5) * (map.yard.w - 3), (rnd() - 0.5) * (map.yard.d - 3), w, w * (0.4 + rnd() * 0.4), rnd() * Math.PI);
+        const m = puddle(yardX + (rnd() - 0.5) * (map.yard.w - 3), yardZ + (rnd() - 0.5) * (map.yard.d - 3), w, w * (0.4 + rnd() * 0.4), rnd() * Math.PI);
         m.visible = false;
         extraPuddles.push(m);
       }
@@ -680,7 +886,9 @@ Game.World = (function () {
           return;
         }
         if (o.shoot === false) return addBlocker(w, h, d, x, y, z);
-        addProxy(w, h, d, x, y, z);
+        const p = penOfName(o.material);   // 木头、油桶的代理方块打得穿（#102）
+        const m = addProxy(w, h, d, x, y, z);
+        if (p) m.userData.pen = p;
       },
       container(o) { addContainer(o.x, o.y || 0, o.z, o.alongZ, o.color, o.label); },
       // 集装箱外挂的直梯（#144）：x、z 是梯子中线贴着箱壁的点，rot 绕竖轴转（0 时梯子在箱壁的北面，即箱壁在梯子的 +z 一侧），
@@ -756,7 +964,7 @@ Game.World = (function () {
         if (!loaded.models.drum) return addCylinder(0.3, 0.9, o.x, 0, o.z, material(o.material));
         const drum = placeModel('drum', o.x, 0, o.z, (o.x * 2.3 + o.z * 1.7) % (Math.PI * 2), (m) => drumMaterial(m, o.material));
         drum.userData.paint = o.material;
-        addCylinder(0.3, 0.9, o.x, 0, o.z, proxyMat);
+        addCylinder(0.3, 0.9, o.x, 0, o.z, proxyMat, { pen: 'barrel' });   // 油桶打得穿（#102）
       },
       // 倒着的油桶：子弹打圆柱，挡人用方块。y 是桶身最低点的高度（码两层时上层写 0.6，#224），rot 是桶轴在水平面上的转角（不写 0.4），
       // material 是漆色（同 barrel，不写红色）
@@ -767,6 +975,7 @@ Game.World = (function () {
         lying.position.set(o.x, y0 + 0.3, o.z);
         lying.castShadow = lying.receiveShadow = !loaded.models.drum;
         scene.add(lying);
+        lying.userData.pen = 'barrel';   // 油桶打得穿（#102）
         shootables.push(lying);
         // 挡人的方块：转过角度的桶身（长 0.9、粗 0.6）在水平面上的外框
         const c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry));
@@ -792,31 +1001,10 @@ Game.World = (function () {
       // 一堆弹药箱（Tripo 模型，#98）：三层台阶，底层 2 × 3、中层 2 × 2、顶上 1 个，占地约 1.24 × 1.02、高约 1 米。
       // alongZ 时整堆转 90°。碰撞是每层一个看不见的方块（挡人挡子弹），没加载上模型就把这些方块用木头材质画出来
       // layers 只码几层（#224：码两层 0.68 米，是跳得上去的障碍物）
-      // cover: true 是下蹲掩体（#248）：同一个箱子模型拉成长条大木箱（像步枪箱），码成一格大（Config.props.crateCover）的实心方堆，
-      // 两层各 3 个并排、上层转 90° 压着下层的缝；每堆只有 6 个箱子，比原来 11 个小箱子面数还少。碰撞是整堆一个方块
+      // 写了 pile 的是脚本码好的整堆（#283，A1、A2 和中央平台台上的下蹲掩体），见上面的 ammoPile；yard 里的弹药箱现在都是这种
       ammoCrates(o) {
+        if (o.pile) return ammoPile(o);   // #283：脚本码好的整堆（A1、A2 和中央平台台上）
         const L = 0.6, D = 0.33, H = 0.34, gap = 0.02;
-        if (o.cover) {
-          const { size: S, height: CH } = Game.Config.props.crateCover;
-          if (!loaded.models.ammoCrate) return addBox(S, CH, S, o.x, 0, o.z, mats.wood);
-          addProxy(S, CH, S, o.x, 0, o.z);
-          const cols = 1, rows = 3, cl = (S - gap * (cols - 1)) / cols, cd = (S - gap * (rows - 1)) / rows, ch = CH / 2;
-          let n = 0;
-          for (let k = 0; k < 2; k++) {
-            const turn = (k === 1) !== !!o.alongZ;
-            for (let c = 0; c < cols; c++) {
-              for (let r = 0; r < rows; r++) {
-                const lx = (c - (cols - 1) / 2) * (cl + gap), lz = (r - (rows - 1) / 2) * (cd + gap);
-                const [x, z] = turn ? [o.x + lz, o.z - lx] : [o.x + lx, o.z + lz];
-                const jit = ((n * 7919) % 13 - 6) * 0.004;
-                const m = placeModel('ammoCrate', x, k * ch, z, (turn ? Math.PI / 2 : 0) + ((n * 5) % 3 === 0 ? Math.PI : 0) + jit);
-                m.scale.multiply(new THREE.Vector3(cl / L, ch / H, cd / D));
-                n++;
-              }
-            }
-          }
-          return;
-        }
         const layers = [
           { cols: 2, rows: 3 },
           { cols: 2, rows: 2 },
@@ -828,7 +1016,7 @@ Game.World = (function () {
         layers.forEach(({ cols, rows }, k) => {
           const w = cols * L + (cols - 1) * gap, d = rows * D + (rows - 1) * gap, y = k * H;
           const [bw, bd] = o.alongZ ? [d, w] : [w, d];
-          if (!loaded.models.ammoCrate) return addBox(bw, H, bd, o.x, y, o.z, mats.wood);
+          if (!loaded.models.ammoCrate) return addBox(bw, H, bd, o.x, y, o.z, mats.wood, { pen: 'solid' });   // 弹药箱装满了弹药，按实心算（#102）
           addProxy(bw, H, bd, o.x, y, o.z);
           for (let c = 0; c < cols; c++) {
             for (let r = 0; r < rows; r++) {
@@ -841,6 +1029,22 @@ Game.World = (function () {
             }
           }
         });
+      },
+      // 砖墙（#283，出生点 BW1、BW2 的站立掩体）：assets-src/maps/yard/props/brick-wall/build.py 的模型，长 5、厚 0.36、高 2，墙头缺砖、一头有个塌下去的豁口。
+      // 默认挨过枪的那面朝北（-z，中场），rot 转（只认 90° 的倍数）。碰撞：豁口最低处以下一整块，上面按墙头轮廓一段一个方块（userData.ds.top），子弹能从豁口上面过去
+      brickWall(o) {
+        const rot = o.rot || 0, c = Math.cos(rot), s = Math.sin(rot), turn = Math.abs(s) > 0.5;
+        const node = loaded.models.brickWall && loaded.models.brickWall.getObjectByName('brick_wall');
+        const T = 0.36;
+        const seg = (x0, x1, y0, y1) => {
+          const cx = (x0 + x1) / 2, w = x1 - x0;
+          addProxy(turn ? T : w, y1 - y0, turn ? w : T, o.x + cx * c, y0, o.z - cx * s);
+        };
+        if (!node) return addBox(turn ? T : 5, 2, turn ? 5 : T, o.x, 0, o.z, mats.concrete);
+        const ds = nodeDs(node);
+        seg(-ds.len / 2, ds.len / 2, 0, ds.low);
+        for (const [x0, x1, h] of ds.top) if (h > ds.low + 0.01) seg(x0, x1, ds.low, h);
+        placeNode(node, o.x, 0, o.z, rot, 'brickWall');
       },
       // 灯柱：灯臂朝地图中心伸
       lampPost(o) {
@@ -925,7 +1129,7 @@ Game.World = (function () {
       const s = 0.06 + Math.random() * 0.18;
       const m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), debrisMat);
       m.scale.set(1, 0.35 + Math.random() * 0.3, 0.6 + Math.random() * 0.6);
-      m.position.set((Math.random() - 0.5) * (map.yard.w - 2), s * 0.12, (Math.random() - 0.5) * (map.yard.d - 2));
+      m.position.set(yardX + (Math.random() - 0.5) * (map.yard.w - 2), s * 0.12, yardZ + (Math.random() - 0.5) * (map.yard.d - 2));
       m.rotation.set(Math.random() * 0.3, Math.random() * Math.PI, Math.random() * 0.3);
       m.castShadow = m.receiveShadow = true;
       scene.add(m);
@@ -968,9 +1172,9 @@ Game.World = (function () {
     const dustW = map.yard.w - 1, dustD = map.yard.d - 1;   // 尘埃飘在场地范围内
     const dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3] = (Math.random() - 0.5) * dustW;
+      dustPos[i * 3] = yardX + (Math.random() - 0.5) * dustW;
       dustPos[i * 3 + 1] = 0.2 + Math.random() * 5;
-      dustPos[i * 3 + 2] = (Math.random() - 0.5) * dustD;
+      dustPos[i * 3 + 2] = yardZ + (Math.random() - 0.5) * dustD;
     }
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
@@ -1012,6 +1216,7 @@ Game.World = (function () {
       sun.color.setHex(p.sun.color);
       sun.intensity = p.sun.intensity;
       sun.position.copy(dir).multiplyScalar(60);
+      sun.position.x += yardX; sun.position.z += yardZ;   // 阴影范围跟着场地中心（sun.target 在建灯时挪过去了）
       sunSprite.position.copy(dir).multiplyScalar(250);
       hills.material.color.copy(hillsBase).multiply(tmp.setHex(p.hills));
       lampMat.emissiveIntensity = p.lampGlow;
@@ -1054,7 +1259,7 @@ Game.World = (function () {
       for (let i = 0; i < dustCount; i++) {
         p[i * 3] += Math.sin(time * 0.5 + i) * 0.15 * dt + 0.08 * dt;
         p[i * 3 + 1] += Math.cos(time * 0.7 + i * 0.3) * 0.1 * dt;
-        if (p[i * 3] > dustW / 2) p[i * 3] = -dustW / 2;
+        if (p[i * 3] > yardX + dustW / 2) p[i * 3] = yardX - dustW / 2;
         if (p[i * 3 + 1] < 0.1) p[i * 3 + 1] = 5;
         if (p[i * 3 + 1] > 5.2) p[i * 3 + 1] = 0.2;
       }
@@ -1073,7 +1278,7 @@ Game.World = (function () {
       mapName: map.name || Game.Config.map,   // 界面上显示的地图名
       map,                                     // 原始地图数据（map-check 画编号和区域用）
       ...P, bounds: map.bounds,
-      spawn: new THREE.Vector3(P.spawns[0].x, 0, P.spawns[0].z),
+      spawn: new THREE.Vector3(P.spawns[0].x, P.spawns[0].y, P.spawns[0].z),
     });
   }
 
@@ -1086,15 +1291,17 @@ Game.World = (function () {
     const spawns = sp.filter((e) => e !== start && e !== fb);
     spawns.unshift(start);
     if (fb) spawns.splice(3, 0, fb);
-    const pick = ({ x, z, yaw }) => ({ x, z, yaw: yaw || 0 });
+    // y：出生点脚下的高度（二楼的点，#329），默认地面；backup：备用点，小队对战里自家别的点都不安全才用
+    const pick = ({ id, x, y, z, yaw, backup }) => ({ id, x, y: y || 0, z, yaw: yaw || 0, backup: !!backup });
     const range = of('rangeSpawn')[0] || { ...start, y: 0 };
     return {
       spawns: spawns.map(pick),
-      navPoints: of('nav').map(({ x, y, z }) => ({ x, y: y || 0, z })),   // y：箱顶上的巡逻点（#141），默认地面
+      navPoints: of('nav').map(({ x, y, z, role, lane }) => ({ x, y: y || 0, z, role: role || null, lane: lane || null })),   // y：箱顶上的巡逻点（#141），默认地面；role：攻守地图里的守位 guard / 入口 entry（#329）/ 走廊路点 approach，lane 是哪条走廊（#333）
+      assault: map.assault || null,   // 攻守地图（#329）：{ defender: 'north' | 'south', hold: { x, z, w, d } 守方要守的范围 }
       rangeSpawn: { x: range.x, y: range.y || 0, z: range.z, yaw: range.yaw || 0 },
       targetLayout: of('target').map(({ x, z, move }) => (move ? { x, z, move } : { x, z })),
     };
   }
 
-  return { build, loadMap, loadMapData, setLocalMap, checkFormat, weatherDirs };
+  return { build, loadMap, loadMapData, setLocalMap, checkFormat, weatherDirs, assetDirs };
 })();

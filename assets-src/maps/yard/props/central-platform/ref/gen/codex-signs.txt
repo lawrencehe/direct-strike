@@ -1,0 +1,11 @@
+Generate ONE image with your built-in image generation tool and save it as signs.png. Square 1:1.
+Subject: SIX separate old markings and small signs from an abandoned industrial container yard, on a pure flat magenta background (#FF00FF), arranged in a 3 columns x 2 rows grid with wide magenta gaps; no item touches another or the image edge. Each item is seen straight on, flat, filling most of its grid cell:
+1) stencilled WHITE spray-paint text "A-02" in bold military stencil letters (stencil bridges visible), with a stencilled red horizontal bar under it; the paint is old, faded and flaking;
+2) stencilled YELLOW spray-paint text "MAX LOAD 2T", old and flaking;
+3) a small rectangular old steel warning plate: yellow triangle with a black lightning bolt symbol and the word DANGER below, four corner screws, rusty edges, dirty;
+4) a rectangular old steel sign plate, white text NO ENTRY on red, dented, scratched, rust spots;
+5) stencilled WHITE spray-paint text "BAY 07", faded and flaking;
+6) a rectangular old steel plate, black text "AUTHORIZED PERSONNEL ONLY" on faded yellow, rust bleeding from the screw holes.
+Where stencilled paint has flaked off, show magenta (the paint is the only thing on magenta, no wall behind it). Signs are opaque plates with clean outer edges against magenta. No other text, no logos or brand names.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border.
+If you have no image generation tool, say so and stop; do not draw it with code.

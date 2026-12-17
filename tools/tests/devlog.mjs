@@ -25,7 +25,12 @@ const api = spawn('python3', [path.join(ROOT, 'server/api.py'), '--static', ROOT
 let apiLog = '';
 api.stderr.on('data', (d) => { apiLog += d; });
 api.stdout.on('data', (d) => { apiLog += d; });
-await new Promise((r) => setTimeout(r, 800));
+// 等接口服务起来：连得上才往下走，最多 20 秒。原来固定等 0.8 秒，GitHub 的 Mac 上 Python 冷启动偶尔更慢，连不上（#284）
+for (let t0 = Date.now(); ; ) {
+  try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch {}
+  if (Date.now() - t0 > 20000) { console.log('FAIL 接口服务 20 秒内没起来\n' + apiLog.slice(-1500)); api.kill(); process.exit(1); }
+  await new Promise((r) => setTimeout(r, 200));
+}
 
 const g = await openGame({ width: 1280, height: 720, url: `http://127.0.0.1:${PORT}/` });
 const p = g.page;
@@ -69,23 +74,31 @@ try {
   });
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('HeapProfiler.enable');
-  await cdp.send('HeapProfiler.collectGarbage');
-  await cdp.send('HeapProfiler.startSampling', { samplingInterval: 32 });
-  const perf = await p.evaluate(() => {
-    const t = performance.now();
-    for (let i = 0; i < 20000; i++) Game.DevLog.sample(1 / 144, 1 / 144);
-    return (performance.now() - t) / 20000 * 1000;
-  });
-  const { profile } = await cdp.send('HeapProfiler.stopSampling');
-  let allocBytes = 0;
-  const walk = (n, inSample) => {
-    const here = inSample || (n.callFrame.functionName === 'sample' && n.callFrame.url.endsWith('devlog.js'));
-    if (here) allocBytes += n.selfSize;
-    for (const c of n.children) walk(c, here);
-  };
-  walk(profile.head, false);
+  // 最多量 3 次、取最小的：astra（ARM、软件渲染、nice 10）上偶尔有一次冒出约 4 万字节（20000 帧平均每帧 2 字节），
+  // 是 V8 在量的中途重新编译这类一次性的分配；真要每帧都分配，一帧至少 16 字节、2 万帧就是 32 万字节，次次都超（#271）
+  let perf = 0, allocBytes = Infinity, allocAt = [];
+  for (let attempt = 0; attempt < 3 && allocBytes >= 4096; attempt++) {
+    await cdp.send('HeapProfiler.collectGarbage');
+    await cdp.send('HeapProfiler.startSampling', { samplingInterval: 32 });
+    perf = await p.evaluate(() => {
+      const t = performance.now();
+      for (let i = 0; i < 20000; i++) Game.DevLog.sample(1 / 144, 1 / 144);
+      return (performance.now() - t) / 20000 * 1000;
+    });
+    const { profile } = await cdp.send('HeapProfiler.stopSampling');
+    let bytes = 0; const at = [];
+    const walk = (n, inSample) => {
+      const here = inSample || (n.callFrame.functionName === 'sample' && n.callFrame.url.endsWith('devlog.js'));
+      if (here) { bytes += n.selfSize; if (n.selfSize) at.push([n.selfSize, `${n.callFrame.functionName || '(匿名)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`]); }
+      for (const c of n.children) walk(c, here);
+    };
+    walk(profile.head, false);
+    if (bytes < allocBytes) { allocBytes = bytes; allocAt = at; }
+    if (bytes >= 4096) console.log(`  第 ${attempt + 1} 次量到 ${bytes} 字节`);
+  }
   check(perf < 20, '每帧录制耗时（本机 CPU 计时）', `${perf.toFixed(2)} µs/帧`);
   check(allocBytes < 4096, '20000 帧里 sample 分配的内存', `${allocBytes} 字节`);
+  if (allocBytes >= 4096) console.log('  分配在：' + allocAt.sort((a, b) => b[0] - a[0]).slice(0, 5).map(([b, w]) => `${w} ${b} 字节`).join('；'));
 
   // ---- 事件：开枪、换弹、标记 ----
   await p.evaluate(() => {
@@ -123,7 +136,7 @@ try {
   check(await p.evaluate(() => Game.DevLog._debug.video.recording), '录画面开关打开后开始录');
   await p.waitForTimeout(12000);
   const vstate = await p.evaluate(() => ({ on: Game.DevLog._debug.video.on, msg: document.getElementById('dev-result').textContent }));
-  // 只有软件渲染（开发机、astra）才会卡住、触发保护；真 GPU（Mac mini）录得动，保护不该误触发（#180）
+  // 只有软件渲染（开发机、astra）才会卡住、触发保护；真 GPU（Mac mini、Colab）录得动，保护不该误触发（#180）
   const soft = await p.evaluate(() => { const gl = game.renderer.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return /SwiftShader|llvmpipe|softpipe/i.test(d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : ''); });
   if (soft) check(!vstate.on && /自动关闭/.test(vstate.msg), '录画面卡住时自动关闭（软件渲染）', vstate.msg);
   else check(vstate.on && !/自动关闭/.test(vstate.msg), '录画面没卡，保护没误触发（真 GPU）', vstate.msg);

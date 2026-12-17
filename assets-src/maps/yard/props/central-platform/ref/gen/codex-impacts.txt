@@ -1,0 +1,11 @@
+Generate ONE image with your built-in image generation tool and save it as impacts.png. Square 1:1.
+Subject: SIX separate bullet impact craters and chipped spalls in old grey concrete, on a pure flat magenta background (#FF00FF), in a 3 columns x 2 rows grid with wide magenta gaps; none touches another or the image edge. Each one is seen straight on and shows ONLY the damaged area itself: a small shallow crater of broken, lighter-coloured fresh concrete with exposed coarse aggregate, a darker deepest point, chipped ragged irregular rim, and fine grey dust and scorch discolouration fading out around it. The outline of each is ragged and irregular (never round, never rectangular); everything beyond the damage is pure magenta, there is NO intact wall surface around it.
+1) a single rifle bullet crater, small deep centre, wide shallow chipped rim;
+2) a larger crater with radial chips and two short cracks;
+3) two overlapping bullet craters;
+4) a shallow glancing ricochet scar, elongated;
+5) a chipped spall where a chunk broke off, showing aggregate stones;
+6) a small crater with a bit of rusty rebar visible at the bottom.
+All six clearly different in shape and size.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border, no text.
+If you have no image generation tool, say so and stop; do not draw it with code.

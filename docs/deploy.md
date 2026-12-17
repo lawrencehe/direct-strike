@@ -45,6 +45,7 @@ fps-game 容器（caddy:alpine，只在 Docker 网络 paseo-relay_default 内开
 ./deploy.sh
 ```
 
+同一时间只能有一个发布：`deploy.sh` 开头拿全机共用的发布锁，别的会话在发布就排队等（`tools/deploy-lock.sh`，`workflow.md` 的"开发、测试并行，发布排队"，#263）。
 静态文件 rsync 完立刻生效。`server/` 有变化时脚本会重启 fps-api；每次都让 fps-game 的 Caddy 平滑重载配置（正在跑的 Caddy 不会自己重读文件）；
 容器里看到的 Caddyfile 和 `deploy/Caddyfile` 不一致时改为重建 fps-game（单文件挂载，文件被换掉而不是原地改时容器里看到的还是旧的；
 重建只影响本项目的容器，一两秒，relay 不动）。
@@ -107,7 +108,7 @@ docker exec fps-game cat /etc/caddy/Caddyfile | grep -A3 /api   # Caddy 有没�
 ## 回滚
 
 - 代码：Claude Code 里 `/rollback v0.50`（不带版本号会列出最近的版本让你选）。做法是把那个 tag 检出到临时 git worktree，
-  在那里跑它自己的 `deploy.sh`，不动当前工作区和分支，部署完删掉 worktree。步骤见 `.claude/skills/rollback/SKILL.md`。
+  在那里跑它自己的 `deploy.sh`（用当前仓库的 `tools/deploy-lock.sh` 包一层排队，旧版本的 `deploy.sh` 自己没有锁，#263），不动当前工作区和分支，部署完删掉 worktree。步骤见 `.claude/skills/rollback/SKILL.md`。
   每个上线的版本都有 tag（`ship.sh --tag` 打的，见 `workflow.md` 的"版本号"）。回滚的是那个版本的全部线上文件，包括开发接口 `server/` 和 Caddyfile。
   回滚只是临时措施：线上这时比 `main` 旧，下次 `/deploy` 从 `main` 发布就会覆盖，修好后照常发新版本。
 - relay 的 Caddyfile：`/home/donkey/paseo-relay/` 同目录有 `Caddyfile.bak-<时间戳>`，复制回去再 `caddy reload`。

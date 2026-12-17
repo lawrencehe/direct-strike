@@ -6,7 +6,9 @@
 window.Game = window.Game || {};
 
 Game.Config = {
-  map: 'yard',             // 使用哪张地图，对应 maps/<名字>.json
+  map: 'yard',             // 默认用哪张地图，对应 maps/<名字>.json（玩家在首页选过的存在浏览器里，settings.js 写回这里）
+  // 首页能选的地图（#324）：文件名 → 按钮上的字。地图卡片上的全名读地图文件里的 name；只有一张时首页不显示选择
+  maps: { yard: '货场', outpost: '哨所' },
 
   // 资源下载和本地缓存（js/assets.js，#85）。清单由部署脚本生成（tools/build-manifest.mjs），本地开发没有清单就不缓存
   assets: {
@@ -82,6 +84,31 @@ Game.Config = {
 
   graphics: {
     shadowMapSize: 2048,   // 阴影贴图分辨率。卡的话改成 1024
+    propAnisotropy: 8,     // 道具模型贴图的各向异性过滤（#301）：斜着看的面（台面、墙面顺着看）不发糊，和地面贴图一样用 8；按像素算开销，调高前先用 tools/fps.sh 比
+    // 平铺的底（#301）：大平面的道具（水泥台、楼梯）不烘整面的大图，颜色和凹凸用地面那套可平铺的材质
+    // （地图文件的 surfaces，按世界坐标从三个方向贴，不用模型的 UV），模型只带顶点色（做旧）和贴片。见 docs/performance.md 的"大平面"
+    tiled: {
+      // glb 里的材质名 → 用哪种地面材质（平台的台子和楼梯是同一个材质；砖墙的墙身用砖、基座用水泥）
+      materials: { platform_base: 'concrete', brick_wall_base: 'brick', brick_wall_footing: 'concrete',
+        // 哨所的主楼和走廊（#340）：抹灰墙、水泥楼板和楼梯、断口露出来的砖、抹灰剥落露砖的面片、走廊的波纹铁皮顶
+        outpost_plaster: 'plaster', outpost_concrete: 'concrete', outpost_brick: 'brick', outpost_brick_patch: 'brick', outpost_roof: 'roofsheet' },
+      // 一张贴图铺多少米：水泥 2048 的图铺 1.5 米 ≈ 每米 1,365 像素（地面自己是 4 米一铺）；
+      // 砖的图是 14 皮砖，铺 1.05 米正好一皮 7.5 厘米（和砖墙模型墙头缺砖的台阶一样高），≈ 每米 1,950 像素
+      tile: { concrete: 1.5, brick: 1.05, plaster: 2.0, roofsheet: 1.8 },
+      // 乘在贴图上的颜色，可以按地面材质给，也可以按 glb 的材质名单独给（水泥贴图本身偏白，平台要旧一点、深一点）
+      tint: { concrete: 0x7a756d, brick: 0xffffff, plaster: 0xffffff, roofsheet: 0xffffff, outpost_concrete: 0xa39d92 },   // 哨所屋里的楼板、天花板比外面的水泥墩浅一点（屋里没有直射光）
+      // 贴图挪多少米 [x, y, z]：砖缝要落在墙头台阶的高度上（基座高 0.12，往上每 7.5 厘米一皮）
+      offset: { brick: [0, -0.023, 0] },
+      normal: 1.0,                    // 凹凸强度（0 = 不要）
+    },
+    // 标记贴片（#313）：glb 里这些材质是贴在墙上、压在污渍上面的贴片（模板字、警戒漆带、弹坑、手喷字）。
+    // 它们往镜头方向的深度偏移要比污渍贴片（-1）大，不然斜着看时污渍会闪到字上面；又要比弹孔（-4）小，弹孔打在字上
+    markMaterials: ['platform_decal', 'platform_spray', 'brick_wall_decal', 'outpost_brick_patch', 'outpost_decal'],
+    // 污渍贴片（#301）：glb 里这些材质的面片和底下的颜色相乘（贴图是白底的污渍，白 = 不变）
+    stainMaterials: ['platform_stain', 'brick_wall_stain', 'outpost_stain'],
+    // 文字贴片（#301）：glb 里这些材质是贴在表面上的字（集装箱箱号、卡车门上的白字），用单独一张高清的字图。
+    // 图只管哪里有漆，漆的颜色在这里给（网页上的 sRGB 颜色）
+    labelMaterials: { container_label: 0xe7e6e1, truck_number: 0xcfcec7 },
     // 画面亮度（曝光）和环境光强度跟着天气走，在下面 weather.presets 里
   },
 
@@ -100,14 +127,9 @@ Game.Config = {
       piles: [2, 3],        // 几小堆（最少, 最多）
       maxH: 0.7,            // 一堆最高多少米：障碍物跳得上去（跳跃高度约 1.05）、挡不住蹲着的人（身高 1.1）
       loose: [1, 2],        // 散放几个平躺的
-      spread: 1.0,          // 摆开的半径（米）：所有轮胎都在这个圆里，占地不超过 2 米见方（P:G12 这种一格），两侧留路
+      spread: 1.0,          // 摆开的半径（米）：所有轮胎都在这个圆里，占地不超过 2 米见方（P:F12 这种一格），两侧留路
       jitter: 0.04,         // 每层水平错开的最大距离（米）
       tilt: 0.04,           // 每层歪斜的最大角度（弧度）
-    },
-    // 弹药箱下蹲掩体（#248，地图里 ammoCrates 加 cover: true）：大木箱码两层的实心方堆
-    crateCover: {
-      size: 2,              // 占地边长（米）：正好一格
-      height: 1.2,          // 高（米）：下蹲掩体，蹲着（身高 1.1）看不到、站起来胸口以上露出来；跳不上去（跳跃高度约 1.05）
     },
   },
 
@@ -207,6 +229,7 @@ Game.Config = {
       // 打中不同部位的伤害（NPC 生命值 100）
       damage: { head: 100, body: 34, leg: 25 },
       knockback: 1,          // 打死人时的冲击力系数（布娃娃）
+      penetration: 2,        // 穿透力（#102）：穿过东西时按 penetration.materials 扣，扣完子弹就停；打中人按剩下的比例打折伤害
     },
 
     // 副武器：半自动，一次扣扳机一发。伤害低一些，换弹快
@@ -228,6 +251,22 @@ Game.Config = {
       recoilYaw: 0.008,
       damage: { head: 100, body: 26, leg: 18 },
       knockback: 0.75,
+      penetration: 1,        // 穿透力（#102）：手枪弱，穿得过网、擦边，油桶只能打穿边上
+    },
+  },
+
+  // 子弹穿透（#102，js/ballistics.js）：子弹是一条射线，穿过每个挡子弹的东西都要扣穿透力：
+  //   扣多少 = enter（进出一次的固定代价）+ 穿过的厚度（米）× perMeter，扣到不够就停在那个东西上。
+  //   打中人时伤害 × 剩下的穿透力 / 枪的穿透力（没穿过东西就是满伤害）。枪的穿透力是 weapons.*.penetration（AK / M4 2、手枪 1、狙击 4）。
+  //   负责人定的范围是"保守"：木头、网、油桶打得穿；集装箱、卡车、沙袋、水泥、砖墙、隔离墩、弹药箱堆都算 solid，只有擦边（AK 约 8 厘米以内）能过去。
+  //   哪个东西算哪一类在 world.js 登记（userData.pen）；没登记的按 solid，镂空的材质（铁丝网、伪装网）自动算 net
+  penetration: {
+    materials: {
+      net:    { enter: 0.05, perMeter: 0 },    // 铁丝网、伪装网：几乎不减
+      wood:   { enter: 0.2, perMeter: 3 },     // 木头：30 厘米的木箱扣 1.1，AK 打穿后剩一半
+      barrel: { enter: 0.3, perMeter: 1.2 },   // 油桶（薄铁皮）：正穿一个（0.6 米）扣约 1，AK 打穿一个剩一半、两个打不穿；手枪只穿得过桶边
+      solid:  { enter: 0, perMeter: 25 },      // 实心的：AK 能穿 8 厘米、手枪 4、狙击 16，就是擦个边能过，正面打不穿
+      ground: { enter: Infinity, perMeter: 0 }, // 地面：打不穿
     },
   },
 
@@ -381,6 +420,19 @@ Game.Config = {
       reach: 0.4,          // 离拐角多近算走到了，接着去下一个
       dangerRadius: 4,     // 危险点（#216，memory.dangerTime）周围这么远（米）尽量不走
       dangerCost: 6,       // 在危险点周围走 1 米当成多走几米：绕得过去就绕，没别的路照样走
+      dropCost: 20,        // 往下跳会摔伤的落差（fall.safeHeight 以上）当成多走几米（#329）：有梯子、楼梯就走，没有照样跳
+    },
+    // 攻守地图（#329，地图文件写了 assault 的，现在是哨所）：小队对战里一队守楼、一队攻楼，逻辑在 bots.js（guard / takePost / pickPost / pickEntry）
+    assault: {
+      postTime: [12, 24],  // 守方：一个守位守几秒换下一个
+      postNear: 3,         // 守方：听到 / 看到楼外有动静时，在离动静最近的这几个守位里挑
+      postRun: 8,          // 守方：离守位超过这么远（米）就跑过去
+      entryDist: 30,       // 攻方挑入口：离入口每远这么多米，被挑中的机会减半左右（近的优先，但不是只走最近的）
+      entryClimb: 0.7,     // 攻方挑入口：在楼外高处的入口（哨所东侧外楼梯的平台，y 0.5 ~ 4），权重乘几
+      entryRoof: 0.5,      // 攻方挑入口：楼顶豁口（y > 4，爬高梯，爬的时候不能还手），权重乘几
+      entryShared: 0.4,    // 攻方挑入口：队友已经选了的入口，权重乘几（分头进）
+      laneUse: 0.7,        // 攻方去入口前穿走廊的机会（地图里 role 是 approach 的巡逻点，#333）：顺路时有这么大机会走，不是每次都走，守方猜不准
+      laneDetour: 1.35,    // 穿走廊的总路程不超过直接去入口的这么多倍才算顺路（去正门的不会特地绕去东西两路）
     },
 
     // 下蹲（#223）：动作是 Mixamo 的单膝跪地端枪 / 蹲着端枪走（init_soldier/build.sh）。判定盒挂在骨骼上，跟着动作变矮；
@@ -475,7 +527,20 @@ Game.Config = {
         stepHear:     { stat: 'awareness', range: [0.5, 1.1] },        // 听脚步的灵敏度：脚步传多远（footstep.radius）乘几（#216）
         recallChance: { stat: 'tactics', range: [0.3, 1] },            // 重生后记不记得上次敌人在哪、绕过去清点的概率（#216）
         coverChance:  { stat: 'tactics', range: [0.2, 0.9] },          // 交战中每次考虑（cover.think）时去找掩体的概率；换弹、血少时翻倍（#223）
+        wallbangChance: { stat: 'tactics', range: [0.15, 0.85] },      // 目标刚躲到打得穿的东西后面时，隔着它扫射的概率（#102）
       },
+    },
+    // 隔墙扫射（#102，bots.js 的 tryWallbang）：交战中刚看不见目标（不是自己躲掩体），推算他在哪；
+    // 从眼睛到那一点中间只隔着打得穿的东西（penetration.materials，比如油桶、铁丝网），而且穿过去还剩 minPower 以上，就按 wallbangChance 朝那里点射一阵，再去搜。
+    // 瞄的是推算的位置不是真实位置，所以对方挪了就打空；打得穿不穿 NPC 心里有数（老兵都知道油桶挡不住子弹）
+    wallbang: {
+      lead: 0.3,             // 瞄准点：从最后看见的位置沿他当时的速度往前推几秒（碰到墙就停）
+      aimHeight: 0.6,        // 瞄准点高度：对方身高的几成（胸口偏下，蹲着也打得到）
+      time: [1.2, 2.2],      // 扫多久（秒）
+      delay: 0.25,           // 看不见到开第一枪要多久（秒）
+      minPower: 0.3,         // 穿过去至少还剩几成穿透力（= 伤害）才值得打
+      spreadMul: 1.8,        // 散布乘几：看不见人，打得比平时散
+      maxDist: 30,           // 超过这个距离不隔墙打（米）
     },
     firstWave: 2,         // 波次模式：第一波几个敌人
     perWave: 1,            // 每波多几个
@@ -525,6 +590,19 @@ Game.Config = {
     ],
   },
 
+  // 摔伤（#329）：从高处下来（二楼、集装箱顶、卡车顶）轻微掉血、腿软一下，让人下来前掂量一下。玩家和 NPC 共用，摔不死（最少剩 1 点血）。
+  // 落差按"离地后到过的最高处 − 落地的高度"算：从 1.4 米的中央平台上跳下来（最高 2.45）不掉血，从 2.6 米的箱顶走下来掉 10
+  fall: {
+    on: true,
+    safeHeight: 2.5,       // 落差在这以内不掉血（米）。楼顶豁口翻进二楼是 1.8 + 起身的一小跳，不掉血
+    baseDamage: 10,        // 刚超过 safeHeight 掉多少血
+    perMeter: 6,           // 每再高一米多掉多少：二楼 3.0 米 → 13，从箱顶跳起来再下 3.65 米 → 17，叠放的箱顶 5.2 米 → 26
+    maxDamage: 40,         // 封顶
+    slowTime: 0.5,         // 落地后腿软几秒：走得慢、不能跳
+    slowMul: 0.3,          // 腿软时速度乘几
+    dip: 0.1,              // 玩家落地时镜头往下一沉（弧度）
+  },
+
   // 1v1 对决
   duel: {
     winScore: 5,           // 先打到几杀获胜（默认值；玩家在首页选过的存在浏览器里，优先于这里）
@@ -535,7 +613,7 @@ Game.Config = {
   // 小队对战（#187）：玩家 + NPC 队友 对 一队 NPC，按队伍杀数算赢（队友的击杀算本队），死了重生，不分回合。
   // 获胜杀数和对决共用（duel.winScore，首页选），对手等级敌我 NPC 都用首页选的那个。逻辑在 bots.js 的 Manager
   squad: {
-    size: 2,               // 每队几个人（2 = 2v2：你 + 1 个队友 对 2 个敌人）。上限 = 自家那头的出生点数 − 1（#191），超过按上限开局，货场每头 3 个点所以最多 2v2
+    size: 3,               // 每队几个人（3 = 3v3：你 + 2 个队友 对 3 个敌人）。上限 = 出生点少的那一头的点数 − 1（备用点不算，#191、#329），超过按上限开局：货场每头 3 个点所以是 2v2，哨所每头 4 个所以是 3v3
     respawnDelay: 3,       // 阵亡后几秒重生（玩家和 NPC 一样）
     friendlyFire: false,   // 友军伤害：关着时子弹穿过队友、手雷不炸队友（自己的雷照样炸自己）
     homeSide: 'random',    // 两队各在哪头（HOME）：'random' 每局开局随机定一次、这一局内不变；'south' / 'north' 固定玩家那队在南 / 北（测试用，#255）
@@ -664,6 +742,7 @@ Game.Config = {
         recoilYaw: 0.01,
         damage: { head: 100, body: 100, leg: 70 },   // 打头、打身体一枪死，打腿 70
         knockback: 1.8,
+        penetration: 4,        // 穿透力（#102）：狙击强，一次能打穿三个油桶，擦边能多过一点
         crosshair: false,      // 不开镜时不显示准星（开镜看镜里的十字线）
         // 瞄准镜：右键（keys.aim）开 / 关。开枪后拉栓时自动退出，拉完自动回到镜里；换弹、切枪、死了就关掉
         scope: {

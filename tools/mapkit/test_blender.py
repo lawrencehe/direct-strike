@@ -42,7 +42,8 @@ check(out == text, '打开再导出和原文件逐字节相同', '' if out == te
 check(not warns and not renamed, '没有提醒、没有改编号', (warns, renamed))
 O = bpy.data.objects
 check(O['C1'].instance_collection is not None and len(O['C1'].instance_collection.all_objects) > 0, '集装箱显示的是模型', O['C1'].instance_collection.name)
-ncol = len(json.loads(text)['layout']['objects'][4]['colliders'])
+m1_0 = next(o for o in json.loads(text)['layout']['objects'] if o['id'] == 'M1')   # 平台在 objects 里的位置不写死
+ncol = len(m1_0['colliders'])
 check(len([o for o in O['M1'].children if o.ds.kind == 'collider']) == ncol, f'中央平台带着 {ncol} 个碰撞方块')
 
 # ---------- 2. 模拟编辑 ----------
@@ -78,15 +79,19 @@ objs = {o['id']: o for o in e['layout']['objects']}
 ents = {o['id']: o for o in e['entities']}
 # 新加的出生点编号接在地图现有的后面（地图加过出生点，测试不写死编号，#152）
 sid = 'S%d' % (max(int(o['id'][1:]) for o in json.loads(text)['entities'] if o['type'] == 'spawn') + 1)
-check(objs['C1']['x'] == -7 and objs['C1']['z'] == 16.5 and objs['C1']['alongZ'] is True, 'C1 往东 2 米、转成沿南北', objs['C1'])
-check('C9' in objs and objs['C9']['z'] == 20.5 and objs['C9']['color'] == objs['C1']['color'], '复制出来的箱子编号 C9、往南 4 米', objs.get('C9'))
+# C1 原来在哪从地图里读，不写死（负责人在 Blender 里挪过，#317）；导出保留 4 位小数
+c1_was = next(o for o in json.loads(text)['layout']['objects'] if o['id'] == 'C1')
+check(objs['C1']['x'] == round(c1_was['x'] + 2, 4) and objs['C1']['z'] == c1_was['z'] and objs['C1']['alongZ'] is True, 'C1 往东 2 米、转成沿南北', objs['C1'])
+check('C9' in objs and objs['C9']['z'] == round(c1_was['z'] + 4, 4) and objs['C9']['color'] == objs['C1']['color'], '复制出来的箱子编号 C9、往南 4 米', objs.get('C9'))
 check(O.get('C9') is not None, 'Blender 里的名字也改成了 C9')
 m1 = objs['M1']
-check(m1['x'] == 1.75 and m1['colliders'] == json.loads(text)['layout']['objects'][4]['colliders'], '平台挪了，碰撞的相对坐标不变', m1['colliders'][0])
+check(abs(m1['x'] - (m1_0['x'] + 1)) < 1e-6 and m1['colliders'] == m1_0['colliders'], '平台挪了，碰撞的相对坐标不变', m1['colliders'][0])
 check(ents['S2'].get('start') is True and 'start' not in ents['S1'], '开局点换成 S2', (ents['S1'], ents['S2']))
 check(objs['SB2']['len'] == 4 and objs['B1']['material'] == 'barrelGrey', '沙袋长度、倒着的油桶的漆色', (objs['SB2'], objs['B1']))
-check(objs['SB2'].get('h') == 1.5 and objs['SB4'].get('h') == 2 and 'flip' not in objs['SB4'] and objs['SB6'].get('flip') is True,
-      '沙袋高度：改成 1.5 写进文件；出生点掩体的高 2、朝北的 flip 原样导出（#191）', (objs['SB2'], objs['SB4'], objs['SB6']))
+check(objs['SB2'].get('h') == 1.5 and objs['BW1']['type'] == 'brickWall' and 'rot' not in objs['BW1'] and abs(objs['BW2'].get('rot', 0) - 3.1416) < 1e-3,
+      '沙袋高度：改成 1.5 写进文件；出生点的砖墙转过来的 rot 原样导出（#191、#283）', (objs['SB2'], objs['BW1'], objs['BW2']))
+check(objs['A1'].get('pile') == 'line_a' and objs['A4'].get('pile') == 'deck_b' and abs(objs['A4'].get('rot', 0) - 3.1416) < 1e-3,
+      '弹药箱堆的 pile、rot 原样导出（#283）', (objs['A1'], objs['A4']))
 check(objs['SB3'].get('h') == 1.2 and objs['B2'].get('material') == 'barrelGrey', '没动过的下蹲掩体高 1.2、倒着的桶的漆色原样导出（#246）', (objs['SB3'], objs['B2']))
 # 新加的倒着的桶不写漆色（默认红），改了颜色才写
 bpy.context.scene.cursor.location = (-6, -8, 0)
@@ -119,6 +124,16 @@ except RuntimeError:          # 操作报了 ERROR，后台运行时会变成异
 check(r == {'CANCELLED'} and not os.path.exists(os.path.join(OUT, 'bad.json')), '没有开局点时不导出', bpy.context.scene.get('ds_report'))
 
 # ---------- 3. 预览图 ----------
+# ---------- 哨所：二楼的出生点（y）、备用点、守位 / 入口、顶层的 assault 往返不丢（#329） ----------
+src2 = os.path.join(kit, 'maps', 'outpost.json')
+text2 = open(src2, encoding='utf-8').read()
+bpy.ops.ds.open_builtin(map=src2)
+m2, warns2, renamed2 = scene.dump()
+out2 = mapformat.dumps(m2)
+open(os.path.join(OUT, 'roundtrip-outpost.json'), 'w', encoding='utf-8').write(out2)
+check(out2 == text2, '哨所：打开再导出和原文件逐字节相同', '' if out2 == text2 else 'diff tools/out/mapkit-test/roundtrip-outpost.json maps/outpost.json')
+check(abs(bpy.data.objects['S15'].location.z - 3) < 1e-4, '哨所：二楼的出生点在 Blender 里放在 3 米高', tuple(bpy.data.objects['S15'].location))
+
 if '--render' in argv:
     bpy.ops.ds.open_builtin(map=src)
     sc = bpy.context.scene

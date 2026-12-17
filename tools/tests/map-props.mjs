@@ -46,6 +46,64 @@ const deck = (() => {
   return { size: q % 2 ? [d, h, w] : [w, h, d], pos: [m.x + c * k.pos[0] + s * k.pos[2], k.pos[1], m.z - s * k.pos[0] + c * k.pos[2]] };
 })();
 check(plat.length === 1, '中央战术平台用模型显示', plat.length);
+// 近看清晰（#301）：道具模型的贴图开了各向异性过滤；大平面（水泥台、楼梯）是平铺的底 + 顶点色，不带整面的大图；
+// 污渍贴片换成了相乘的材质、不投影子
+{
+  const G = await p.evaluate(() => {
+    const C = Game.Config.graphics, T = C.tiled;
+    const here = (n) => !n.startsWith('outpost_');   // outpost_ 开头的是哨所地图自己的模型（#340），货场里没有，由 tools/tests/outpost.mjs 查
+    const out = { want: C.propAnisotropy, names: Object.keys(T.materials).filter(here), stains: C.stainMaterials.filter(here), aniso: [], tiled: {}, stain: {} };
+    game.scene.traverse((o) => {
+      if (!o.userData.prop) return;
+      o.traverse((m) => {
+        if (!m.isMesh) return;
+        const mat = m.material;
+        if (mat.map && mat.normalMap) out.aniso.push(mat.map.anisotropy);
+        if (T.materials[mat.name]) {
+          const t = out.tiled[mat.name] || (out.tiled[mat.name] = { on: true, map: false, vcol: true });
+          t.on = t.on && !!mat.userData.tiled; t.map = t.map || !!mat.map; t.vcol = t.vcol && !!m.geometry.attributes.color && mat.vertexColors;
+        }
+        if (C.stainMaterials.includes(mat.name)) {
+          out.stain[mat.name] = { multiply: mat.blending === THREE.MultiplyBlending && !mat.depthWrite, shadow: m.castShadow, size: mat.map && mat.map.image.width };
+        }
+      });
+    });
+    return out;
+  });
+  check(G.aniso.length > 0 && G.aniso.every((a) => a === G.want), '道具模型的贴图各向异性 = graphics.propAnisotropy', [G.want, Math.min(...G.aniso)]);
+  check(G.names.every((n) => G.tiled[n] && G.tiled[n].on && G.tiled[n].vcol), '配置里点名的材质都换成了平铺的底，模型带顶点色', G.tiled);
+  check(G.names.every((n) => G.tiled[n] && !G.tiled[n].map), '平铺底的材质不带整面的大图', G.tiled);
+  check(G.stains.every((n) => G.stain[n] && G.stain[n].multiply && !G.stain[n].shadow), '污渍贴片是相乘的材质、不投影子', G.stain);
+}
+// 文字贴片（#301 第三步）：集装箱箱号、卡车门上的白字是贴在表面外的面片，用单独一张高清的字图（不再烘在整个道具的大图里）；
+// 每个箱子的贴片用自己箱号那一行（UV 挪过了），不投影子
+{
+  const Lb = await p.evaluate(() => {
+    const names = Object.keys(Game.Config.graphics.labelMaterials);
+    const out = { names, found: {}, rows: [] };
+    game.scene.traverse((o) => {
+      if (!o.userData.prop) return;
+      o.traverse((m) => {
+        if (!m.isMesh || !names.includes(m.material.name)) return;
+        const f = out.found[m.material.name] || (out.found[m.material.name] = { n: 0, label: true, shadow: false, blend: true, w: 0 });
+        f.n++; f.label = f.label && !!m.material.userData.label; f.shadow = f.shadow || m.castShadow; f.blend = f.blend && m.material.transparent;
+        f.w = m.material.map ? m.material.map.image.width : 0;
+        if (m.material.name === 'container_label') {
+          const ds = typeof m.userData.ds === 'string' ? JSON.parse(m.userData.ds) : m.userData.ds;
+          const uv = m.geometry.attributes.uv, map = m.material.map;
+          let lo = 9;
+          for (let i = 0; i < uv.count; i++) { const v = uv.getY(i) * map.repeat.y + map.offset.y; if (v < ds.fixed - 1e-4) lo = Math.min(lo, v); }
+          out.rows.push(Math.floor(lo / ds.row + 0.02));
+        }
+      });
+    });
+    return out;
+  });
+  const labels = [...new Set(map.objects.filter((o) => o.type === 'container').map((o) => o.label))];
+  check(Lb.names.every((n) => Lb.found[n] && Lb.found[n].label && Lb.found[n].blend && !Lb.found[n].shadow), '文字贴片（箱号、车门白字）用上了、是半透明贴片、不投影子', Lb.found);
+  check((Lb.found.container_label || {}).n === count('container') && (Lb.found.container_label || {}).w >= 2048, '每个集装箱都有箱号贴片，字图 ≥ 2048', Lb.found.container_label);
+  check([...new Set(Lb.rows)].sort((a, b) => a - b).join() === labels.map((_, i) => i).join(), '每个箱号用图集里自己那一行', [Lb.rows, labels.length]);
+}
 if (plat[0] && deck) {
   const [w, , d] = deck.size, [x, , z] = deck.pos;
   const b = plat[0];
@@ -84,8 +142,7 @@ for (const o of map.objects.filter((q) => q.type === 'sandbags' && !sbUpper(q)))
   const m = props.find((q) => q.type === 'sandbags' && near((q.min[0] + q.max[0]) / 2, o.x, 0.3) && near((q.min[2] + q.max[2]) / 2, o.z, 0.3) && near(q.min[1], y, 0.1));
   const size = m && [m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2]].map((v) => +v.toFixed(2));
   const [along, across] = size ? (o.alongZ ? [size[2], size[0]] : [size[0], size[2]]) : [];
-  // 出生点掩体（高 2，#191）墙底厚 1.5，鼓出来的袋子算上到 1.8
-  const ok = m && near(m.min[1], y, 0.05) && near(along, o.len, 0.4) && size[1] > H - 0.05 && size[1] < H + 0.2 && across > 0.85 && across < (H >= 2 ? 1.8 : H > 1 ? 1.5 : 1.3);
+  const ok = m && near(m.min[1], y, 0.05) && near(along, o.len, 0.4) && size[1] > H - 0.05 && size[1] < H + 0.2 && across > 0.85 && across < (H > 1 ? 1.5 : 1.3);
   check(ok, `沙袋墙 (${o.x}, ${y}, ${o.z}) 落地，长、高、厚对得上`, size || '没找到');
 }
 
@@ -107,19 +164,35 @@ const paints = new Set(map.objects.filter((q) => q.type === 'barrel' || q.type =
 const paintMats = new Set(drums.map((q) => q.mats.join()));
 check(drums.every((q) => q.paint) && paintMats.size === paints.size, '油桶按地图的颜色上漆（红 / 蓝 / 灰各一份材质）', [paintMats.size, [...paints]]);
 
-// 弹药箱堆（#98）：每堆 6 + 4 + 1 个箱子，落地，最高约 1 米，不超出占地 1.24 × 1.02；layers: 2 的只有下面两层 10 个、高 0.68（#224）；cover 的是 6 个长条大箱子码成 2 × 2 × 1.2 的下蹲掩体（#248）
-const crates = props.filter((q) => q.type === 'ammoCrate');
-const nCrates = (o) => (o.cover ? 6 : [6, 10, 11][(o.layers || 3) - 1]);
-const wantCrates = map.objects.filter((q) => q.type === 'ammoCrates').reduce((s, o) => s + nCrates(o), 0);
-check(crates.length === wantCrates, '弹药箱堆全部用模型显示', [crates.length, wantCrates]);
+// 弹药箱堆（#283）：脚本码好的整堆模型，每堆一个；位置、占地、高度和地图对得上（line：2.2 × 0.76、高 1.2；deck：4.6 长、高 1.2，摆在平台台面上）
+const piles = props.filter((q) => q.type === 'ammoPile');
+check(piles.length === count('ammoCrates'), '弹药箱堆全部用模型显示', [piles.length, count('ammoCrates')]);
 for (const o of map.objects.filter((q) => q.type === 'ammoCrates')) {
-  const mine = crates.filter((q) => Math.abs((q.min[0] + q.max[0]) / 2 - o.x) < 1 && Math.abs((q.min[2] + q.max[2]) / 2 - o.z) < 1);
-  const lo = [0, 1, 2].map((i) => Math.min(...mine.map((q) => q.min[i]))), hi = [0, 1, 2].map((i) => Math.max(...mine.map((q) => q.max[i])));
-  const [w, d] = o.cover ? [2, 2] : o.alongZ ? [1.02, 1.24] : [1.24, 1.02];
-  const top = o.cover ? 1.2 : 0.34 * (o.layers || 3);
-  check(mine.length === nCrates(o) && near(lo[1], 0, 0.03) && near(hi[1], top, 0.05) && hi[0] - lo[0] < w + 0.06 && hi[2] - lo[2] < d + 0.06 && (!o.cover || (hi[0] - lo[0] > 1.9 && hi[2] - lo[2] > 1.9)),
-    `弹药箱堆 (${o.x}, ${o.z}) 位置和大小对得上`, [mine.length, lo.map((v) => +v.toFixed(2)), hi.map((v) => +v.toFixed(2))]);
+  const y = o.y || 0, deck = /^deck/.test(o.pile), turn = Math.abs(Math.sin(o.rot || 0)) > 0.5;
+  const m = piles.find((q) => near((q.min[0] + q.max[0]) / 2, o.x, 0.3) && near((q.min[2] + q.max[2]) / 2, o.z, 0.3) && near(q.min[1], y, 0.1));
+  const [L, top] = deck ? [4.6, 1.2] : [2.2, 1.2];
+  const along = m && (turn ? m.max[2] - m.min[2] : m.max[0] - m.min[0]), across = m && (turn ? m.max[0] - m.min[0] : m.max[2] - m.min[2]);
+  check(m && near(m.max[1], y + top, 0.08) && along > L - 0.25 && along < L + 0.3 && across > 0.6 && across < 1.0,
+    `弹药箱堆 ${o.id} 位置和大小对得上`, m ? [m.min.map((v) => +v.toFixed(2)), m.max.map((v) => +v.toFixed(2))] : '没找到');
 }
+// 出生点的砖墙（#283）：模型落地、长 5、高 2
+const walls = props.filter((q) => q.type === 'brickWall');
+check(walls.length === count('brickWall'), '砖墙用模型显示', [walls.length, count('brickWall')]);
+for (const o of map.objects.filter((q) => q.type === 'brickWall')) {
+  const m = walls.find((q) => near((q.min[0] + q.max[0]) / 2, o.x, 0.3) && near((q.min[2] + q.max[2]) / 2, o.z, 0.5));
+  check(m && near(m.min[1], 0, 0.05) && near(m.max[1], 2, 0.05) && m.max[0] - m.min[0] > 4.9, `砖墙 ${o.id} 落地、长 5、高 2`, m ? [m.min, m.max] : '没找到');
+}
+// 挡子弹：堆和墙前 1.5 米朝它打水平射线，低处打得到，顶上方 0.15 米打不到（箱子之间不透，#283 的"乱但不能透"）
+const shots3 = await p.evaluate((objs) => objs.map((o) => {
+  const ray = new THREE.Raycaster();
+  const turn = Math.abs(Math.sin(o.rot || 0)) > 0.5;
+  return [0.3, 0.7, o.top - 0.1, o.top + 0.15].map((h) => {
+    const from = turn ? new THREE.Vector3(o.x - 1.5, o.y + h, o.z) : new THREE.Vector3(o.x, o.y + h, o.z - 1.5);
+    ray.set(from, turn ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1)); ray.far = 3;
+    return ray.intersectObjects(game.world.shootables, false).some((q) => q.point.distanceTo(from) < 2.2);
+  });
+}), map.objects.filter((q) => q.type === 'ammoCrates' || q.type === 'brickWall').map((o) => ({ ...o, y: o.y || 0, top: o.type === 'brickWall' ? 2.0 : 1.2 })));
+check(shots3.every(([a, b, c, d]) => a && b && c && !d), '弹药箱堆、砖墙挡子弹：顶以下打不穿，顶上方打不到', shots3);
 
 // 每种颜色的集装箱用不同的颜色贴图
 const cmaps = new Set(props.filter((q) => q.type === 'container').map((q) => q.maps.join()));
@@ -138,7 +211,7 @@ for (const o of map.objects.filter((q) => ['container', 'jersey'].includes(q.typ
     && near(b[5], e.z + d / 2, 0.01) && near(b[1], e.y, 0.01) && near(b[4], e.y + h, 0.01))) proxyOk++;
 }
 check(proxyOk === proxyAll, '集装箱、隔离墩的碰撞盒和换模型前的方块一样', [proxyOk, proxyAll]);
-// 沙袋墙挡人的方块（#132）：每道一个，长 len、高 0.9（高墙按 h，#141），厚度取墙底（叠起来的两道一样厚，墙上没有能站的台阶）
+// 沙袋墙挡人的方块（#132）：每道一个，长 len、高 h，厚度取墙底（叠起来的两道一样厚，墙上没有能站的台阶）
 const sbBoxes = map.objects.filter((q) => q.type === 'sandbags').map((o) => {
   const y = o.y || 0;
   const c = o.h >= 2 ? 0.1 : 0.01;   // 单边收坡的出生点掩体（#191）截面不对称，挡人的方块中心偏一点
@@ -172,7 +245,9 @@ const shots = [
   ['jersey', 2, 9.6, 0.3, -0.45],
   ['sandbag', 0, 10.5, Math.PI, -0.2],
   ['drums', -12, 3.8, 0.95, -0.3],
-  ['crates', -12.5, -14.5, 0.75, -0.25],
+  ['crates', -15, -16.3, 0, -0.25],
+  ['brick', 0, 18.5, 0, -0.05],
+  ['deck', 0, 0, 0, -0.1],
 ];
 for (const [name, x, z, yaw, pitch] of shots) {
   await p.evaluate(([x, z, yaw, pitch]) => {

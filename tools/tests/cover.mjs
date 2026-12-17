@@ -1,5 +1,5 @@
 // 下蹲掩体的针对性测试（#224）：下蹲掩体高 1.2 米（docs/maps.md 的"掩体和障碍物"）
-// 对每段下蹲掩体（沙袋墙 h=1.2、西道 / 东道油桶堆里码两层的每一小堆，#236；一格大的弹药箱方堆，#248，四面都查）的两面：人站在墙后半米，沿墙取中段几个位置（离墙头 1.15 米以内不算），
+// 对每段下蹲掩体（沙袋墙 h=1.2、西道 / 东道油桶堆里码两层的每一小堆，#236；A1、A2 的弹药箱堆，#283）的两面：人站在墙后半米，沿墙取中段几个位置（离墙头 1.15 米以内不算），
 // 对面平地上的敌人（眼睛 1.6，和 NPC 一样）在 4 / 8 / 15 / 25 米外、正对和斜 25° 看过来（站到场地外面的不算，贴墙那面没有敌人）：
 // - 蹲着（头 1.05）：视线被这段掩体挡住
 // - 站起来（眼睛 1.6、胸口 1.35）：视线不被这段掩体挡住（6 米以外的敌人）
@@ -33,9 +33,11 @@ for (const pile of Object.values(piles)) {
   const [a0, a1] = span(top, axis), [c0, c1] = span(pile, cross);
   covers.push({ id: '油桶堆 ' + pile.map((o) => o.id).join('/'), [axis]: (a0 + a1) / 2, [cross]: (c0 + c1) / 2, axis, len: a1 - a0 + 0.9, dep: c1 - c0 + 0.6 });
 }
-// 弹药箱方堆（#248）：2 × 2 的实心方堆，东西向、南北向各当一段查，四面都要挡得住
-for (const o of map.objects.filter((q) => q.type === 'ammoCrates' && q.cover)) {
-  for (const axis of ['x', 'z']) covers.push({ id: `${o.id} 弹药箱（${axis === 'x' ? '南北面' : '东西面'}）`, x: o.x, z: o.z, axis, len: 2, dep: 2 });
+// 弹药箱堆（#248、#283）：地上的 line 堆（2.2 × 0.76，三层 1.2 米）当一段下蹲掩体查，两面都要挡得住；
+// 堆的规则是"乱但不能透"，碰撞每个箱子一个方块，所以这里查的就是箱子之间有没有漏缝。台上的堆（y 不是 0）在高处，不查
+for (const o of map.objects.filter((q) => q.type === 'ammoCrates' && q.pile && !q.y)) {
+  const turn = Math.abs(Math.sin(o.rot || 0)) > 0.5;
+  covers.push({ id: `${o.id} 弹药箱`, x: o.x, z: o.z, axis: turn ? 'z' : 'x', len: 2.2, dep: 0.76 });
 }
 const B = JSON.parse(fs.readFileSync('maps/yard.json', 'utf8')).bounds;
 const g = await openGame({ width: 1280, height: 720 });

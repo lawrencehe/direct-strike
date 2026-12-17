@@ -1,4 +1,4 @@
-# Direct-Strike v1.03
+# Direct-Strike v1.23
 
 ![Direct-Strike](assets/brand/logo.png)
 
@@ -12,7 +12,7 @@
 
 - **训练场**：一个人在地图上随便走、随便打，熟悉地形和枪，统计命中率和爆头（没有靶子，只有地图）
 - **1v1 对决**：和一个 NPC 在集装箱堆场里单挑。谁被击杀谁就在对方看不见、离得够远的出生点里随机挑一个重生（出生点都有掩体，出生后 1.2 秒无敌，开枪就结束），先打到 5 杀的赢（首页可以改成 3 或 10 杀）
-- **小队对战**：你带一名 NPC 队友，和两名 NPC 打 2v2。队友身上挂着绿色的识别灯、头顶有个绿色小箭头（敌人都没有），会跟着你、看到敌人自己开火；打不到队友，手雷也不炸队友。队友的击杀算我方，先到指定杀数的一队赢，阵亡 3 秒重生。两队各在自己那头的出生点出生，出生后 3 秒半透明无敌（出生点上罩着一根直径 2 米的光柱），走出光柱、开枪、扔雷或跳起来就结束，买枪的橙色圈更大、出了光柱还能买（人数在 `config.js` 的 `squad.size`，上限是自家出生点数 − 1）
+- **小队对战**：你带 NPC 队友打一队 NPC：货场是 2v2；哨所是 3v3，一队守楼、一队攻楼（你是攻是守每局随机，开局屏幕中间有提示），队友按攻守自己打，不跟着你（#329）。下面说的是货场：队友身上挂着绿色的识别灯、头顶有个绿色小箭头（敌人都没有），会跟着你、看到敌人自己开火；打不到队友，手雷也不炸队友。队友的击杀算我方，先到指定杀数的一队赢，阵亡 3 秒重生。两队各在自己那头的出生点出生，出生后 3 秒半透明无敌（出生点上罩着一根直径 2 米的光柱），走出光柱、开枪、扔雷或跳起来就结束，买枪的橙色圈更大、出了光柱还能买（人数在 `config.js` 的 `squad.size`，上限是自家出生点数 − 1）
 
 ## 武器
 
@@ -113,10 +113,17 @@ NPC 死亡是实时物理（布娃娃）：爆头会被打飞，打身体有踉�
 
 ## 地图
 
-一座废弃的集装箱堆场，36 × 48 米。南北两头各三个出生点（都在两侧集装箱背后），东西两侧中路还有三个，中间一座战术平台（楼梯朝东，台上有沙袋和弹药箱），
+一座废弃的集装箱堆场，36 × 48 米。南北两头各三个出生点（都在两侧集装箱背后），东西两侧中路还有三个，中间一座战术平台（东西各一道楼梯，台上南北两沿是弹药箱堆的下蹲掩体），
 两侧各有一排集装箱和一条侧道，C1、C4、C5、C6 四个集装箱侧面挂着直梯能爬上箱顶。所有掩体、出生点、NPC 巡逻点都在 `maps/yard.json` 里，
-格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，插件放负责人云盘的 `mapkit/`，`tools/drive.sh mapkit`）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩是 Blender 建的模型，军用卡车是脚本建的车身加 Tripo 的篷布，中央战术平台、油桶、弹药箱是 Tripo 生成再修整的，沙袋墙是开源 TripoSG 生成的袋子用脚本垒的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
+格式说明见 `docs/maps.md`。负责人用 Blender 地图工具（`tools/mapkit/`，插件放负责人云盘的 `mapkit/`，`tools/drive.sh mapkit`）改地图，导出后在游戏的开发者设置里载入试玩（`docs/blender-maps.md`）。地面、水泥用真实的 PBR 材质（Poly Haven，CC0），环境光用 HDRI；集装箱、隔离墩、中央战术平台、弹药箱堆、出生点的砖墙是 Blender 脚本建的模型（弹药箱的贴图、砖墙的破损贴片是 codex 生成的，砖墙的砖面是平铺的 Poly Haven 贴图），军用卡车是脚本建的车身加 Tripo 的篷布，油桶是 Tripo 生成再修整的，沙袋墙是开源 TripoSG 生成的袋子用脚本垒的（`assets/maps/yard/props/`）。文件在 `assets/maps/yard/`；
 轮胎、木托盘和远景还是 `js/textures.js` 用 Canvas 画的贴图，正在逐个换成模型（#50）。
+
+第二张地图**货场哨所**（`maps/outpost.json`，灰盒试验图，#324、#329、#333、#337）在首页地图卡片右上角选：货场往东扩 8 米、往北扩 10 米（44 × 62 米），北侧横着一栋方块搭的两层主楼（24 × 14 米，不靠墙，楼后是后巷）。
+一楼东西南北各一个门，二楼能从室内楼梯、东墙外的外楼梯、北墙的高梯（爬到炸塌的豁口翻进去）进，西侧上不去；屋顶东北角炸穿了一个大洞，手雷能扔进二楼，屋顶本身上不去。
+二楼南面没有窗，西南角是炸开的（南墙缺 3 米宽、楼板缺一块）：人只能站在坑沿，看得到西路和中路、看不到东路，没有任何掩体、全身露着，踩空掉到一楼；东西两路各有一条有顶的走廊（西路封闭、东路是一段墙一段缺口的货棚）；中排的 C4 / C5 叠成双层、没有梯子，挡住二楼的视线。
+小队对战在这张图上是一攻一守的 3v3：守方出生在楼里（一楼、二楼各两个点），攻方在南头。用来试"一半地面战、一半楼房战"好不好玩；道具和素材全部借用货场的，不多下载。
+
+从高处下来会摔伤（两张地图都有，#329）：落差超过 2.5 米（集装箱顶、二楼）轻微掉血、腿软半秒，摔不死；数值在 `config.js` 的 `fall`。
 
 首页地图下面可以选**天气 / 时段**：晴天，或者阴雨傍晚（厚云、冷蓝灰、刚下过雨的湿地面和水洼，比晴天暗但看得清对手）。
 点了立刻换，记在浏览器里。每种天气的天空、雾、灯光、曝光、地面湿度在 `config.js` 的 `weather.presets`（#77）。
@@ -144,7 +151,8 @@ direct-strike/
 │   ├── art-sources.md    现有美术资源一览、目录规则、素材来源和授权
 │   └── deploy.md         部署架构、首次接入、回滚
 ├── maps/yard.json    ★ 地图数据：布局（掩体、地面、远景）和玩法实体（出生点、巡逻点、靶子），每个都有编号
-├── tools/            开发工具（验证、模型、图片、骨骼、地图、资源清单 build-manifest.mjs、云盘中转 drive.sh、执行机 mac.sh / astra.sh；Mac mini 的连接、OSS 中转、体检在 tools/macmini/，见 docs/macmini.md），不发布；tools/tests/ 是留在仓库里的针对性测试，
+├── maps/outpost.json   第二张地图"货场哨所"（灰盒）：货场 + 北侧一栋方块搭的两层主楼，小队对战一攻一守（地图里的 assault 字段），素材借用货场的；首页能选的地图列在 config.js 的 maps
+├── tools/            开发工具（验证、模型、图片、骨骼、地图、资源清单 build-manifest.mjs、云盘中转 drive.sh、执行机入口 run.sh / regress.sh / fps.sh（默认用哪台在 runners.conf）、astra.sh、mac.sh（Mac mini 暂时下线），GitHub 托管的 macOS 执行机在 tools/gh/（工作流 .github/workflows/runner.yml），Colab 上跑全套测试和比帧率在 tools/colab/；Mac mini 的连接、OSS 中转、体检在 tools/macmini/，见 docs/macmini.md），不发布；tools/tests/ 是留在仓库里的针对性测试，
 │                     tools/mapkit/ 是 Blender 地图工具（插件源码、打包脚本），
 │                     tools/devlog/analyze.mjs 分析开发者模式上传的数据
 ├── assets-src/       母版和加工脚本，目录和 assets/ 一一对应（assets/X/名字.glb ↔ assets-src/X/名字/），不发布；
@@ -158,7 +166,7 @@ direct-strike/
 │   ├── manifest.json        资源清单（部署时 tools/build-manifest.mjs 生成，不进仓库）
 │   ├── maps/yard/             yard 地图的材质（textures/*.webp：颜色、法线、粗糙度）和环境光 env.hdr，
 │   │                          由 assets-src/maps/yard/fetch_textures.py 从 Poly Haven 下载转换
-│   │                          props/：集装箱、隔离墩、集装箱直梯、沙袋墙、油桶、弹药箱、中央平台模型，由 assets-src/maps/yard/props/build.sh 生成
+│   │                          props/：集装箱、隔离墩、集装箱直梯、沙袋墙、砖墙、油桶、弹药箱堆、中央平台模型，由 assets-src/maps/yard/props/build.sh 生成
 │   ├── weather/rain-dusk/sky.webp  阴雨傍晚的天空（Poly Haven CC0 HDRI 调色），由 assets-src/weather/fetch_weather.py 生成
 │   ├── models/human/ukrainian-soldier.glb  NPC 模型（Mixamo 骨骼，带待机/走/跑动画）
 │   ├── models/human/init_soldier.glb  可选的 NPC 形象"特种兵"，也是动画来源
@@ -181,9 +189,10 @@ direct-strike/
     ├── main.js       入口：打开网页只建首页，进入战斗才下载资源、创建对象；模式切换、全屏和锁鼠标、游戏循环
     ├── input.js      键盘鼠标输入、指针锁定、按键绑定（改键 + 保存）
     ├── physics.js    ★ 方块碰撞 + 自动上台阶（玩家和 NPC 共用）
+    ├── ballistics.js 子弹穿透：一条射线穿过哪些东西、扣多少穿透力、停在哪（玩家和 NPC 共用）
     ├── nav.js        NPC 寻路：按碰撞盒把地图划成格子（含台阶、平台），A* 算路线再拉直成几个拐角
     ├── player.js     ★ 视角、移动、跳跃、生命值、重生
-    ├── weapon.js     ★ 切枪、射线射击、散布、后坐力、伤害、换弹、打中墙和道具（弹孔位置）、投掷动作、枪模动画
+    ├── weapon.js     ★ 切枪、射线射击（穿透交给 ballistics.js）、散布、后坐力、伤害、换弹、打中墙和道具（弹孔位置）、投掷动作、枪模动画
     ├── grenades.js   投掷物丢出去之后的事：反弹、爆炸伤害、致盲、烟团
     ├── gunmodel.js   枪模和手臂：AK、手臂加载 glb；手枪、手雷还是基础几何体 + Canvas 贴图（逐步换成 glb）
     ├── truck.js      平头货车（基础几何体 + Canvas 贴图），只在军用卡车模型加载失败时顶上

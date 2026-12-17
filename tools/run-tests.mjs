@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 回归测试一键全跑（#180）：tools/tests/ 下的测试逐个跑（不并行），汇总通过 / 失败 / 用时，有失败退出码 1。
-// 默认在 Mac mini 上跑：tools/mac.sh node tools/run-tests.mjs（ship.sh 上线前自动跑，docs/testing.md 的"回归测试"）。
+// 一般经 tools/regress.sh 在执行机上跑（Colab 优先、跑不成退 astra，tools/runners.conf，#271）；ship.sh 上线前自动跑，docs/testing.md 的"回归测试"。
 //
 // 用法：node tools/run-tests.mjs [--only a,b] [--skip a,b] [--list]
 //   --only / --skip  按脚本名（不带 .mjs）挑着跑
@@ -26,6 +26,7 @@ const SUITE = {
   'sandbag-ghost-rec': { manual: '只录视频，人看（#133）' },
   'mac-link': { manual: '要从开发机真连 Mac mini，改 tools/macmini/link.sh 时手动跑（#199）' },
   'mapkit': { timeout: 600 },
+  'deploy-lock': { only: 'linux', why: '测的是开发机上的发布排队锁（flock），发布只在开发机上（#263、#284）' },
 };
 
 function arg(name) {

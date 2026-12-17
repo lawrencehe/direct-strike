@@ -1,0 +1,11 @@
+Generate ONE image with your built-in image generation tool and save it as brick-impacts.png. Square 1:1.
+Subject: SIX separate pieces of bullet and shrapnel damage in an old red clay brick wall, on a pure flat magenta background (#FF00FF), in a 3 columns x 2 rows grid with wide magenta gaps; none touches another or the image edge. Each one is seen straight on and shows ONLY the damaged area itself: broken, freshly exposed brick that is a lighter, dustier orange-red than a weathered brick face, with a rough granular fracture surface, a small darker deepest point, a chipped ragged irregular rim, and a little pale brick dust and crumbled grey mortar fading out around it. The outline of each is ragged and irregular (never round, never rectangular); everything beyond the damage is pure magenta, there is NO intact wall surface, NO whole bricks and NO mortar grid around it.
+1) a single rifle bullet hole: small dark deep centre, wide shallow chipped crater;
+2) a larger crater with radial chips where half a brick face has burst off;
+3) two overlapping bullet craters;
+4) a shallow glancing ricochet scar, elongated;
+5) a spalled brick face: a flat flake broken off, showing the rough inner brick;
+6) a cluster of three small shrapnel pocks close together.
+All six clearly different in shape and size.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border, no text.
+If you have no image generation tool, say so and stop; do not draw it with code.

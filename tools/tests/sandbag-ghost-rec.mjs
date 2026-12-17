@@ -1,5 +1,5 @@
 // 复现沙袋墙"移动时黑色残影"（#133）：画布按 60 帧录像，边录边左右平移 / 转头
-// 用法：tools/mac.sh node tools/tests/sandbag-ghost-rec.mjs（要真 GPU），视频在 tools/out/tests/sandbag-ghost/*.webm
+// 用法：tools/mac.sh node tools/tests/sandbag-ghost-rec.mjs（要真 GPU；Mac 暂时下线，#271），视频在 tools/out/tests/sandbag-ghost/*.webm
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame, OUT } from '../lib/game-page.mjs';
@@ -32,7 +32,7 @@ const stopRec = async (name) => {
   fs.writeFileSync(path.join(dir, name + '.webm'), Buffer.from(b64, 'base64'));
   console.log('录像', name);
 };
-const views = [['sb1', 0, 17, 0, -0.15], ['sb4', 0, 21.8, 0, -0.1], ['sb2', -13.5, -8, Math.PI / 2, -0.1]];
+const views = [['sb9', -3.8, 15.5, Math.PI, -0.15], ['sb2', -13.5, -8, Math.PI / 2, -0.1]];   // 南排 SB9、西道 SB2（出生点的高墙换成了砖墙，#283）
 for (const [name, x, z, yaw, pitch] of views) {
   await place(x, z, yaw, pitch);
   await startRec();

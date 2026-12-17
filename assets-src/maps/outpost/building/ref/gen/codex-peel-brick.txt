@@ -1,0 +1,9 @@
+Generate ONE image with your built-in image generation tool and save it as peel-brick.png. Square 1:1.
+Subject: FOUR separate "wounds" in an old plastered wall where the cement render has fallen off and the masonry underneath shows, on a pure flat magenta background (#FF00FF), in a 2 x 2 grid with wide magenta gaps; none touches another or the image edge. Each one is seen straight on, as if the damaged spot had been cut out of the wall: in the middle, old dull dark-red brick courses with grey recessed mortar joints (bricks about 22 cm long and 6.5 cm high, laid horizontally in running bond, the courses perfectly level; roughly 6 to 9 courses visible in the big patches); around the brick, a narrow ragged rim (2 to 6 cm) of broken dirty off-white / pale grey-beige plaster, showing its thickness as a slightly darker broken edge, with small cracks running outward and a few crumbs. Outside that rim everything is pure magenta: do NOT show any more of the wall. The outline of each patch is very ragged and irregular with bays and peninsulas (never rectangular, never round, no straight edges).
+1) a large sprawling patch, wider than tall;
+2) a tall narrow one, like along a vertical crack;
+3) a medium blob with a deeply notched edge and two small satellite patches;
+4) a low wide one with a flat-ish bottom, like at the base of a wall, the bricks darker and damp.
+All four clearly different in shape and size. Colours muted, dusty, aged; brick not bright orange.
+LIGHTING (critical, the image becomes a game texture): flat, even, diffuse overcast light like a photogrammetry albedo pass. No directional light, no specular highlights, no glints, no cast shadows, no vignetting. Photorealistic, sharp focus, strict orthographic straight-on view, no perspective, no watermark, no border, no text.
+If you have no image generation tool, say so and stop; do not draw it with code.

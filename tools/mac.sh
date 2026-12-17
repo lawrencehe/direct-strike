@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Mac mini（Apple M4，真 GPU，上海）的总入口（#125、#176、#233）。日常的 verify、测试、截图默认在 Mac 上跑，也用来比帧率、Blender Metal 渲染。
-# 相关的工具都在 tools/macmini/，文档是 docs/macmini.md，Claude Code 里用 /macmini。Mac 连不上时用 tools/astra.sh。
+# Mac mini（Apple M4，真 GPU，上海）的总入口（#125、#176、#233）。**暂时下线**（#271）：日常的执行机现在是 astra，全套测试优先 Colab（tools/runners.conf）；
+# 恢复后在 tools/runners.conf 里切回来。相关的工具都在 tools/macmini/，文档是 docs/macmini.md，Claude Code 里用 /macmini。
 #   tools/mac.sh node tools/verify.mjs        在 Mac 上跑 verify（WebGL 走 Metal）
 #   tools/mac.sh node tools/tests/xxx.mjs     跑测试脚本；任何命令都行（blender -b …）
 #   tools/mac.sh doctor [--quick] [--json]    体检：SSH 连接复用、Mac 的 CPU / 内存 / 磁盘、OSS 密钥和传输速度、空跑耗时

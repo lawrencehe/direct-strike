@@ -73,6 +73,18 @@
 
 **分支不删除**，本地和远端都保留，留着完整的开发历史。直接在 `main` 上做的小改动没有 PR，提交信息里写 `#N` 关联 issue 就行。
 
+**开发、测试并行，发布排队**（#263，负责人定的）：常开好几个会话并行开发，写代码、本地 verify、Mac 上跑测试都可以同时做；
+发布（合并 main、推送、部署、打 tag）一次只能一个，并行发布会同时合并 main、同时 rsync 线上目录、同时重载 Caddy，tag 和版本号也会打架。
+`tools/deploy-lock.sh` 是一把全机共用的锁（`~/.cache/direct-strike/deploy.lock`，所有 worktree 共用）：
+- `ship.sh` 提交完就排队，拿到锁才做 合并 main → 回归测试 → 推送 → 合并 PR → 部署 → tag / Release → 关 issue，脚本退出才放。
+  回归测试也在锁里，测过的就是合并了最新 `main`、马上要上线的代码。排队时打印"⏳ 发布排队：前面是谁（版本、分支、目录、开始时间）"，轮到了打印"✓ 轮到发布了"。
+  一次发布约 10 分钟（回归测试在 GitHub 的 Mac 上约 6 分钟；退到 Colab 约 15、astra 约 40 分钟，#271、#284），排在后面要等前面的跑完，**在 Claude Code 里跑 `ship.sh` 要给足超时**（`/deploy` 里写了）。
+  默认最多等 150 分钟（`DEPLOY_LOCK_WAIT` 秒），超了报错退出、什么都没推送。回归测试每跑完一个打一行，排队、测试中都看得到进度（#281）。锁的行为有测试：`tools/tests/deploy-lock.mjs`。
+- 拿到锁后发现自己的新版本号已经被前面的发布用了（tag 已存在），`ship.sh` 停下，换下一个版本号再跑。
+- `deploy.sh` 单独跑也排队；`ship.sh` 里调用时不重复拿锁。回滚部署旧 tag 用 `tools/deploy-lock.sh "$WT/deploy.sh"` 包一层（旧版本的 `deploy.sh` 没有锁）。
+- 进程退出（包括会话崩溃、被杀）锁自动释放。卡住时看 `~/.cache/direct-strike/deploy.lock.who` 写的进程号还在不在。
+- 不要绕开它手动 `git push origin main`、手动跑 `rsync` 发布。
+
 **同时做两个需求时用 `git worktree` 分开目录**（`/issue` 每个 issue 一个，见上；手动的例如 `git worktree add ../direct-strike-v0.27 -b v0.27-xxx main`）。
 同一个目录里两个会话同时改，`ship.sh` 的 `git add -A` 会把另一个会话没做完的改动一起提交（v0.23、v0.26 都出过）。
 
@@ -108,14 +120,18 @@ v0.11：手雷按住拉环、飞行轨迹，枪和投掷物都加上手
 0. 看 `status.md` 和开着的 issue；本次需求没有 issue 就开一条（`需求` 标签，挂这个版本的 Milestone，没有就建）。
    需求不清楚先问，结论回在 issue 里。
 1. 改代码或资源。可调的数值放进 `js/config.js`，带中文注释。方案和负责人中途改的要求简短记在 issue 评论里。
-2. 跑验证：`tools/mac.sh node tools/verify.mjs`（Claude Code 里是 `/verify`，默认在 Mac mini 上跑，#176；Mac 连不上时用 `tools/astra.sh …`，都不行再本机 `node tools/verify.mjs`），必须"问题: 0"。
+   **方案复杂、负责人不容易凭文字判断的，先出一张示意图再动手**（#301）：用现有素材拼出"每一层是什么图、多大、怎么贴、叠完什么样"，标上尺寸发给负责人；
+   这比直接做完再改便宜得多，负责人也是看了示意图才提出"污渍用高清小图贴、不贴满"的。示意图上写明是拼的、不是游戏截图。
+2. 跑验证：`tools/run.sh node tools/verify.mjs`（Claude Code 里是 `/verify`，在默认执行机上跑，现在是 astra，`tools.md` 的"执行机怎么选"，#271；astra 连不上时 `tools/run.sh --on local …`），必须"问题: 0"。
    改动涉及玩法逻辑时，再写一个针对性的测试脚本，见 `testing.md`。
    **修 bug 时判断要不要补一条测试**（#180）：能用脚本自动复现的就补（先失败、修好后通过），复现不了的在 PR 里说明、开 `待确认`；
-   测试跟不上需求的改动就在同一个 PR 里改对。全套回归测试 `tools/mac.sh node tools/run-tests.mjs`（约 3 分钟，含性能预算），`ship.sh` 推送前会自动跑（`testing.md` 的"回归测试"）。
+   测试跟不上需求的改动就在同一个 PR 里改对。全套回归测试 `tools/regress.sh`（GitHub 的 Mac 约 6 分钟，跑不成退 Colab、astra，含性能预算），`ship.sh` 推送前会自动跑（`testing.md` 的"回归测试"）。
    **发版前判断要不要和 `main` 比帧率**（负责人要求）：开发机和 astra 没有 GPU，帧率和画面性能测不准。改了会影响渲染性能或真 GPU 下表现的东西——
-   模型、贴图、灯光阴影、特效、着色器、大量物体、每帧跑的逻辑——发版前在 Mac mini 上分别跑分支和 `main` 的 `tools/mac.sh node tools/verify.mjs`，
-   比帧率（同一台机器前后比，命令前加 `REMOTE_EXCLUSIVE=1` 独占 Mac，比之前 `tools/mac.sh doctor --quick` 看一眼负载，`macmini.md`），有明显下降先查清再发；和性能有关的针对性测试也在那边跑一遍。
+   模型、贴图、灯光阴影、特效、着色器、大量物体、每帧跑的逻辑——发版前跑 `tools/fps.sh`（GitHub 的 Mac 上分支和 `main` 交替量固定机位画一帧几毫秒，约 4 分钟；跑不成退 Colab，#271、#284），
+   看最后的"结论"：变慢超过 3% 而且几台方向一致，先查清再发（退到 Colab 时 10% 以内是误差，`tools.md` 的"比帧率"）。Mac mini 恢复后也可以在 Mac 上比（`macmini.md`）。
    只改文档、界面文字、数值、工具脚本的不用。测了什么、结果写进提交正文和 PR。
+   **看画面要看原始像素**（#301）：判断清晰度、贴片、暗部这类细节，把截图按原始大小裁一块出来看，不看缩小的整张（缩小后百叶缝里的黑底、墙根的深浅都看不出来，会误判成没生效）。
+   改前改后要比，用 `tools/sharp-compare.mjs` 同机位各截一张、左右拼起来发负责人。
 3. 把结果融进 `docs/` 里对应的主题文档（现在怎么工作、为什么、坑，标 `#N`；改原文，不追加"补充"）；有结构变化的话更新 `README.md`。
    遗留和待确认开成 issue；更新 `status.md`（要上线就直接写成上线后的版本）。提交正文写清改了什么、怎么验证的，它就是 PR 说明。
 4. 提交；在分支上开发的，建 PR 合并进 `main`（`Closes #N`）。推送 `main`（和分支）。
@@ -129,7 +145,7 @@ tools/ship.sh -m 提交信息文件              # 沿用当前版本
 tools/ship.sh -m 提交信息文件 --no-deploy  # 只推送不部署
 ```
 
-它会改版本号、跑 verify（只改文档时跳过）、提交、**先把 `main` 合进分支**、**在 Mac mini 上跑全套回归测试**（不过就停下、不推送，#180）、推送分支、建 PR 并在 GitHub 上合并进 `main`、从 `main` 部署、检查线上、
+它会改版本号、跑 verify（只改文档时跳过）、提交、**先把 `main` 合进分支**、**跑全套回归测试**（`tools/regress.sh`，GitHub 的 Mac 优先、跑不成退 Colab、astra；不过就停下、不推送，#180、#271）、推送分支、建 PR 并在 GitHub 上合并进 `main`、从 `main` 部署、检查线上、
 打 tag、建 Release、`-c` 的 issue 关闭并标 `已上线`、Milestone 的 issue 都关了就关掉 Milestone，最后回到原分支。参数见脚本开头。
 
 合并 `main` 进分支（#47）：只在 `README.md`、`index.html`、`docs/status.md` 冲突时自动解决（取分支的），
