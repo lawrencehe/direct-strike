@@ -21,15 +21,17 @@ const scr = () => p.evaluate(() => game.ui.screen);
 // 1. 首页选杀数 → 进入对决
 check(await scr() === 'home', '打开是首页', await scr());
 const pick = await p.evaluate(() => {
-  const b = [...document.querySelectorAll('#duel-len [data-n]')].find((x) => Number(x.dataset.n) === 3);
+  const b = [...document.querySelectorAll('#duel-len [data-n]')].find((x) => Number(x.dataset.n) === 10);
   if (!b) return null;
   b.click();
   return { score: Game.Config.duel.winScore, saved: JSON.parse(localStorage.getItem('direct-strike.settings.v1') || '{}').winScore, on: b.classList.contains('on') };
 });
-check(pick && pick.score === 3 && pick.saved === 3 && pick.on, '首页选"3 杀"：生效、存下来、按钮亮', pick);
+check(pick && pick.score === 10 && pick.saved === 10 && pick.on, '首页选"10 杀"：生效、存下来、按钮亮', pick);
+const tiers = await p.evaluate(() => ({ opts: [...document.querySelectorAll('#duel-len [data-n]')].map((x) => Number(x.dataset.n)) }));
+check(tiers.opts.join() === '5,10,20', '获胜杀数的档位是 5 / 10 / 20（#350）', tiers);
 await p.evaluate(() => game.ui.onDeploy('duel'));
 const brief = await p.evaluate(() => ({ screen: game.ui.screen, active: game.bots.active, mode: game.bots.mode, goal: document.getElementById('brief-goal').textContent }));
-check(brief.screen === 'brief' && brief.active && brief.mode === 'duel' && /3 次击杀/.test(brief.goal), '进入对决：先出简报，目标写 3 杀', brief);
+check(brief.screen === 'brief' && brief.active && brief.mode === 'duel' && /10 次击杀/.test(brief.goal), '进入对决：先出简报，目标写 10 杀', brief);
 await p.evaluate(() => game.input.onLockChange(true));
 check(await scr() === null, '锁上鼠标：进入战斗', await scr());
 
@@ -47,25 +49,25 @@ check(!tab.before && tab.held && !tab.after, '战绩平时隐藏，按住 Tab �
 // 3. 暂停
 await p.evaluate(() => game.input.onLockChange(false));
 const pause = await p.evaluate(() => ({ screen: game.ui.screen, info: document.getElementById('pause-info').textContent }));
-check(pause.screen === 'pause' && /比分/.test(pause.info) && /先到 3 杀/.test(pause.info), '解锁鼠标：暂停界面有比分和杀数', pause);
+check(pause.screen === 'pause' && /比分/.test(pause.info) && /先到 10 杀/.test(pause.info), '解锁鼠标：暂停界面有比分和杀数', pause);
 await p.evaluate(() => game.input.onLockChange(true));
 check(await scr() === null, '再锁上：回到战斗', await scr());
 
-// 4. 打到 3 杀 → 胜利
+// 4. 打到 10 杀 → 胜利
 const C = await p.evaluate(() => ({ duel: Game.Config.duel, fx: Game.Config.eventFx, bots: Game.Config.bots }));
-for (let i = 0; i < 3; i++) {
+for (let i = 0; i < 10; i++) {
   await p.evaluate((wait) => {
     const b = game.bots.bots.find((x) => x.alive);
     if (b) b.takeDamage(999, { part: 'head', dir: new THREE.Vector3(0, 0, -1), point: b.pos.clone().setY(1.6) });
     tick(wait);
-  }, i < 2 ? C.duel.respawnDelay + 0.5 : 0.1);
+  }, i < 9 ? C.duel.respawnDelay + 0.5 : 0.1);
 }
 const over = await p.evaluate(() => ({ phase: game.bots.phase, score: { ...game.bots.score } }));
-check(over.phase === 'over' && over.score.player === 3 && over.score.bot === 0, '打到 3 杀：分出胜负', over);
+check(over.phase === 'over' && over.score.player === 10 && over.score.bot === 0, '打到 10 杀：分出胜负', over);
 // 结算由真实时间的定时器触发（慢动作 + resultDelay）
 await p.waitForFunction(() => game.ui.screen === 'result', null, { timeout: (C.fx.slowmo.time + C.fx.resultDelay) * 1000 + 15000 }).catch(() => {});
 const res = await p.evaluate(() => ({ screen: game.ui.screen, title: document.getElementById('result-title').textContent, score: document.getElementById('result-score').textContent.replace(/\s/g, '') }));
-check(res.screen === 'result' && res.title === '胜利' && res.score === '3:0', '结算界面：胜利 3 : 0', res);
+check(res.screen === 'result' && res.title === '胜利' && res.score === '10:0', '结算界面：胜利 10 : 0', res);
 await p.evaluate(() => game.ui.onQuit());
 const home = await p.evaluate(() => ({ screen: game.ui.screen, active: game.bots.active, npcs: game.bots.bots.filter((b) => b.model.root.visible).length }));
 check(home.screen === 'home' && !home.active && home.npcs === 0, '回首页：NPC 收掉，场景回到训练场', home);
