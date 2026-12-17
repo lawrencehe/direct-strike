@@ -245,6 +245,8 @@
       { "id": "X195", "type": "proxy", "size": [0.3, 3.6, 0.6], "pos": [17.75, 0, -22.7], "model": "outpostBuilding", "material": "concrete" },
       { "id": "X196", "type": "proxy", "size": [0.3, 4, 0.6], "pos": [17.75, 0, -22.1], "model": "outpostBuilding", "material": "concrete" },
       { "id": "X197", "type": "proxy", "size": [0.3, 4.2, 1.6], "pos": [17.75, 0, -21], "model": "outpostBuilding", "material": "concrete" },
+      { "id": "X198", "type": "proxy", "size": [0.1, 2.15, 1.6], "pos": [3.25, 0, -15.1], "model": "outpostBuilding", "material": "metal", "pen": "plate", "note": "正门的铁门（#346）：向里拉开 90°，门轴在正门西侧，门扇垂直于南墙伸进大厅（z -14.3..-15.9），挡住东西门（z -15..-16.6）之间的视线和子弹。打不穿（pen: plate）" },
+      { "id": "X199", "type": "proxy", "size": [0.5, 1.9, 0.8], "pos": [3.05, 0, -16.3], "model": "outpostBuilding", "material": "metal", "note": "铁柜（#346）：顶着拉开的铁门，补上门扇北边到东西门洞北沿剩的 0.7 米缝（z -15.9..-16.7）。1.9 米高，站着看不过去、跳不上去" },
       { "id": "X150", "type": "proxy", "size": [4.1, 3, 0.3], "pos": [-5.65, 3, -23], "model": "outpostBuilding", "material": "concrete", "note": "二楼西北屋（守方出生）：南面、东面各一个门洞" },
       { "id": "X151", "type": "proxy", "size": [2, 0.8, 0.3], "pos": [-2.6, 5.2, -23], "model": "outpostBuilding", "material": "concrete" },
       { "id": "X152", "type": "proxy", "size": [3.75, 3, 0.3], "pos": [0.275, 3, -23], "model": "outpostBuilding", "material": "concrete" },

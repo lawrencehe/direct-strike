@@ -33,7 +33,7 @@ for (let i = 0; i < games; i++) {
     while (m.phase !== 'over' && t < 900) {
       m.update(dt); game.grenades.update(dt); t += dt;
       for (const b of m.bots) {
-        if (b.role === 'attack' && b.entry && !seenEntry.has(b)) { seenEntry.add(b); const e = b.entry, k = e.y > 4 ? '楼顶豁口' : e.y > 1 ? '东楼梯' : e.z < -24 ? '北门' : e.x < 0 ? '西门' : e.x > 16 ? '东门' : '正门'; entries[k] = (entries[k] || 0) + 1; }
+        if (b.role === 'attack' && b.entry && !seenEntry.has(b)) { seenEntry.add(b); const e = b.entry, k = e.y > 4 ? '楼顶豁口' : e.y > 1 ? '东楼梯' : e.z < -24 ? '北门' : e.x < 0 ? '西门' : e.x > 10 ? '东门' : '正门'; entries[k] = (entries[k] || 0) + 1; }
         if (!b.alive && !dead.has(b)) { dead.add(b); deaths++; if (m.inHold(b.pos)) deathsIn++; }
         if (b.alive && b.role === 'attack' && m.inHold(b.pos) && b.pos.x > -4 && b.pos.x < 20 && b.pos.z > -28 && b.pos.z < -14) { if (firstIn === null) firstIn = t; }
       }

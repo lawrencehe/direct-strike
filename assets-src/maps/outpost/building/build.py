@@ -32,6 +32,7 @@ HOUSE = (-7.7, 15.7, -27.7, -14.3)   # 主楼外墙里面的范围（x0, x1, z0,
 FIRST = 70                       # 编号 X70 以后的方块归这个模型
 RUBBLE = {133: 'brick', 134: 'brick', 159: 'concrete', 160: 'concrete'}     # 洞底下的碎块堆：不照方块建，换成碎砖 / 碎水泥
 ROOFS = {168, 174}               # 走廊的顶：波纹铁皮
+FITTINGS = {198: 'door', 199: 'cabinet'}   # 正门拉开的铁门和顶着它的铁柜（#346）：不照方块建，见 build_fittings
 # 炸点（地图坐标）和熏黑的半径（里圈全黑、外圈到头）
 BLASTS = [((-7.0, 3.4, -15.2), 0.8, 4.2), ((12.5, 5.4, -26.4), 0.8, 4.6)]
 # 不规则的断口：方块编号 → [(哪条边, 从, 到, 样式)]。边的名字见 jag_box；样式 brick = 竖着的砖墙断口（一皮一皮错开），
@@ -50,8 +51,8 @@ JAG = {
     157: [('a1', -27.7, -23.5, 'crack')],
     158: [('a0', -27.7, -23.5, 'crack')],
 }
-PLASTER, CONCRETE, BRICK, ROOF, METAL = 0, 1, 2, 3, 4
-MATS = ['outpost_plaster', 'outpost_concrete', 'outpost_brick', 'outpost_roof', 'outpost_metal']
+PLASTER, CONCRETE, BRICK, ROOF, METAL, STEEL = 0, 1, 2, 3, 4, 5
+MATS = ['outpost_plaster', 'outpost_concrete', 'outpost_brick', 'outpost_roof', 'outpost_metal', 'outpost_steel']   # steel：刷了漆的钢板（铁门、铁柜），不平铺贴图，只有顶点色
 # 顶点色（线性值，乘在平铺的贴图上）
 COL = {
     'white': (0.86, 0.82, 0.74), 'white_in': (0.74, 0.72, 0.67),       # 抹灰：外墙暖一点的灰白，屋里更灰
@@ -59,6 +60,7 @@ COL = {
     'grime': (0.52, 0.45, 0.34), 'damp': (0.30, 0.27, 0.22), 'rain': (0.50, 0.40, 0.30), 'soot': (0.06, 0.055, 0.05),
     'concrete': (0.80, 0.79, 0.76), 'worn': (0.55, 0.54, 0.52), 'dust': (0.74, 0.70, 0.64),
     'brick': (0.82, 0.76, 0.72), 'roof': (0.85, 0.83, 0.80), 'metal': (0.10, 0.09, 0.08), 'rebar': (0.20, 0.11, 0.07),
+    'steel': (0.075, 0.10, 0.07), 'rust': (0.13, 0.06, 0.03),          # 铁门、铁柜：深军绿的旧漆，底下和掉漆的地方是锈
 }
 
 
@@ -78,7 +80,7 @@ def boxes():
 
 
 BOXES = boxes()
-SOLID = [b for b in BOXES if b['n'] not in RUBBLE]
+SOLID = [b for b in BOXES if b['n'] not in RUBBLE and b['n'] not in FITTINGS]
 
 
 def find_ramps():
@@ -577,12 +579,57 @@ def build_debris(rng):
             tube(bm, pt(u, b['y0']), pt(u, b['y1']), 0.02, METAL)
         for y in (b['y1'] - 0.02, (b['y0'] + b['y1']) / 2):
             tube(bm, pt(lo + 0.03, y), pt(hi - 0.03, y), 0.018, METAL)
+    build_fittings(bm)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     me = bpy.data.meshes.new('debris')
     bm.to_mesh(me); bm.free()
     ob = bpy.data.objects.new('debris', me)
     bpy.context.scene.collection.objects.link(ob)
     return ob
+
+
+def cuboid(bm, x0, x1, y0, y1, z0, z1, mat, ystep=None):
+    """地图坐标的方块；ystep：竖着切成几段（顶点色的锈才有上下的变化）"""
+    n = max(1, round((y1 - y0) / ystep)) if ystep else 1
+    for k in range(n):
+        ya, yb = y0 + (y1 - y0) * k / n, y0 + (y1 - y0) * (k + 1) / n
+        v = [bm.verts.new(P(x, y, z)) for y in (ya, yb) for z in (z0, z1) for x in (x0, x1)]
+        for idx in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+            bm.faces.new([v[i] for i in idx]).material_index = mat
+
+
+def build_fittings(bm):
+    """正门的铁门和铁柜（#346）。都建在各自的碰撞方块里面（把手、合页最多凸出 3 厘米）"""
+    for b in BOXES:
+        kind = FITTINGS.get(b['n'])
+        x0, x1, y1, z0, z1 = b['x0'], b['x1'], b['y1'], b['z0'], b['z1']      # z0 靠北（门扇的自由端），z1 靠南（门轴，贴着南墙）
+        if kind == 'door':
+            assert x1 - x0 < z1 - z0, '门扇要顺着 z 方向'
+            xm = (x0 + x1) / 2
+            cuboid(bm, xm - 0.02, xm + 0.02, 0.04, y1, z0 + 0.02, z1 - 0.02, STEEL, ystep=0.3)          # 门板
+            xa, xb = x0 + 0.01, x1 - 0.01
+            for za, zb in ((z0 + 0.01, z0 + 0.09), (z1 - 0.09, z1 - 0.01)):                               # 两道竖框
+                cuboid(bm, xa, xb, 0.04, y1, za, zb, STEEL, ystep=0.3)
+            for ya, yb in ((0.04, 0.14), (1.02, 1.10), (y1 - 0.10, y1)):                                  # 上、中、下三道横档
+                cuboid(bm, xa, xb, ya, yb, z0 + 0.09, z1 - 0.09, STEEL)
+            for xs in (x0 - 0.025, x1 + 0.025):                                                           # 两面各一个拉手
+                zf = z0 + 0.2
+                tube(bm, P(xs, 0.92, zf), P(xs, 1.22, zf), 0.012, METAL)
+                for y in (0.94, 1.20):
+                    tube(bm, P(xm, y, zf), P(xs, y, zf), 0.009, METAL)
+            for y in (0.28, 1.06, 1.84):                                                                  # 三个合页
+                tube(bm, P(xm, y, z1 - 0.005), P(xm, y + 0.14, z1 - 0.005), 0.024, METAL, seg=6)
+        elif kind == 'cabinet':
+            cuboid(bm, x0 + 0.05, x1 - 0.07, 0.0, 0.06, z0 + 0.04, z1 - 0.04, METAL)                      # 底座
+            cuboid(bm, x0 + 0.01, x1 - 0.03, 0.06, y1, z0 + 0.01, z1 - 0.01, STEEL, ystep=0.3)            # 柜身
+            zm = (z0 + z1) / 2
+            for za, zb in ((z0 + 0.03, zm - 0.006), (zm + 0.006, z1 - 0.03)):                             # 朝东（正门进来的方向）两扇柜门
+                cuboid(bm, x1 - 0.035, x1 - 0.012, 0.10, y1 - 0.04, za, zb, STEEL, ystep=0.3)
+            for zs in (zm - 0.05, zm + 0.05):
+                tube(bm, P(x1 - 0.002, 0.98, zs), P(x1 - 0.002, 1.12, zs), 0.009, METAL)
+            for za, zb in ((z0 + 0.12, zm - 0.10), (zm + 0.10, z1 - 0.12)):                               # 柜门上头的百叶：三道凸条
+                for y in (y1 - 0.30, y1 - 0.24, y1 - 0.18):
+                    cuboid(bm, x1 - 0.014, x1 - 0.004, y, y + 0.025, za, zb, METAL)
 
 
 def tube(bm, a, b, r, mat, seg=5):
@@ -689,6 +736,10 @@ def paint(ob, ao=None, kind='shell'):
                 c = Vector(COL['brick']) * big
             elif mat == ROOF:
                 c = Vector(COL['roof']) * big * small
+            elif mat == STEEL:                                                                     # 旧漆：贴地的一截锈得重，别处一块一块掉漆
+                c = Vector(COL['steel']) * big * small
+                rust = max(1 - sm(0.05, 0.6, py), 0.8 * sm(0.55, 0.8, 0.5 + 0.5 * noise.noise(p * 2.7 + Vector((4, 8, 1)))))
+                c = c.lerp(Vector(COL['rust']) * small, 0.75 * rust)
             else:
                 c = Vector(COL['rebar' if kind == 'debris' and p.y > 2.5 and abs(n.y) < 2 else 'metal'])
             if mat != METAL:
@@ -724,7 +775,7 @@ def main():
     for o in (shell, patch, debris):
         print('PART', o.name, tris(o), 'tris', flush=True)
     # 粗糙度故意各不一样：glb 压缩（tools/glb.mjs optimize）会把参数完全相同的材质合并成一个，材质名就丢了，游戏里按名字换平铺贴图
-    ROUGH = {'outpost_plaster': 0.93, 'outpost_concrete': 0.90, 'outpost_brick': 0.87, 'outpost_roof': 0.6, 'outpost_metal': 0.55}
+    ROUGH = {'outpost_plaster': 0.93, 'outpost_concrete': 0.90, 'outpost_brick': 0.87, 'outpost_roof': 0.6, 'outpost_metal': 0.55, 'outpost_steel': 0.68}
     mats = [material(n, rough=ROUGH[n], metal=1.0 if n == 'outpost_metal' else 0.0) for n in MATS]
     for o in (shell, debris):
         for m in mats:
