@@ -221,8 +221,62 @@ def to_map(co):
     return Vector((co.x, co.z, -co.y))
 
 
+def dedupe_coplanar(bm, groups):
+    """两个方块的面叠在同一个平面上（墙角一堵墙的端面贴着另一堵的墙面、断口的砖面正好落在隔壁墙面上）：两层一模一样深，
+    颜色又不一样，游戏里镜头一动就闪（#355）。叠住的那一块只留一层：整面完好的方块（不带断口）留着，别的方块叠在它上面的部分切下来删掉；
+    两个都完好就删排在后面的那个的"""
+    owner = bm.faces.layers.int['box']                    # build_shell 里记的：这个面是哪个方块的
+    order = {b['n']: i for i, (b, fs) in enumerate(groups)}
+    AX = {'x': Vector((1, 0, 0)), 'y': Vector((0, 0, 1)), 'z': Vector((0, -1, 0))}          # 地图的轴在 Blender 里的方向
+    EPS = 2e-4
+    n_del = 0
+    for b, _ in groups:
+        if b['n'] <= 0 or b['n'] in JAG:
+            continue
+        for ax in 'xyz':
+            o1, o2 = [a for a in 'xyz' if a != ax]
+            for side, sgn in (('0', -1), ('1', 1)):
+                d = b[ax + side]; no = AX[ax] * sgn
+
+                def hits(strict):
+                    out = []
+                    for f in bm.faces:
+                        if f[owner] == b['n'] or f.normal.dot(no) < 0.999:
+                            continue
+                        if not (f[owner] in JAG or order.get(f[owner], 1e9) > order[b['n']]):
+                            continue
+                        ms = [to_map(v.co) for v in f.verts]
+                        if any(abs(getattr(m, ax) - d) > EPS for m in ms):
+                            continue
+                        lo1, hi1 = min(getattr(m, o1) for m in ms), max(getattr(m, o1) for m in ms)
+                        lo2, hi2 = min(getattr(m, o2) for m in ms), max(getattr(m, o2) for m in ms)
+                        if strict:                        # 整个面都在方块这一面的范围里
+                            ok = lo1 > b[o1 + '0'] - EPS and hi1 < b[o1 + '1'] + EPS and lo2 > b[o2 + '0'] - EPS and hi2 < b[o2 + '1'] + EPS
+                        else:                             # 搭上了（不只是挨着边）
+                            ok = lo1 < b[o1 + '1'] - 1e-3 and hi1 > b[o1 + '0'] + 1e-3 and lo2 < b[o2 + '1'] - 1e-3 and hi2 > b[o2 + '0'] + 1e-3
+                        if ok:
+                            out.append(f)
+                    return out
+                if not hits(False):
+                    continue
+                for o in (o1, o2):                        # 沿方块这一面的四条边把搭上来的面切开
+                    for s in '01':
+                        fs = hits(False)
+                        geom = set(fs) | {e for f in fs for e in f.edges} | {v for f in fs for v in f.verts}
+                        co = Vector((0, 0, 0)) + AX[o] * b[o + s]
+                        bmesh.ops.bisect_plane(bm, geom=list(geom), dist=1e-5, plane_co=co, plane_no=AX[o])
+                gone = hits(True)
+                n_del += len(gone)
+                if os.environ.get('DEBUG_COPLANAR'):
+                    for f in gone:
+                        print('COPL keep X%d %s%s=%.2f drop X%d area %.2f at %s' % (b['n'], ax, side, d, f[owner], f.calc_area(), [round(c, 2) for c in to_map(f.calc_center_median())]), flush=True)
+                bmesh.ops.delete(bm, geom=gone, context='FACES')
+    print('PART coplanar faces removed', n_del, flush=True)
+
+
 def build_shell(rng):
     bm = bmesh.new()
+    owner = bm.faces.layers.int.new('box')                # 面是哪个方块的（层要在建面之前加：加层会让手里的面全失效）
     groups = []
     for run in RAMPS:                                     # 斜的护墙：侧面是一个梯形，顶面顺着楼梯斜上去（比方块的台阶状碰撞最多高 / 低 0.2 米）
         before = set(bm.faces)
@@ -237,6 +291,8 @@ def build_shell(rng):
             j = (i + 1) % 4
             bm.faces.new((lo[i], lo[j], hi[j], hi[i])).material_index = CONCRETE if i == 2 else PLASTER
         groups.append(({'n': -1}, [f for f in bm.faces if f not in before]))
+        for f in groups[-1][1]:
+            f[owner] = -1
     # 一楼的地面：地图里屋里的地就是场地的沥青，模型里铺一层水泥地（高出 1.5 厘米）
     f = bm.faces.new([bm.verts.new(P(x, 0.015, z)) for x, z in ((HOUSE[0], HOUSE[3]), (HOUSE[1], HOUSE[3]), (HOUSE[1], HOUSE[2]), (HOUSE[0], HOUSE[2]))])
     f.material_index = CONCRETE
@@ -250,6 +306,8 @@ def build_shell(rng):
         else:
             plain_box(bm, b)
         groups.append((b, [f for f in bm.faces if f not in before]))
+        for f in groups[-1][1]:
+            f[owner] = b['n']
     for b, fs in groups:                                  # 每个方块是一个封闭的壳，法线朝外
         bmesh.ops.recalc_face_normals(bm, faces=fs)
     bm.normal_update()
@@ -266,6 +324,7 @@ def build_shell(rng):
             if all(inside_any(*(q + n * 0.01), skip=b if b['n'] > 0 else None) for q in pts):
                 dead.append(f)
     bmesh.ops.delete(bm, geom=dead, context='FACES')
+    dedupe_coplanar(bm, groups)
     # 切成网格：顶点色要有顶点才记得住；墙裙的高度上也切一刀
     xs = [v.co.x for v in bm.verts]; ys = [v.co.y for v in bm.verts]; zs = [v.co.z for v in bm.verts]
     cuts = []
@@ -384,8 +443,10 @@ def wall_spot(rng, walls, w, h, ymin=None, ymax=None, top=False, near=None, inne
 class Sheet:
     """一张图集上的贴片：往墙上放一个个矩形面片"""
 
-    def __init__(self, name, atlas):
-        self.name, self.atlas = name, atlas
+    def __init__(self, name, atlas, solo=False, avoid=()):
+        # solo：这张图集上的贴片互相不搭接，也不压在 avoid（别的面片的包围盒）上。写深度的贴片要这样：
+        # 两片搭在一起只能靠离墙远近分前后，隔零点几毫米，十几米外深度缓冲就分不清了，一动就闪（#355）
+        self.name, self.atlas, self.solo, self.rects = name, atlas, solo, list(avoid)
         self.bm = bmesh.new(); self.uvl = self.bm.loops.layers.uv.new('UVMap'); self.n = 0
 
     def put(self, key, M, off):
@@ -394,6 +455,11 @@ class Sheet:
         W, H = self.atlas['size']
         x, y, w, h = self.atlas[key]
         pts = [M(0, 1, off), M(1, 1, off), M(1, 0, off), M(0, 0, off)]
+        if self.solo:
+            lo = [min(q[i] for q in pts) - 0.02 for i in range(3)]; hi = [max(q[i] for q in pts) + 0.02 for i in range(3)]
+            if any(all(lo[i] < b[i] and hi[i] > a[i] for i in range(3)) for a, b in self.rects):
+                return False
+            self.rects.append((lo, hi))
         uvs = [(x / W, 1 - (y + h) / H), ((x + w) / W, 1 - (y + h) / H), ((x + w) / W, 1 - y / H), (x / W, 1 - y / H)]
         f = self.bm.faces.new([self.bm.verts.new(p) for p in pts])
         for l, uv in zip(f.loops, uvs):
@@ -453,29 +519,35 @@ def build_stains(rng):
     return S.finish(os.path.join(TEXDIR, 'stain-atlas.webp'), False)
 
 
-def build_decals(rng):
-    """破损（按透明度裁的图）：抹灰剥落露出砖、墙裙掉漆、抹灰上的弹坑"""
-    D = Sheet('decal', DECALS)
+def build_decals(rng, patch):
+    """破损（按透明度裁的图）：抹灰剥落露出砖、墙裙掉漆、抹灰上的弹坑。互相不搭接，也不压在断口周围露砖的面片（patch）上"""
+    avoid = []
+    for poly in patch.data.polygons:
+        vs = [patch.data.vertices[i].co for i in poly.vertices]
+        avoid.append(([min(v[i] for v in vs) - 0.02 for i in range(3)], [max(v[i] for v in vs) + 0.02 for i in range(3)]))
+    D = Sheet('decal', DECALS, solo=True, avoid=avoid)
+    OFF = 0.004                                           # 离墙 4 毫米，都在一层（污渍 1.5 毫米在它下面）
+
+    def put(key, spot):                                   # spot() 找一块墙面；和已有的贴片搭上了就换个地方，试几次
+        for _ in range(12):
+            if D.put(key, spot(), OFF):
+                return True
+        return False
     walls = [b for b in SOLID if b['mat'] == 'concrete' and max(b['x1'] - b['x0'], b['z1'] - b['z0']) >= 0.9 and b['n'] not in RAMP_IDS]
-    k = 0
 
     def size(key, lo=1.0, hi=1.3):
         s = rng.uniform(lo, hi)
         return DECALS[key][2] / PPM * s, DECALS[key][3] / PPM * s
 
-    def off():
-        nonlocal k
-        k += 1
-        return 0.004 + 0.0002 * (k % 8)                   # 挨着的两片错开一点，不然同一个平面上会闪
     for i in range(64):                                   # 抹灰剥落露砖：外墙多、屋里少；peel-4 是墙根的（下沿贴地）
         key = rng.choice(('peel-1', 'peel-1', 'peel-2', 'peel-3', 'peel-3', 'peel-4'))
         w, h = size(key, 1.0, 1.45)
         inner = rng.random() < 0.3
         if key == 'peel-4':
             fl = 3.0 if (inner and rng.random() < 0.4) else 0.0
-            D.put(key, wall_spot(rng, walls, w, h, ymin=fl, ymax=fl + h + 0.03, inner=(True if fl else inner)), off())
+            put(key, lambda: wall_spot(rng, walls, w, h, ymin=fl, ymax=fl + h + 0.03, inner=(True if fl else inner)))
         else:
-            D.put(key, wall_spot(rng, walls, w, h, ymin=0.25, inner=inner), off())
+            put(key, lambda: wall_spot(rng, walls, w, h, ymin=0.25, inner=inner))
     for i in range(56):                                   # 墙裙掉漆：只在墙裙的高度里（chip-4 是墙根返潮起皮的，下沿贴地）
         key = rng.choice(('chip-1', 'chip-2', 'chip-2', 'chip-3', 'chip-3', 'chip-4', 'chip-4'))
         w, h = size(key, 1.1, 1.7)
@@ -484,14 +556,15 @@ def build_decals(rng):
         fl = 3.0 if rng.random() < 0.22 else 0.0
         inn = True if fl else (None if rng.random() < 0.5 else False)
         if key == 'chip-4':
-            D.put(key, wall_spot(rng, walls, w, h, ymin=fl, ymax=fl + h + 0.02, inner=inn), off())
+            put(key, lambda: wall_spot(rng, walls, w, h, ymin=fl, ymax=fl + h + 0.02, inner=inn))
         else:
-            D.put(key, wall_spot(rng, walls, w, h, ymin=fl + 0.04, ymax=fl + DADO - 0.02, inner=inn), off())
+            put(key, lambda: wall_spot(rng, walls, w, h, ymin=fl + 0.04, ymax=fl + DADO - 0.02, inner=inn))
     for i in range(52):                                   # 弹坑：人站着的高度多，外墙多
         key = rng.choice(('impact-1', 'impact-1', 'impact-2', 'impact-3', 'impact-4', 'impact-4'))
         w, h = size(key, 0.9, 1.25)
         fl = 3.0 if rng.random() < 0.25 else 0.0
-        D.put(key, wall_spot(rng, walls, w, h, ymin=fl + 0.3, ymax=fl + 2.6, inner=(True if fl else (rng.random() < 0.3))), off() + 0.0016)
+        inn = True if fl else (rng.random() < 0.3)
+        put(key, lambda: wall_spot(rng, walls, w, h, ymin=fl + 0.3, ymax=fl + 2.6, inner=inn))
     return D.finish(os.path.join(TEXDIR, 'decal-atlas.webp'), True)
 
 
@@ -781,7 +854,7 @@ def main():
         for m in mats:
             o.data.materials.append(m)
     patch.data.materials.append(material('outpost_brick_patch', rough=0.84))
-    stain, decal = build_stains(rng), build_decals(rng)
+    stain, decal = build_stains(rng), build_decals(rng, patch)
     for o in (stain, decal):
         print('PART', o.name, tris(o), 'tris', flush=True)
     ao = None if GEO else bake_ao(shell, hide=(patch, stain, decal, debris))

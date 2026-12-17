@@ -136,7 +136,8 @@ for (const f of ['+z', '-z', '+x', '-x']) {
   const bad = vs.filter((v) => v.bad > 0);
   check(bad.length === 0, f + ' 面的标记贴片不被污渍盖住（各个距离、正看斜看）', bad.map((v) => [v.dist, v.yaw, v.bad + '/' + v.n]));
 }
-console.log('自检（关掉标记贴片的深度偏移，应该报出被盖住的像素；只打印不判定，不同显卡的深度精度不一样）：', JSON.stringify(r.selfCheck));
+// #355 以后污渍还靠模板缓冲避开不透明的标记（world.js），关掉深度偏移也盖不住，这里多半是 0
+console.log('自检（关掉标记贴片的深度偏移；只打印不判定，不同显卡的深度精度不一样）：', JSON.stringify(r.selfCheck));
 if (r.worst) {
   for (const k of ['withStain', 'noStain']) fs.writeFileSync(path.join(dir, k + '.png'), Buffer.from(r.worst[k].split(',')[1], 'base64'));
   console.log('差得最多的机位：', r.worst.face, r.worst.dist, r.worst.yaw, '截图在', dir);

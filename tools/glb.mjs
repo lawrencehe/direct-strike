@@ -2,7 +2,9 @@
 // glb 查看和优化。
 //   node tools/glb.mjs info 文件.glb
 //   node tools/glb.mjs optimize 输入.glb 输出.glb [--drop TPose,Foo] [--texture-size 1024]
-//                               [--quality 80] [--level medium|high] [--no-meshopt] [--no-webp] [--no-resample]
+//                               [--quality 80] [--level medium|high] [--no-meshopt] [--no-webp] [--no-resample] [--float-position]
+//       --float-position：顶点坐标不量化（法线、UV、顶点色照常）。默认量化成 14 位，每个物体按自己的包围盒各取各的格子：
+//       几十米大的模型一格有两三毫米，贴在墙上、只离墙几毫米的贴片会被挪到和墙、和别的贴片一个平面上，游戏里闪（#355）
 //   node tools/glb.mjs attach 模型.glb 道具.glb 输出.glb --bone RightHand [--offset x,y,z] [--rot x,y,z] [--scale s]
 //       把道具挂到骨骼上。offset 单位是米、rot 单位是度，都在骨骼局部坐标系里；scale 是道具的真实缩放（不受骨架缩放影响）。
 // 材质是 SpecularGlossiness 时自动转成 metal/rough。
@@ -11,7 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, mergeDocuments, meshopt, metalRough, prune, resample, textureCompress, unpartition } from '@gltf-transform/functions';
+import { EXTMeshoptCompression } from '@gltf-transform/extensions';
+import { dedup, mergeDocuments, meshopt, metalRough, prune, quantize, reorder, resample, textureCompress, unpartition } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 
@@ -68,7 +71,12 @@ if (cmd === 'info' && input) {
     const size = Number(opt('texture-size', 0));
     steps.push(textureCompress({ encoder: sharp, targetFormat: 'webp', quality: Number(opt('quality', 80)), ...(size ? { resize: [size, size] } : {}) }));
   }
-  if (!flag('no-meshopt')) steps.push(meshopt({ encoder: MeshoptEncoder, level: opt('level', 'medium') }));
+  if (flag('float-position')) {
+    // 和 meshopt() 的 medium 一样（重排顶点 → 量化 → meshopt 压缩），只是量化跳过 POSITION（#355）
+    steps.push(reorder({ encoder: MeshoptEncoder, target: 'size' }), quantize({ pattern: /^(?!POSITION)/, patternTargets: /^(?!POSITION)/ }), (d) => {
+      d.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+    });
+  } else if (!flag('no-meshopt')) steps.push(meshopt({ encoder: MeshoptEncoder, level: opt('level', 'medium') }));
   await doc.transform(...steps);
   await io.write(output, doc);
   const a = info(input), b = info(output);
