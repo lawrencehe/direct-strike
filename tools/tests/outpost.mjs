@@ -374,9 +374,9 @@ const sight = await p.evaluate(() => {
   let top = 0;
   for (const [sx, sy, sz] of [[-6, 1, -14.7], [-6.6, 1, -14.9], [-5.4, 1, -14.9], [-7.2, 0.5, -14.7], [-6.8, 0, -17], [-10, 0, -15.8], [-6, 0, -12.5]]) for (const [tx, tz] of [[-5.1, -10], [-14, -16.9], [-5.1, -25], [4, -16.9], [-10, -12], [2, -12], [2, -22]]) for (const run of [0.05, 0.2]) {
     place(sx, sy, sz, tx, tz); tick(0.05);
-    hold('KeyW'); hold('ShiftLeft'); tick(run); press('Space');
+    hold('KeyW'); hold('ControlLeft'); tick(run); press('Space');
     for (let i = 0; i < 90; i++) { tick(1 / 60); const q = game.player.position; if (game.player.onGround && q.x > -8.1 && q.x < 16 && q.z > -28 && q.z < -13.9) top = Math.max(top, q.y); }
-    release('KeyW'); release('ShiftLeft');
+    release('KeyW'); release('ControlLeft');
   }
   out.climbTop = r2(top);
   // 走廊走得通：从南口按住 W 走到北口

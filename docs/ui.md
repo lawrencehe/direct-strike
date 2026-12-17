@@ -27,6 +27,12 @@
   Chrome / Edge 全屏时接管了键盘：短按 Esc 只解锁鼠标出暂停菜单，全屏保留，长按 Esc 才退全屏。
   其他浏览器按 Esc 会同时退出锁定和全屏。点"继续"重新锁定（不在全屏就顺带全屏）。
   窗口失去焦点（Mac 误触 ⌘+空格 等）也会自动暂停。细节见 `architecture.md` 的"已知的坑"。
+- **全屏对局里浏览器的快捷键全部失效**（负责人定，#277）：默认按键是主流 FPS 的 Ctrl 蹲、Shift 慢走，蹲着往前走就是 Ctrl+W、蹲着换弹就是 Ctrl+R，不能让浏览器关页面、刷新。三层：
+  1. Chrome / Edge 全屏时 Keyboard Lock 接管整个键盘，Ctrl+W / T / N / Tab 这些网页本来拦不住的组合键也交给游戏；
+  2. 对局里（锁着鼠标或接管了键盘）带 Ctrl / Alt 的组合键、单按 Alt、F5、F3 一律 `preventDefault`（`Input.isBrowserShortcut`），没有 Keyboard Lock 也拦得住 Ctrl+R、Ctrl+D 这类；
+  3. 离开首页以后关闭或刷新页面先弹浏览器的"确定离开吗"（`beforeunload`，`view.leaveConfirm`），兜住 Firefox / Safari 和窗口模式下的 Ctrl+W。
+  拦不住的：F11、F12 故意不拦；系统级快捷键（Mac 的 ⌘+空格、⌘+Tab，Windows 的 Win 键、连按 5 次 Shift 弹出的"粘滞键"）网页都拿不到，粘滞键要玩家在系统里关掉。
+  Mac 上关标签页是 ⌘+W，Ctrl 蹲本来就不冲突；Mac 和 Windows 上 Ctrl+空格 可能是切输入法，真机要试（#277）。
   **负责人定的规则**（#15）：网页拦不住系统快捷键，只要识别到系统按键误触，就暂停游戏、弹出菜单，玩家点"继续"回来。
   ⌘+空格、⌘+Tab 是 macOS 在浏览器之前处理的，Keyboard Lock 也拿不到；要彻底不弹只能在"系统设置 → 键盘 → 键盘快捷键 → 聚焦"里关掉或改掉。
   **真机现状**（#26，Mac + Chrome）：⌘+空格**没有**自动暂停，但会干扰游戏按键，和上面的规则不符，见 #52。Safari / Firefox 还没试。
