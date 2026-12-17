@@ -63,7 +63,7 @@
       if (!prev || prev.target !== target || prev.squad !== squad) {
         const pips = (side) => '<span class="pips">' + '<i></i>'.repeat(target) + '</span>';
         el.className = 'duel';
-        el.style.setProperty('--pip', Math.max(8, Math.min(22, 110 / target - 4)) + 'px');
+        el.style.setProperty('--pip', Math.max(5, Math.min(22, 130 / target - 4)) + 'px');
         el.innerHTML =
           '<div class="side l"><span class="who">' + (squad ? '我方' : '你') + svg(ICONS.me) + '</span>' + pips() + (squad ? '<span class="st"></span>' : '') + '</div>' +
           '<div class="mid"><b class="me">0</b><i>:</i><b class="en">0</b><small>先到 ' + target + '</small></div>' +
