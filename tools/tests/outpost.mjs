@@ -9,6 +9,7 @@
 //   8. NPC：守方各占一个守位、不出楼；攻方会分头选入口、进楼；指定走楼顶豁口的能爬高梯翻进二楼
 //   9. 首页能选地图：选了刷新页面，换成哨所
 // #333（第三版，削弱守方）：
+//  11. 一楼东西门不对穿（#346）：正门里一扇向里拉开的铁门 + 铁柜，东西门之间看不穿、打不穿
 //  10. 二楼的视野：西南角被炸开（南墙、楼板各缺一块；#337 西墙补上了，南墙的豁口收到 3 米、留 0.8 米的下沿），人只能站在坑沿，看得到西路和中路、看不到东路；站在坑沿全身露在外面；
 //      坑里踩空掉到一楼，一楼踩着碎块也跳不上二楼；东西两路的走廊里面看不到、顶上不去、走得通；NPC 攻方会穿走廊
 // #337（第四版，收窄）：东路收 8 米（场地 x 到 26）、主楼西移 4 米（x -8..16）、西路油桶堆东移、C4 / C5 叠成双层没有梯子
@@ -442,6 +443,28 @@ check(laneT.runE.t !== null && laneT.runE.near.every((d) => d < 1.2) && laneT.ru
 // 截图（不画界面和枪）：楼的南面、后巷看高梯和豁口、一楼大厅、二楼往洞口看；preview 是首页地图卡片的预览图
 // （docs/ui.md 的"地图预览图"，缩成 640×360 的 webp 放 assets/ui/maps/outpost.webp）
 await p.evaluate(() => { game.startMode('range'); document.getElementById('hud').style.display = 'none'; });
+// 11. 一楼东西门不对穿（#346）：正门里面一扇向里拉开的铁门 + 顶着它的铁柜，挡住东西门之间的视线和子弹；正门照样走得进来
+const thru = await p.evaluate(() => {
+  const m = game.bots, S = game.world.shootables, los = (a, b) => m.hasLineOfSight(V(...a), V(...b));
+  const zs = [-15.05, -15.4, -15.8, -16.2, -16.55], ys = [0.4, 1.0, 1.6, 1.75];
+  // 门洞里、门外 4 米，两头所有的组合
+  let seen = 0, n = 0;
+  for (const xw of [-7.85, -12]) for (const xe of [15.85, 20]) for (const zw of zs) for (const ze of zs) for (const y of ys) { n++; if (los([xw, y, zw], [xe, y, ze])) seen++; }
+  const sn = Game.Config.loadout.rifle.sniper.penetration;
+  const fire = (z, y) => { const r = Game.Ballistics.trace(V(-7.85, y, z), V(1, 0, 0), S, sn, 30); return { stop: !!r.stop, at: r.stop ? r2(-7.85 + r.stopDist) : null, kind: r.stop ? Game.Ballistics.kindOf(r.stop.object) : null }; };
+  const out = { n, seen, door: fire(-15.4, 1.4), cabinet: fire(-16.3, 1.4), control: los([-7.85, 1.6, -15.8], [2.5, 1.6, -15.8]) && los([15.85, 1.6, -15.8], [4, 1.6, -15.8]) };
+  // 从正门外走进大厅
+  place(4, 0, -12.5, 4, -20);
+  hold('KeyW');
+  for (let i = 0; i < 90; i++) tick(1 / 60);
+  game.input.down.clear();
+  out.walkIn = at();
+  return out;
+});
+check(thru.control && thru.seen === 0, '东西门之间看不穿：门洞里、门外，站着蹲着共 ' + thru.n + ' 条视线全被铁门和铁柜挡住（#346）', thru);
+check(thru.door.stop && thru.door.kind === 'plate' && Math.abs(thru.door.at - 3.2) < 0.1 && thru.cabinet.stop && thru.cabinet.at < 3, '铁门狙击也打不穿（plate），铁柜打不穿', thru);
+check(thru.walkIn[2] < -16 && Math.abs(thru.walkIn[0] - 4) < 0.6, '正门照样走得进来（门扇靠在西边，不挡门洞）', thru.walkIn);
+
 const shot = async (name, cam, look, type = 'jpeg') => {
   await p.evaluate(([c, l]) => {
     const pl = game.player;
@@ -471,6 +494,10 @@ await shot('breach-in', [1, 4.6, -19.6], [-6.5, 3.2, -15.5]);    // 二楼大厅
 await shot('breach-view', [-4.4, 4.6, -16.5], [-13, 0, -2]);      // 坑的东沿往外看（西路）
 await shot('breach-view-n', [-7, 4.6, -18.7], [0, 1.5, 0]);      // 坑的北沿往外看（中路）
 await shot('breach-1f', [0, 1.6, -19], [-7, 2.6, -14.5]);        // 一楼大厅往西南角看：头顶是坑，墙角堆着碎块
+await shot('door-hall', [8.5, 1.6, -19.5], [3.2, 1.1, -15.6]);     // 大厅里看正门的铁门和铁柜（#346）
+await shot('door-west', [-7.2, 1.6, -15.8], [16, 1.4, -15.8]);    // 西门里往东门看：被铁门挡住
+await shot('door-east', [15.2, 1.6, -15.8], [-8, 1.4, -15.8]);    // 东门里往西门看
+await shot('door-front', [4.6, 1.6, -10.5], [3.6, 1.2, -16]);     // 正门外往里看
 await shot('preview', [-15, 12, 12], [4, 1, -19], 'png');
 
 check(g.problems.length === 0, '控制台没有报错', g.problems.slice(0, 3));

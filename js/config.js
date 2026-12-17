@@ -266,6 +266,7 @@ Game.Config = {
       wood:   { enter: 0.2, perMeter: 3 },     // 木头：30 厘米的木箱扣 1.1，AK 打穿后剩一半
       barrel: { enter: 0.3, perMeter: 1.2 },   // 油桶（薄铁皮）：正穿一个（0.6 米）扣约 1，AK 打穿一个剩一半、两个打不穿；手枪只穿得过桶边
       solid:  { enter: 0, perMeter: 25 },      // 实心的：AK 能穿 8 厘米、手枪 4、狙击 16，就是擦个边能过，正面打不穿
+      plate:  { enter: Infinity, perMeter: 0 }, // 厚钢板（哨所正门的铁门，#346）：多薄都打不穿，狙击也不行。地图里的碰撞方块写 "pen": "plate"
       ground: { enter: Infinity, perMeter: 0 }, // 地面：打不穿
     },
   },

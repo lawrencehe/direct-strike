@@ -876,17 +876,17 @@ Game.World = (function () {
           });
         }
       },
-      // 配合 model 的碰撞：看不见、挡人挡子弹的方块（shoot: false 时只挡人，比如栏杆）。
+      // 配合 model 的碰撞：看不见、挡人挡子弹的方块（shoot: false 时只挡人，比如栏杆）。pen 可选：子弹穿透算哪一类（config.penetration.materials）。
       // 写了 model 的，那个模型没加载上就把方块用 material 画出来，不会出现看不见的墙
       proxy(o) {
         const [w, h, d] = o.size, [x, y, z] = o.pos;
         if (o.model && !loaded.models[o.model]) {
-          if (o.material) addBox(w, h, d, x, y, z, material(o.material), { shoot: o.shoot !== false });
+          if (o.material) addBox(w, h, d, x, y, z, material(o.material), { shoot: o.shoot !== false, pen: o.pen || null });
           else if (o.shoot === false) addBlocker(w, h, d, x, y, z);
           return;
         }
         if (o.shoot === false) return addBlocker(w, h, d, x, y, z);
-        const p = penOfName(o.material);   // 木头、油桶的代理方块打得穿（#102）
+        const p = o.pen || penOfName(o.material);   // 木头、油桶的代理方块打得穿（#102）；写了 pen 的按它算（铁门是 plate，#346）
         const m = addProxy(w, h, d, x, y, z);
         if (p) m.userData.pen = p;
       },
