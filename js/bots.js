@@ -1486,6 +1486,7 @@ Game.Bots = (function () {
       this.homeSide = 0;                  // 小队对战：玩家那队的 HOME 在哪头（+1 南 / -1 北），开局随机定、这一局不变（#255）；0 = 按玩家开局点（对决、波次）
       this.lastSpawn = {};                // 每队上次用的出生点，不连着两次同一个（#145）
       this.ghosts = 0;                    // 小队对战：出生保护中（半透明）的 NPC 有几个，变了就刷新玩家能打到的物体（#191）
+      if (this.marks) { this.marks.dispose(); this.marks = null; }   // 小队对战：出生点的地面标记（#348）
       if (this.fields) for (const fd of this.fields.values()) fd.dispose();
       this.fields = new Map();            // 小队对战：出生点上的无敌光柱，人（玩家 / NPC）→ SpawnField（#203）
       this.effects.clear();
@@ -1497,6 +1498,7 @@ Game.Bots = (function () {
       this.active = true;
       this.mode = mode;
       this.level = Game.Config.bots.skill.level;   // 对手等级（#154）：开局时定下，这一局不变
+      if (mode === 'squad') this.marks = new SpawnMarks(this.scene, this.world.spawns);
       if (mode === 'duel') {
         this.winScore = Game.Config.duel.winScore;   // 开局时定下，暂停时改选项只影响下一局
         this.phase = 'fighting';
@@ -2292,6 +2294,63 @@ Game.Bots = (function () {
     });
     return _shellMat;
   }
+  // 出生点的地面标记（#348）：小队对战里每个出生点（两队的、中路的）地上一直有一圈虚线和一个盾牌，谁都看得到。
+  // 负责人定：出生点不围成屋子（一出屋就没了保护，门外蹲一个准），改成开阔的，再让敌人知道这里随时可能冒出无敌的人。
+  // 是界面标识不是模型：一张画布贴图，所有出生点共用一个几何体和材质
+  class SpawnMarks {
+    constructor(scene, spawns) {
+      const S = Game.Config.spawnProtect.squad, M = S.mark;
+      this.scene = scene;
+      this.geo = new THREE.PlaneGeometry(M.size, M.size);
+      this.geo.rotateX(-Math.PI / 2);
+      this.mat = new THREE.MeshBasicMaterial({ map: SpawnMarks.texture(M.color, S.radius / (M.size / 2)), transparent: true, opacity: M.opacity, depthWrite: false, toneMapped: false });
+      this.group = new THREE.Group();
+      for (const s of spawns) {
+        const m = new THREE.Mesh(this.geo, this.mat);
+        m.position.set(s.x, (s.y || 0) + 0.035, s.z);   // 比屋里的水泥地（1.5 厘米）高一点
+        m.renderOrder = 1;
+        this.group.add(m);
+      }
+      scene.add(this.group);
+    }
+
+    // r：虚线圈的半径占贴片半边长的几成
+    static texture(color, r) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 512;
+      const g = c.getContext('2d');
+      g.translate(256, 256);
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      const shield = new Path2D('M0 -62 L50 -44 V2 C50 36 28 58 0 70 C-28 58 -50 36 -50 2 V-44 Z');
+      // 圈里淡淡一层底色，远处、斜着看也认得出是一块标记；线画粗（贴片 2.5 米，1 像素约半厘米）
+      g.globalAlpha = 0.16; g.fillStyle = color;
+      g.beginPath(); g.arc(0, 0, 256 * r - 12, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1;
+      for (const [style, extra] of [['rgba(0, 0, 0, 0.55)', 10], [color, 0]]) {
+        g.strokeStyle = style;
+        g.lineWidth = 20 + extra;
+        g.setLineDash([46, 34]);
+        g.beginPath(); g.arc(0, 0, 256 * r - 16, 0, Math.PI * 2); g.stroke();
+        g.setLineDash([]);
+        g.lineWidth = 14 + extra;
+        g.stroke(shield);
+      }
+      g.globalAlpha = 0.35; g.fillStyle = color; g.fill(shield);
+      g.globalAlpha = 1;
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = 8;   // 贴在地上、斜着看
+      return tex;
+    }
+
+    dispose() {
+      this.scene.remove(this.group);
+      this.geo.dispose();
+      this.mat.map.dispose();
+      this.mat.dispose();
+    }
+  }
+
   // 无敌光柱（#203）：小队对战里出生点上立着的半透明圆柱（半径 spawnProtect.squad.radius），人在里面无敌，走出去就结束。
   // 筒壁：底部亮、往上淡，光环一圈圈往上升，竖纹慢慢转，轮廓边缘亮；顶上一道亮边按剩余时间往下降，亮边以上只剩淡淡一层（一眼看出还剩多久）。
   // 地面：一个圆盘，边上一圈亮线、里面一道扫描光转着、一圈圈波纹往外扩。都是叠加混合、不写深度、两面都画（玩家自己站在里面看的是内壁）。

@@ -9,6 +9,7 @@
 //   8. NPC：守方各占一个守位、不出楼；攻方会分头选入口、进楼；指定走楼顶豁口的能爬高梯翻进二楼
 //   9. 首页能选地图：选了刷新页面，换成哨所
 // #333（第三版，削弱守方）：
+//  12. 豁口、屋顶的洞、高梯在西北角（#348，从东北角挪过来）；二楼的出生点在东北角、不围墙；小队对战里每个出生点地上有标记
 //  11. 一楼东西门不对穿（#346）：正门里一扇向里拉开的铁门 + 铁柜，东西门之间看不穿、打不穿
 //  10. 二楼的视野：西南角被炸开（南墙、楼板各缺一块；#337 西墙补上了，南墙的豁口收到 3 米、留 0.8 米的下沿），人只能站在坑沿，看得到西路和中路、看不到东路；站在坑沿全身露在外面；
 //      坑里踩空掉到一楼，一楼踩着碎块也跳不上二楼；东西两路的走廊里面看不到、顶上不去、走得通；NPC 攻方会穿走廊
@@ -121,7 +122,7 @@ check(Math.abs(walk.west.at[1] - 3) < 0.01 && walk.west.at[0] > -7.7, '二楼西
 
 // 3. 楼顶豁口
 const roof = await p.evaluate(() => {
-  place(13, 0, -28.5, 13, -20);
+  place(-5, 0, -28.5, -5, -20);
   hold('KeyW');
   let top = 0, t = 0, landed = null, onLadder = 0;
   for (let i = 0; i < 600 && landed === null; i++) {
@@ -142,8 +143,8 @@ const roof = await p.evaluate(() => {
       for (let i = 0; i < 90; i++) { tick(1 / 60); if (game.player.onGround) best = Math.max(best, game.player.position.y); if (i % 20 === 19) press('Space'); }
     }
   };
-  tryFrom(13, 4.5, -27.85); tryFrom(12.4, 4.5, -27.85); tryFrom(13.6, 4.5, -27.85); tryFrom(10, 3, -25); tryFrom(14.5, 3, -24);
-  tryFrom(10.6, 3.6, -24.6); tryFrom(13.6, 3.9, -23.4);
+  tryFrom(-5, 4.5, -27.85); tryFrom(-4.4, 4.5, -27.85); tryFrom(-5.6, 4.5, -27.85); tryFrom(-2, 3, -25); tryFrom(-6.5, 3, -24);
+  tryFrom(-2.6, 3.6, -24.6); tryFrom(-5.6, 3.9, -23.4);
   res.best = r2(best);
   return res;
 });
@@ -154,13 +155,13 @@ check(roof.best < 5.6, '从豁口的墙头、二楼洞口底下和碎楼板上�
 // 4. 手雷扔进大洞
 const nade = await p.evaluate(() => {
   const G = Game.Config.grenades, gr = game.grenades;
-  const inHole2F = (q) => q.x > 8 && q.x < 15.7 && q.z > -27.7 && q.z < -22 && q.y > 3 && q.y < 4.5;
+  const inHole2F = (q) => q.x > -7.7 && q.x < 0 && q.z > -27.7 && q.z < -22 && q.y > 3 && q.y < 4.5;
   // 从 from（脚底）朝 (yaw 偏角, pitch 仰角) 扔，返回落进二楼的组合数和其中一组
   const sweep = (from) => {
     const pos = V(from.x, from.y + 1.5, from.z);
     let n = 0, flat = 0, total = 0, one = null;
     for (let pd = 30; pd <= 80; pd += 2) for (let yd = -20; yd <= 20; yd += 2) {
-      const yaw = Math.atan2(12 - from.x, -25.6 - from.z) + yd * Math.PI / 180, pitch = pd * Math.PI / 180;
+      const yaw = Math.atan2(-4 - from.x, -25.6 - from.z) + yd * Math.PI / 180, pitch = pd * Math.PI / 180;
       const vel = V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(G.throwSpeed);
       const end = gr.simulate(pos, vel, G.frag.fuse);
       total++;
@@ -168,11 +169,11 @@ const nade = await p.evaluate(() => {
     }
     return { n, flat, total, one };
   };
-  return { c11: sweep({ x: 9.4, y: 2.6, z: -31.2 }), north: sweep({ x: 13, y: 0, z: -33 }), east: sweep({ x: 23, y: 0, z: -25 }), south: sweep({ x: 10, y: 0, z: -8 }) };
+  return { c11: sweep({ x: -1.4, y: 2.6, z: -31.2 }), north: sweep({ x: -5, y: 0, z: -33 }), west: sweep({ x: -15, y: 0, z: -25 }), south: sweep({ x: -2, y: 0, z: -8 }) };
 });
-check(nade.c11.n >= 20, '站在 C11 箱顶东头：很多角度都能把雷扔进屋顶的大洞（落在二楼）', nade.c11);
+check(nade.c11.n >= 20, '站在 C11 箱顶西头：很多角度都能把雷扔进屋顶的大洞（落在二楼）', nade.c11);
 check(nade.north.n >= 3, '站在后巷地面高抛：能扔进大洞（难，但做得到）', nade.north);
-check(nade.c11.flat >= 5 && nade.north.flat === 0, '箱顶上能从豁口平着扔进去（仰角 45° 以内），地面只能高抛', { c11: nade.c11.flat, north: nade.north.flat, east: nade.east.n, south: nade.south.n });
+check(nade.c11.flat >= 5 && nade.north.flat === 0, '箱顶上能从豁口平着扔进去（仰角 45° 以内），地面只能高抛', { c11: nade.c11.flat, north: nade.north.flat, west: nade.west.n, south: nade.south.n });
 
 // 5. 摔伤
 const fall = await p.evaluate(() => {
@@ -233,21 +234,21 @@ const paths = await p.evaluate(() => {
     return { n: path.length, foot: path.some((q) => Math.abs(q.x - 16.8) < 0.8 && q.z < -25 && q.y < 1), end: [r2(e.x), r2(e.y), r2(e.z)], ladders: path.filter((q) => q.ladder).map((q) => q.ladder.id), drop: r2(drop) };
   };
   return {
-    room: go([8, 0, 0], [0.5, 3, -26.6]),
+    room: go([8, 0, 0], [9.4, 3, -26.2]),
     ext: go([20, 0, -8], [16.8, 3, -21]),
     extDown: go([16.8, 3, -21], [20, 0, -8]),
-    roof: go([13, 0, -33], [13, 4.5, -27.5]),
-    roofIn: go([13, 4.5, -27.5], [6.5, 3, -24.5]),
-    down: go([7, 2.6, -31.2], [-12, 0, -10]),
+    roof: go([-5, 0, -33], [-5, 4.5, -27.5]),
+    roofIn: go([-5, 4.5, -27.5], [1.5, 3, -24.5]),
+    down: go([1, 2.6, -31.2], [20, 0, -10]),
     out: go([4, 3, -17], [4, 0, -6]),
     cells: nav.count, buildMs: Math.round(nav.buildMs),
   };
 });
 const endAt = (q, x, y, z) => q && Math.hypot(q.end[0] - x, q.end[2] - z) < 1 && Math.abs(q.end[1] - y) < 0.05;
-check(endAt(paths.room, 0.5, 3, -26.6) && !paths.room.ladders.length, '寻路：货场 → 二楼西北屋，走室内楼梯', paths.room);
+check(endAt(paths.room, 9.4, 3, -26.2) && !paths.room.ladders.length, '寻路：货场 → 二楼东北角的出生点，不爬梯子', paths.room);
 check(endAt(paths.ext, 16.8, 3, -21) && !paths.ext.ladders.length && paths.ext.foot && paths.extDown && paths.extDown.foot && !paths.extDown.ladders.length, '寻路：东道 ↔ 东侧外楼梯的平台，上下都从楼梯北头走（#341）', { up: paths.ext, down: paths.extDown });
-check(endAt(paths.roof, 13, 4.5, -27.5) && paths.roof.ladders.includes('LD7'), '寻路：后巷 → 楼顶豁口，爬高梯 LD7', paths.roof);
-check(endAt(paths.roofIn, 6.5, 3, -24.5) && !paths.roofIn.ladders.length && paths.roofIn.drop > 1.4, '寻路：豁口 → 二楼，直接跳进去', paths.roofIn);
+check(endAt(paths.roof, -5, 4.5, -27.5) && paths.roof.ladders.includes('LD7'), '寻路：后巷 → 楼顶豁口，爬高梯 LD7', paths.roof);
+check(endAt(paths.roofIn, 1.5, 3, -24.5) && !paths.roofIn.ladders.length && paths.roofIn.drop > 1.4, '寻路：豁口 → 二楼，直接跳进去', paths.roofIn);
 check(paths.down && paths.down.ladders.includes('LD8') && paths.down.drop < 2.5, '寻路：从 C11 箱顶下来走梯子，不往下跳（会摔伤）', paths.down);
 check(endAt(paths.out, 4, 0, -6) && paths.out.drop < 2.5, '寻路：二楼 → 货场，走楼梯，不跳窗', paths.out);
 console.log('    寻路格子', paths.cells, '个节点，建格子', paths.buildMs, 'ms');
@@ -271,8 +272,8 @@ const sq = await p.evaluate(() => {
   game.player.position.set(80, 0, 70);
   const pick = (avoid, n = 40) => { const c = {}; for (let i = 0; i < n; i++) { const s = m.pickSquadSpawn(def, avoid.map((a) => V(...a)), [], null); c[s.id] = (c[s.id] || 0) + 1; } return c; };
   out.far = pick([[0, 0, 20], [9, 0, 16]]);
-  out.inside = pick([[-6.4, 0, -15.5], [14.4, 0, -15.5], [-6.4, 3, -15.5], [4, 3, -19]]);
-  out.overrun = pick([[-6.4, 0, -15.5], [14.4, 0, -15.5], [-6.4, 3, -15.5], [4, 3, -19], [-5, 0, -31]]);
+  out.inside = pick([[-6.4, 0, -15.5], [14.4, 0, -15.5], [-6.4, 3, -15.5], [4, 3, -19], [12, 3, -20]]);
+  out.overrun = pick([[-6.4, 0, -15.5], [14.4, 0, -15.5], [-6.4, 3, -15.5], [4, 3, -19], [12, 3, -20], [13, 0, -31]]);
   Game.Config.squad.homeSide = 'random';
   return out;
 });
@@ -327,8 +328,8 @@ const npc = await p.evaluate(() => {
   out.enter = { tIn, entry: mates.map((b) => b.entry && [b.entry.x, b.entry.y, b.entry.z]) };
   // 指定走楼顶豁口
   const b = mates[0], roofE = game.world.navPoints.find((q) => q.role === 'entry' && q.y > 4);
-  b.pos.set(22.5, 0, -30); b.fallTop = 0; b.updateBox(); b.health = 100; b.state = 'patrol'; b.entry = roofE; b.path = null; b.climb = null;
-  b.startSearch(V(6.5, 3, -24.5)); b.hunting = true; b.searchTimer = 200;
+  b.pos.set(-14.5, 0, -30); b.fallTop = 0; b.updateBox(); b.health = 100; b.state = 'patrol'; b.entry = roofE; b.path = null; b.climb = null;
+  b.startSearch(V(1.5, 3, -24.5)); b.hunting = true; b.searchTimer = 200;
   let top = 0, t = null;
   for (let i = 0; i < 60 * 30 && t === null; i++) { m.update(1 / 30); top = Math.max(top, b.pos.y); if (top > 4.4 && b.onGround && Math.abs(b.pos.y - 3) < 0.05 && inHouse(b.pos)) t = r2(i / 30); }
   out.roof = { t, top: r2(top), hp: b.health, at: [r2(b.pos.x), r2(b.pos.y), r2(b.pos.z)], state: b.state };
@@ -465,6 +466,27 @@ check(thru.control && thru.seen === 0, '东西门之间看不穿：门洞里、�
 check(thru.door.stop && thru.door.kind === 'plate' && Math.abs(thru.door.at - 3.2) < 0.1 && thru.cabinet.stop && thru.cabinet.at < 3, '铁门狙击也打不穿（plate），铁柜打不穿', thru);
 check(thru.walkIn[2] < -16 && Math.abs(thru.walkIn[0] - 4) < 0.6, '正门照样走得进来（门扇靠在西边，不挡门洞）', thru.walkIn);
 
+// 12. 豁口挪到西北角，二楼出生点开阔、有地面标记（#348）
+const nw = await p.evaluate(() => {
+  const m = game.bots, w = game.world, solid = (x, y, z) => m.colliders.some((c) => c.containsPoint(V(x, y, z)));
+  const los = (a, b) => m.hasLineOfSight(V(...a), V(...b));
+  const up = w.spawns.filter((s) => s.y > 0);
+  Game.Config.squad.homeSide = 'north';
+  game.startMode('squad');
+  const marks = m.marks ? m.marks.group.children.map((c) => [r2(c.position.x), r2(c.position.y), r2(c.position.z)]) : [];
+  game.startMode('duel');
+  const out = { breachW: !solid(-4.5, 5, -27.85) && solid(-4.5, 4, -27.85), eastShut: solid(12.5, 5, -27.85), holeW: !solid(-4, 6.1, -25.5), roofE: solid(12, 6.1, -25.5),
+    ladder: w.ladders.find((l) => l.id === 'LD7').x, roomGone: !solid(-5.65, 4, -23) && !solid(2, 4, -26.65), rail: solid(1, 3.5, -22.9),
+    up: up.map((s) => [s.id, s.x, s.z]), open: up.map((s) => [[4, 4.6, -20], [14.4, 4.6, -21], [1, 4.6, -25]].filter((e) => los(e, [s.x, 4.6, s.z])).length),
+    underHole: up.filter((s) => s.x < 0).length, marks: marks.length, spawns: w.spawns.length, markUp: marks.filter((q) => q[1] > 3).length, marksAfter: !!m.marks };
+  Game.Config.squad.homeSide = 'random';
+  parkBots();
+  return out;
+});
+check(nw.breachW && nw.eastShut && nw.holeW && nw.roofE && nw.ladder === -5, '豁口、屋顶的洞、高梯在北墙西头，东头的墙和屋顶补上了（#348）', nw);
+check(nw.roomGone && nw.rail && nw.up.length === 2 && nw.underHole === 0 && nw.open.every((n) => n >= 2), '二楼西北屋拆了（楼梯口北边有栏杆）；二楼两个出生点在东北角、不在洞底下，周围是开阔的（大厅、东门洞、北边都看得到）', nw);
+check(nw.marks === nw.spawns && nw.markUp === 2 && !nw.marksAfter, '小队对战里每个出生点地上都有标记（二楼的在二楼地面），换模式就收掉', { marks: nw.marks, spawns: nw.spawns, up: nw.markUp });
+
 const shot = async (name, cam, look, type = 'jpeg') => {
   await p.evaluate(([c, l]) => {
     const pl = game.player;
@@ -494,6 +516,10 @@ await shot('breach-in', [1, 4.6, -19.6], [-6.5, 3.2, -15.5]);    // 二楼大厅
 await shot('breach-view', [-4.4, 4.6, -16.5], [-13, 0, -2]);      // 坑的东沿往外看（西路）
 await shot('breach-view-n', [-7, 4.6, -18.7], [0, 1.5, 0]);      // 坑的北沿往外看（中路）
 await shot('breach-1f', [0, 1.6, -19], [-7, 2.6, -14.5]);        // 一楼大厅往西南角看：头顶是坑，墙角堆着碎块
+await p.evaluate(() => { Game.Config.squad.homeSide = 'south'; game.startMode('squad'); for (const b of game.bots.bots) { b.pos.set(80, 0, 80); b.updateBox(); b.update = () => false; } });
+await shot('nw-breach-in', [5, 4.6, -20.5], [-4.5, 4.2, -26.5]);     // 二楼大厅往西北角看：豁口、屋顶的洞、碎楼板（#348）
+await shot('nw-breach-out', [-9, 1.6, -36], [-4.5, 4.5, -28]);       // 后巷看北墙西头：高梯和豁口，旁边是 C11
+await shot('ne-spawn', [7.5, 4.6, -21.5], [11.5, 3, -26]);           // 二楼东北角的两个出生点和地面标记
 await shot('door-hall', [8.5, 1.6, -19.5], [3.2, 1.1, -15.6]);     // 大厅里看正门的铁门和铁柜（#346）
 await shot('door-west', [-7.2, 1.6, -15.8], [16, 1.4, -15.8]);    // 西门里往东门看：被铁门挡住
 await shot('door-east', [15.2, 1.6, -15.8], [-8, 1.4, -15.8]);    // 东门里往西门看
