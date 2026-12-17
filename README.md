@@ -1,4 +1,4 @@
-# Direct-Strike v1.23
+# Direct-Strike v1.24
 
 ![Direct-Strike](assets/brand/logo.png)
 
