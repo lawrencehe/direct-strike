@@ -172,6 +172,8 @@ Game.World = (function () {
     const m = new THREE.MeshBasicMaterial({
       name: mat.name, map: mat.map, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false,
       toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      // 标记贴片（模板字、剥落露砖、弹坑）画过的像素不再乘污渍（#355）：标记画的时候在模板缓冲里记 1，这里碰到 1 就跳过
+      stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1,
     });
     m.userData.stain = true;
     return m;
@@ -264,7 +266,15 @@ Game.World = (function () {
         const mat = o.material;
         // 标记贴片（#313）压在污渍贴片上面：两层只隔 1.5 毫米，污渍带着 -1 的深度偏移（斜着看时偏得更多），
         // 标记不跟着偏的话斜看、远看会被污渍盖住、一闪一闪。分层靠偏移量排：污渍 -1 < 标记 -2 < 弹孔 -4
-        if (G.markMaterials.includes(mat.name)) { mat.polygonOffset = true; mat.polygonOffsetFactor = mat.polygonOffsetUnits = -2; }
+        // 只靠深度偏移，离远了（三十多米、开镜）还是分不清（#355：哨所主楼的露砖贴片在熏黑上一闪一闪），所以不透明的标记再在模板缓冲里记 1，
+        // 污渍碰到 1 就不画，不靠深度分前后。标记排在别的不透明物体后面画（renderOrder 0.5），被挡住的部分通不过深度测试、不会记
+        if (G.markMaterials.includes(mat.name)) {
+          mat.polygonOffset = true; mat.polygonOffsetFactor = mat.polygonOffsetUnits = -2;
+          if (!mat.transparent) {
+            mat.stencilWrite = true; mat.stencilRef = 1; mat.stencilFunc = THREE.AlwaysStencilFunc; mat.stencilZPass = THREE.ReplaceStencilOp;
+            o.renderOrder = 0.5;
+          }
+        }
         for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) if (t) t.anisotropy = G.propAnisotropy;
         const key = T.materials[mat.name];
         if (key && loaded.surfaces[key]) addTiled(mat, loaded.surfaces[key], T.tile[key] || 1, T.tint[mat.name] || T.tint[key] || 0xffffff, (T.offset || {})[key]);

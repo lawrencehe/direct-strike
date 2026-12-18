@@ -36,6 +36,7 @@
 - 工具链在 `tools/`，安装用 `tools/setup.sh`。
 - 做负责人指定的 issue 用 `/issue`，验证用 `/verify`，模型用 `/glb`，图片用 `/img`，骨骼动画用 `/rig`，AI 生成底模用 `/tripo`，地图用 `/map`，提交推送部署一条龙用 `/deploy`，回滚和线上排查用 `/rollback`，分析真机录像用 `/analyze`，Mac mini（暂时下线）体检、OSS 密钥、连不上或变慢用 `/macmini`。命令和参数速查见 `docs/tools.md`。
 - 改完代码或资源要先跑 `/verify`，玩法逻辑的改动再写针对性测试（`docs/testing.md`）。全套回归测试是 `tools/regress.sh`（含性能预算），`ship.sh` 推送前自动跑，不过不上线。
+  **贴片闪烁是特别关注项**（负责人定，#355）：往表面上贴东西（贴片、污渍、字、叠着的面）或改模型的压缩方式，提交前必须跑闪烁专项测试——`node tools/tests/decal-geometry.mjs`（查所有道具模型的几何，几秒）和 `tools/run.sh node tools/tests/outpost-flicker.mjs`（画出来查），新模型把机位加进去；规矩见 `docs/testing.md` 的"贴片闪烁专项测试"。
   **发现新问题就补测试**：修 bug 时判断能不能用脚本自动复现，能就补一条检查（先失败、修好后通过），不能就在 PR 里说明、开 `待确认`（`docs/testing.md` 的"回归测试"，#180）。
 - 这台机器没有 GPU：截图和报错可信，帧率不可信。**浏览器验证和测试放到执行机上跑，默认用哪台只写在 `tools/runners.conf`**（#271，`docs/tools.md` 的"执行机怎么选"），开发机的 CPU 留给写代码：
   verify、截图、单个测试用 `tools/run.sh node tools/…`（现在是 astra，新加坡、没有 GPU，#158）；全套回归测试用 `tools/regress.sh`（GitHub 托管的 macOS 优先，跑不成退 Colab 的 T4、再退 astra，#284）；

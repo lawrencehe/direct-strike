@@ -177,7 +177,7 @@ node tools/map-check.mjs [--map 文件]                 # 检查地图，生成�
 tools/run.sh node tools/assault-sim.mjs [--games 12] [--level 2] [--score 10]   # 攻守地图（哨所）的平衡数据：同等级 NPC 3v3 自动对打，统计攻守胜负、入口、阵亡地点（#329，docs/maps.md 的"哨所"）；16 局约 4 分钟
 tools/run.sh node tools/sightlines.mjs [--map 文件] [--y 3] [--name 名字]   # 攻守地图里守方的视野：从二楼每个位置往外看，院子里站着的人有多大面积被看见，分区打印 + 红绿图 tools/out/sight/（#333，docs/maps.md 的"哨所"）；一次约 3 分钟
 node tools/glb.mjs info 文件.glb                       # 查看模型
-node tools/glb.mjs optimize 输入.glb 输出.glb --drop TPose
+node tools/glb.mjs optimize 输入.glb 输出.glb --drop TPose   # 几十米大、表面有贴片的模型加 --float-position（坐标不量化，不然贴片和墙抢深度，#355）
 node tools/glb.mjs attach 模型.glb 枪.glb 输出.glb --bone RightHand
 node tools/glb-view.mjs compare 原始.glb 新.glb        # 压缩前后对比
 tools/rig.sh add-anim 模型.glb 动画.fbx --name Jump -o 输出.glb

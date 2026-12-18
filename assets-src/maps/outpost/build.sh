@@ -11,5 +11,5 @@ blender -b --factory-startup --python assets-src/maps/outpost/building/build.py 
 [ -f assets-src/maps/outpost/building/outpost-building.glb ] || { echo "✗ building 没有导出（旧的模型没动）"; exit 1; }
 rm -f "$DST/outpost-building.glb"
 # 贴片的图先跑 building/decals.sh；两张图集 2048 原样进游戏
-node tools/glb.mjs optimize assets-src/maps/outpost/building/outpost-building.glb "$DST/outpost-building.glb" --texture-size 2048
+node tools/glb.mjs optimize assets-src/maps/outpost/building/outpost-building.glb "$DST/outpost-building.glb" --texture-size 2048 --float-position   # 楼有四十多米长，坐标量化后贴片会和墙抢深度（#355）
 ls -la "$DST"
