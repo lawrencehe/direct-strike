@@ -437,6 +437,13 @@ def _target(c, v, ctx):
     box(c, 'head', 0.34, 0.05, 0.34, 0, 0, 1.47, m)
 
 
+def _buy(c, v, ctx):
+    # 固定购买区（#345）：一个和游戏里一样大的橙色薄圆盘（半径 3.5 米）+ 圈心一根杆
+    m = flat_mat('ds 固定购买区', (1.0, 0.37, 0.0), alpha=0.35, emit=0.6)
+    cyl(c, 'zone', 3.5, 0.03, 0, 0, 0, m, seg=48)
+    cyl(c, 'pole', 0.05, 1.4, 0, 0, 0, flat_mat('ds 固定购买区 杆', (1.0, 0.37, 0.0), emit=1.0))
+
+
 def _note(c, v, ctx):
     m = flat_mat('ds 备注', (1.0, 0.8, 0.1), emit=1.0)
     cyl(c, 'pin', 0.04, 2.2, 0, 0, 0, m)
@@ -465,6 +472,7 @@ BUILDERS = {
     'nav': _nav,
     'target': _target,
     'note': _note,
+    'buy': _buy,
 }
 
 

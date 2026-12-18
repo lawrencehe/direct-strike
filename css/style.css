@@ -617,6 +617,15 @@ b.enemy { color: var(--enemy) !important; }
   background: var(--accent); transform-origin: left; transform: scaleX(0); opacity: 0;
 }
 #ammo.reloading #ammo-reload { opacity: 1; }
+/* 弹药不足的提示（#345）：弹药数左边一行小字。none 走出购买区时没带备弹（淡黄，几秒收起）；low 备弹为 0、枪里也快打完了（红，轻轻呼吸） */
+#ammo-hint {
+  position: absolute; right: 100%; bottom: 6px; margin-right: 16px; white-space: nowrap;   /* 弹药数的左边：上面是武器栏，放不下 */
+  font-family: var(--font-m); font-size: 14px; font-weight: 400; letter-spacing: 2px;
+  opacity: 0; transition: opacity .25s;
+}
+#ammo-hint.none { opacity: .85; color: #ffd27a; }
+#ammo-hint.low { color: var(--enemy); animation: ammo-hint-low 1.2s ease-in-out infinite; }
+@keyframes ammo-hint-low { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 
 /* 钱：生命值上方；拿到赏金时旁边飘一行 */
 #money {

@@ -63,6 +63,8 @@ ENTITIES = {
     'rangeSpawn': dict(label='训练场出生点', shape='inst', rot='yaw', fields=['x', 'y', 'z', 'yaw']),
     'target':     dict(label='靶子', shape='inst', rot=None, fields=['x', 'z', 'move?']),
     'note':       dict(label='备注', shape='inst', rot=None, fields=['x', 'z', 'text']),
+    # 固定购买区（#345）：小队对战里只有这一头的队能用（和出生点一样按 z 在哪头归队）；y 是脚下的高度（放在二楼写 3）
+    'buy':        dict(label='固定购买区', shape='inst', rot=None, fields=['x', 'y?', 'z']),
 }
 
 REGION = dict(label='区域', shape='region', fields=['name', 'x', 'z', 'w', 'd'])
@@ -85,7 +87,7 @@ SANDBAG_MODELS = [(3, 1.2), (4, 1.2)]
 
 # 物体类型的显示顺序（Blender 面板上"添加"按钮）
 ADD_OBJECTS = ['container', 'jersey', 'sandbags', 'brickWall', 'barrel', 'barrelLying', 'ammoCrates', 'tires', 'palletStack', 'truck', 'lampPost', 'box', 'blocker']
-ADD_ENTITIES = ['spawn', 'nav', 'target', 'note']
+ADD_ENTITIES = ['spawn', 'nav', 'buy', 'target', 'note']
 
 
 def spec(kind):

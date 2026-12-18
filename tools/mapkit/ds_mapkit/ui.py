@@ -301,7 +301,7 @@ class DS_PT_selected(bpy.types.Panel):
             hint.label(text='S 缩放改大小（S X / S Y 只改一个方向）')
 
 
-ADD_ICONS = {'spawn': 'ARMATURE_DATA', 'nav': 'EMPTY_SINGLE_ARROW', 'target': 'MOD_HUE_SATURATION', 'note': 'OUTLINER_OB_FONT'}
+ADD_ICONS = {'spawn': 'ARMATURE_DATA', 'nav': 'EMPTY_SINGLE_ARROW', 'target': 'MOD_HUE_SATURATION', 'note': 'OUTLINER_OB_FONT', 'buy': 'MESH_CIRCLE'}
 
 
 class DS_PT_add(bpy.types.Panel):

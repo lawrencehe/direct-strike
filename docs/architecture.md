@@ -179,6 +179,10 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
   购买区是这条命的出生点 `player.spawn` 周围 `economy.radius` 米（对决里每次重生的点不一样，环跟着走），地上的环一开始就放进场景、不用时透明度 0（避免中途编译材质）。
   半径所有模式都是 `economy.buyRadius`，和小队对战的无敌范围（`spawnProtect.squad.radius`，更小）是两回事：出了光柱还能买（#203）。环里地上绕着出生点喷几个购物车标识
   （`economy.buyMark`，`Economy.cartTexture` 用画布画的贴图，图形和 HUD 的购物车一样，透明度跟着环）。队友的圈不能买。
+  **固定购买区**（#345）：地图的 `buy` 实体（`world.buys`）。只有小队对战用：`Economy.ownZones()` 挑出本队那一头的（`z * bots.sideOf(队) > squad.sideZ`，和出生点同一条规则），
+  `inZone` = 在出生点的圈里**或**在本队任一个固定购买区里（都按高度差 1.5 米以内算，楼上楼下分开）；后面的菜单、购物车图标不分是哪一种。
+  每个固定购买区一圈细环 + 一个购物车（各一个材质，站在里面的那个亮），开局就在场景里，不是本队的 `visible = false`。`Economy` 为此多拿了 `world` 和 `bots`。
+  **弹药不足的提示**（#345）：`Economy.ammoHint()` 每帧看手上那把枪的 `reserve` 和 `ammo`，交给 `hud.setAmmoHint('none' | 'low' | null)`；放在经济里是因为"刚走出购买区"只有它知道。
   商品：枪（`loadout` 的 key，`Economy.GUN_SLOT` 查是哪一格）、子弹（`rifle` / `pistol`）、投掷物；没有主武器时主武器子弹买不了（`hasGunFor`）。
   购买菜单（#81、#90）：`economy.menu` 是 `'classic'`（B）/ `'quick'`（F）/ `null`，界面由 `hud.setBuyMenu(view)` 画，每张卡带 `data-buy`（商品或 `pack0`…）。
   两个菜单都先读后吃数字键（槽位键默认就是数字键）。**F 只吃数字键**，鼠标、开火、滚轮都留给武器和视角（纯键盘，#90）；玩家中弹 `economy.onHurt` 关掉 F。
