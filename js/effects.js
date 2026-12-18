@@ -82,7 +82,7 @@ Game.Effects = class Effects {
     this.holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), this.holeMat, cap);
     this.holes.count = 0;
     this.holes.frustumCulled = false;   // 弹孔散在全图，单个网格的包围球不对
-    this.holes.renderOrder = 1;         // 在地面、墙之后画
+    this.holes.renderOrder = Game.Config.graphics.decals.order.hole;   // 静态贴片之后、烟和血雾之前画（world.js 的"贴片怎么画"，#358）
     this.holes.userData.isDecal = true;
     this.holeNext = 0;
     this.scene.add(this.holes);

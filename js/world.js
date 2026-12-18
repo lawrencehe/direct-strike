@@ -171,18 +171,75 @@ Game.World = (function () {
   function stainMaterial(mat) {
     const m = new THREE.MeshBasicMaterial({
       name: mat.name, map: mat.map, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false,
-      toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-      // 标记贴片（模板字、剥落露砖、弹坑）画过的像素不再乘污渍（#355）：标记画的时候在模板缓冲里记 1，这里碰到 1 就跳过
-      stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1,
+      toneMapped: false, fog: false,
     });
     m.userData.stain = true;
     return m;
   }
 
+  // ---------- 贴片怎么画（#358）----------
+  // 模型表面上的东西分三层：1 模型面（写深度）；2 静态贴片（污渍、字和喷漆、破损和静态弹坑）；3 开枪打出来的弹孔。
+  // 贴片是浮在模型面外一两毫米的面片。它只和模型面比一次深度（没被别的东西挡住才画，带一个固定的深度偏移），自己**不写深度**；
+  // 贴片和贴片谁盖住谁，靠画的先后（renderOrder，Config.graphics.decals.order），后画的盖住先画的，和离墙几毫米无关。
+  // 以前贴片之间也靠离墙远近分前后（#313、#355）：两层只隔一两毫米，三十米外深度缓冲的一格就有一两毫米，分不清就一片一片地闪。
+  // 顺序都是负数：贴片排在烟、血雾、枪口火光这些半透明的东西（renderOrder 0 起）前面画，不会透过烟显出来。
+  // 同一个物体里互相叠着的贴片（平台的弹坑打在漆带上）一次画完、先后看三角面的顺序：按建模时离墙的远近排好（sortDecalTris），远的后画。
+  function decalLayer(o, layer, D) {
+    const m = o.material;
+    m.userData.decal = layer;
+    m.transparent = true;            // 进"半透明"那一批，才能按 renderOrder 排在污渍后面；按透明度裁的（MASK）照样裁
+    m.depthWrite = false;
+    m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = D.offset;
+    o.renderOrder = D.order[layer];
+    sortDecalTris(o.geometry);
+  }
+
+  // 贴片的三角面按"朝向相同的，离得远的排后面"重排：同一次绘制里后面的三角面盖住前面的
+  function sortDecalTris(geo) {
+    if (geo.userData.decalSorted || !geo.index) return;
+    geo.userData.decalSorted = true;
+    const pos = geo.attributes.position, idx = geo.index, n = idx.count / 3;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nn = new THREE.Vector3();
+    const tris = [];
+    for (let t = 0; t < n; t++) {
+      const i = [idx.getX(t * 3), idx.getX(t * 3 + 1), idx.getX(t * 3 + 2)];
+      a.fromBufferAttribute(pos, i[0]); b.fromBufferAttribute(pos, i[1]); c.fromBufferAttribute(pos, i[2]);
+      nn.subVectors(b, a).cross(c.sub(a)).normalize();
+      // 朝向取整到 0.1，同一面墙上的贴片分到一组；组内按沿法线的位置排
+      const key = Math.round(nn.x * 10) * 441 + Math.round(nn.y * 10) * 21 + Math.round(nn.z * 10);
+      tris.push({ i, key, d: a.dot(nn) });
+    }
+    tris.sort((p, q) => p.key - q.key || p.d - q.d);
+    tris.forEach((t, k) => { idx.setX(k * 3, t.i[0]); idx.setX(k * 3 + 1, t.i[1]); idx.setX(k * 3 + 2, t.i[2]); });
+    idx.needsUpdate = true;
+  }
+
+  // 一个材质里混着实物和贴片的（卡车的 truck_glass：嵌在窗框里的玻璃、大灯是实物，车身上的弹孔贴片也在这张图集上）：
+  // 按 UV 落在图集的哪一块把贴片的三角面拆出来，成为同一个位置上的另一个物体、另一个材质（rule.to），再当贴片画。
+  // 实物不能当贴片：贴片带着往镜头方向的深度偏移，嵌在窗框里的玻璃会从窗框边上露出来
+  function splitDecal(o, rule, D) {
+    const geo = o.geometry, idx = geo.index, uv = geo.attributes.uv;
+    if (!idx || !uv) return;
+    const [u0, v0, u1, v1] = rule.uv, e = 1e-3, keep = [], out = [];
+    for (let t = 0; t < idx.count; t += 3) {
+      const i = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
+      const inside = i.every((k) => uv.getX(k) >= u0 - e && uv.getX(k) <= u1 + e && uv.getY(k) >= v0 - e && uv.getY(k) <= v1 + e);
+      (inside ? out : keep).push(...i);
+    }
+    if (!out.length) return;
+    const part = geo.clone(); part.setIndex(out);
+    geo.setIndex(keep);
+    const mesh = new THREE.Mesh(part, o.material.clone());
+    mesh.name = mesh.material.name = rule.to;
+    mesh.position.copy(o.position); mesh.quaternion.copy(o.quaternion); mesh.scale.copy(o.scale);
+    o.parent.add(mesh);
+    decalLayer(mesh, D.materials[rule.to], D);
+  }
+
   // 文字贴片（#301）：集装箱的箱号、卡车门上的白字原来烘在整个道具的大图里，一个字只有三十来个像素高，近看是锯齿。
   // 现在是贴在表面外 2.5 毫米的面片，用单独一张高清的字图。图只管透明度（哪里有漆），漆的颜色是材质的颜色（Config.graphics.labelMaterials）：
   // 压缩成 WebP 以后全透明的地方颜色是黑的，照着图的颜色画，字的边上会有一圈黑。不投影子。
-  // 不加 polygonOffset：卡车门上的弹孔贴片在表面外 3 毫米，比字靠外半毫米，弹孔要压在字上面（字被打穿了），加了偏移字会盖到弹孔的卷边上。
+  // 卡车门上的弹孔贴片要压在字上面（字被打穿了）：字在"漆"那一层，弹孔贴片在"破损"那一层，后画（decalLayer，#358）。
   function labelMaterial(mat, color) {
     if (mat.userData.label) return;
     mat.userData.label = true;
@@ -259,29 +316,23 @@ Game.World = (function () {
     }
     // 道具模型的材质（#301）：贴图的各向异性过滤调高（GLTFLoader 默认是 1，斜着看的面会糊）；
     // 配置里点了名的材质换成平铺的底（addTiled）或污渍贴片（stainMaterial）；手喷字这类半透明贴片排在污渍后面画
-    const G = Game.Config.graphics, T = G.tiled;
+    const G = Game.Config.graphics, T = G.tiled, D = G.decals;
     for (const m of Object.values(loaded.models)) {
+      const splits = [];
       m.traverse((o) => {
         if (!o.isMesh || !o.material) return;
         const mat = o.material;
-        // 标记贴片（#313）压在污渍贴片上面：两层只隔 1.5 毫米，污渍带着 -1 的深度偏移（斜着看时偏得更多），
-        // 标记不跟着偏的话斜看、远看会被污渍盖住、一闪一闪。分层靠偏移量排：污渍 -1 < 标记 -2 < 弹孔 -4
-        // 只靠深度偏移，离远了（三十多米、开镜）还是分不清（#355：哨所主楼的露砖贴片在熏黑上一闪一闪），所以不透明的标记再在模板缓冲里记 1，
-        // 污渍碰到 1 就不画，不靠深度分前后。标记排在别的不透明物体后面画（renderOrder 0.5），被挡住的部分通不过深度测试、不会记
-        if (G.markMaterials.includes(mat.name)) {
-          mat.polygonOffset = true; mat.polygonOffsetFactor = mat.polygonOffsetUnits = -2;
-          if (!mat.transparent) {
-            mat.stencilWrite = true; mat.stencilRef = 1; mat.stencilFunc = THREE.AlwaysStencilFunc; mat.stencilZPass = THREE.ReplaceStencilOp;
-            o.renderOrder = 0.5;
-          }
-        }
         for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) if (t) t.anisotropy = G.propAnisotropy;
         const key = T.materials[mat.name];
         if (key && loaded.surfaces[key]) addTiled(mat, loaded.surfaces[key], T.tile[key] || 1, T.tint[mat.name] || T.tint[key] || 0xffffff, (T.offset || {})[key]);
         if (G.labelMaterials[mat.name] !== undefined) labelMaterial(mat, G.labelMaterials[mat.name]);
-        if (G.stainMaterials.includes(mat.name)) { o.material = stainMaterial(mat); o.renderOrder = 1; }
+        if (G.stainMaterials.includes(mat.name)) o.material = stainMaterial(mat);
+        const layer = D.materials[o.material.name];
+        if (layer) decalLayer(o, layer, D);
         else if (mat.transparent) o.renderOrder = 2;
+        if (D.split[mat.name]) splits.push(o);
       });
+      for (const o of splits) splitDecal(o, D.split[o.material.name], D);
     }
   }
 
@@ -423,8 +474,8 @@ Game.World = (function () {
       obj.rotation.y = rotY;
       obj.traverse((o) => {
         if (!o.isMesh) return;
-        o.castShadow = o.receiveShadow = !o.material.userData.stain;      // 污渍贴片不投影子（#301）
-        if (o.material.userData.label) o.castShadow = false;             // 文字贴片也不投（离表面 2.5 毫米，投了底下发黑）
+        o.receiveShadow = !o.material.userData.stain;                    // 污渍（相乘）不接影子：底下的墙已经算过了（#301）
+        o.castShadow = !o.material.userData.decal;                       // 贴片都不投影子（贴着墙，投了底下发黑，#358）
         if (materialFor) o.material = materialFor(o.material);
       });
       scene.add(obj);
@@ -606,7 +657,7 @@ Game.World = (function () {
       obj.traverse((m) => {
         if (!m.isMesh) return;
         m.receiveShadow = !m.material.userData.stain;
-        m.castShadow = !m.material.userData.stain && !m.material.transparent;
+        m.castShadow = !m.material.userData.decal && !m.material.transparent;
       });
       scene.add(obj);
       return obj;
