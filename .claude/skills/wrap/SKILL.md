@@ -64,7 +64,7 @@ gh pr create --base main --title "<提交首行>" --body-file <PR 正文文件> 
 改动**合并进了 `main`**（上面第一种）才做：
 
 ```bash
-tools/main-sync.sh            # 主目录切到 main、拉到最新；有未提交的改动或 main 被占着就不动、只提示
+tools/main-sync.sh            # 主目录切到 main、拉到最新。不硬切：有未提交的改动、当前分支还有没合并的提交（别的会话可能在用）、main 被占着，都不动、只提示
 git -C /home/donkey/direct-strike worktree remove <这个 issue 的工作目录>    # 在 issue 的工作目录里做的：合并后删掉，分支保留；有没提交的东西会拒绝，别加 --force
 ```
 
