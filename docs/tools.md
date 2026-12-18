@@ -10,6 +10,7 @@
 |---|---|---|
 | `/issue <编号>` | 做指定的 issue，跟到 PR 待验收 | `/issue 51` |
 | `/deploy [编号] [推送]` | 提交 → PR 合并进 main → 部署 → tag 和 Release（`tools/ship.sh`）；加"推送"只推不部署 | `/deploy`、`/deploy 51`、`/deploy 推送` |
+| `/wrap [编号]` | 收工：按规约整理文档 → 提交 → 推送，**不部署**。只改文档 / 工具 / 脚本就合并进 main；动了游戏本身只推分支、建 PR。合并后把主目录切到最新的 main（`tools/main-sync.sh`）。`/deploy` 包含它的整理和提交（`conventions.md` 的"收尾规约"） | `/wrap`、`/wrap 360` |
 | `/rollback [vX.Y]` | 把线上退回某个版本；不带版本号就列出版本让你选。线上排查也用它（`deploy.sh`） | `/rollback v0.50` |
 | `/verify [模式] [线上] [尺寸] [本机]` | 启动游戏查报错、截图（默认在 astra 上跑，`tools/run.sh`） | `/verify`、`/verify duel,waves`、`/verify 线上`、`/verify 本机` |
 | `/map [上传编号 \| 文件 \| 改动]` | 检查或修改地图，出俯视图 | `/map`、`/map 3f2a`、`/map C4 往北挪两格` |

@@ -11,6 +11,11 @@
 |---|---|
 | `docs/status.md` | **项目现在的状态**：线上和 main 的版本、现在能玩什么，已知问题和待办的 Issue 链接。新会话先看这页 |
 | GitHub Issues / PR | 需求、bug、待确认、想法，一件事一条（`gh issue list`），**完整的过程和历史都在这里**。规则见 `docs/workflow.md` 的"GitHub 上管什么" |
+| `docs/conventions.md` | **规约**：代码、测试、文档、收尾的规矩，完整版在这里（本文件只留要点和红线） |
+| `docs/glossary.md` | **术语表**：负责人和 Claude 沟通用的词各指什么。听到拿不准的词先查这页，新词补进去 |
+| `docs/facts.md` / `docs/ideas.md` | 事实（查证过、量出来的数据）和想法（还没决定做的构想，索引，讨论在 issue）分开记 |
+| `docs/todo.md` | 待办的索引：没及时解决但不能忘的事，一条一行 + issue 编号 |
+| `docs/pitfalls.md` | 事故：出过的问题的摘要（现象、原因、怎么解决、以后怎么防），长复盘在 `docs/pitfalls/` |
 | `docs/workflow.md` | 分支、提交信息、版本号、验证、发布的完整流程 |
 | `docs/architecture.md` | 加载顺序、对象关系、游戏循环、两套场景、**已知的坑** |
 | `docs/decisions.md` | 项目方向和做过的决定（为什么是现在这样） |
@@ -34,7 +39,7 @@
 ## 开发工具
 
 - 工具链在 `tools/`，安装用 `tools/setup.sh`。
-- 做负责人指定的 issue 用 `/issue`，验证用 `/verify`，模型用 `/glb`，图片用 `/img`，骨骼动画用 `/rig`，AI 生成底模用 `/tripo`，地图用 `/map`，提交推送部署一条龙用 `/deploy`，回滚和线上排查用 `/rollback`，分析真机录像用 `/analyze`，Mac mini（暂时下线）体检、OSS 密钥、连不上或变慢用 `/macmini`。命令和参数速查见 `docs/tools.md`。
+- 做负责人指定的 issue 用 `/issue`，验证用 `/verify`，模型用 `/glb`，图片用 `/img`，骨骼动画用 `/rig`，AI 生成底模用 `/tripo`，地图用 `/map`，收工（整理文档、提交推送、不部署）用 `/wrap`，提交推送部署一条龙用 `/deploy`（包含 `/wrap` 的整理和提交），回滚和线上排查用 `/rollback`，分析真机录像用 `/analyze`，Mac mini（暂时下线）体检、OSS 密钥、连不上或变慢用 `/macmini`。命令和参数速查见 `docs/tools.md`。
 - 改完代码或资源要先跑 `/verify`，玩法逻辑的改动再写针对性测试（`docs/testing.md`）。全套回归测试是 `tools/regress.sh`（含性能预算），`ship.sh` 推送前自动跑，不过不上线。
   **贴片闪烁是特别关注项**（负责人定，#355）：往表面上贴东西（贴片、污渍、字、叠着的面）或改模型的压缩方式，提交前必须跑闪烁专项测试——`node tools/tests/decal-geometry.mjs`（查所有道具模型的几何，几秒）和 `tools/run.sh node tools/tests/outpost-flicker.mjs`（画出来查），新模型把机位加进去；规矩见 `docs/testing.md` 的"贴片闪烁专项测试"。
   **发现新问题就补测试**：修 bug 时判断能不能用脚本自动复现，能就补一条检查（先失败、修好后通过），不能就在 PR 里说明、开 `待确认`（`docs/testing.md` 的"回归测试"，#180）。
@@ -68,33 +73,20 @@
 
 ## 文档和项目状态（每件事都要做）
 
-分工：**GitHub 记过程，仓库记现状。**
-- issue 记需求、讨论、负责人的决定；PR 记改动和验证；Release 记每个版本上线了什么。完整的历史都在那里。
-- `README.md` 和本文件只写项目**现在**的样子和约定，不写"从哪个版本起""哪天定的"。
-- `docs/` 按模块 / 主题写**现在**怎么工作、为什么这样做、有什么坑，写到哪件事就标上 `（#N）`，细节点过去看。
-  **不一个 issue 建一份文档**，也不把 issue 抄进仓库。
+**强制**（#256）：Claude Code 的自动记忆在开发机全局关掉了，**项目的全部资料只进仓库，不进 AI 助手的私有记忆**。分工：**GitHub 记过程，仓库记现状。**
+完整的规矩在 `docs/conventions.md` 的"文档规约"，要点：
 
-1. **开工前**：读 `docs/status.md`，`gh issue list` 看相关的 issue。要查以前为什么这样做：
-   先看主题文档里标的 `#N`，`gh issue view N --comments`、`gh pr view N`；没有线索就 `gh issue list --state all --search "关键词"`、`git log -S 关键词`。
-   早期的需求文档已经存档在对应 issue 的评论里（"📦 存档"）。
-2. **开工时**：没有 issue 先开一条（`需求` 标签，写负责人原话，挂这个版本的 Milestone）。需求不清楚先问，问清楚的结论回在 issue 里。
-3. **做的过程中**：方案、做过的决定、负责人中途改的要求，简短写在 issue 评论里。
-4. **做完时**（提交前）：把结果**融进主题文档**：现在怎么工作、为什么、坑和可调参数，标 `（#N）`。
-   先想属于哪块已有的知识——界面和按键进 `ui.md`，代码结构和坑进 `architecture.md`，开发者模式进 `devmode.md`，
-   素材和授权进 `art-sources.md` / `assets/LICENSES.md`，数值进 `config.js` 注释，方向性决定进 `decisions.md`；跟原文冲突就改原文，不在末尾追加"补充"。
-   遗留的、要负责人真机确认的开成 issue（`待确认` / `bug` / `想法`，写"来源：#N"）。`docs/status.md` 改版本和"最近更新"日期。
-   提交正文写清改了什么、怎么验证的，`ship.sh` 拿它当 PR 说明。
-5. **上线**：`docs/status.md` 的线上版本提交前就写成上线后的样子；issue 由 PR 关闭并标 `已上线`，Release 由 `ship.sh --tag` 建。
-6. **跟提交一起走**：文档改动和代码放在同一次提交里。`/deploy` 之前检查上面几步都做了，没做先补；`-c` 传这次关闭的 issue 编号。
-
-`status.md` 只写现状，过时的内容直接改掉。
-
-## 项目知识放在仓库里
-
-**强制**（#256）：Claude Code 的自动记忆在开发机全局关掉了（`~/.claude/settings.json` 的 `autoMemoryEnabled: false`），**项目开发的全部资料只进仓库，不进 AI 助手的私有记忆**。
-- 对项目的理解、决策、约定、踩过的坑、工具用法，写进 `CLAUDE.md` 或 `docs/`（新文档在 `docs/README.md` 登记），放哪块按上面"文档和项目状态"第 4 步，跟代码一起提交；过程和讨论记在 GitHub issue / PR。
-- 负责人说"记住……"也照这条写进仓库，告诉负责人写在哪。
-- 只跟开发机或负责人个人有关、不能进公开仓库的（个人消息通道、本机配置的位置），写全局的 `~/.claude/CLAUDE.md`；密钥、令牌哪里都不写。
+- **哪样东西写在哪**：词的意思 → `glossary.md`；查证过的事实和数据 → `facts.md`；没决定做的构想 → `想法` issue + `ideas.md` 一行；
+  不能忘的待办 → issue + `todo.md` 一行；出过的事 → `pitfalls.md`；定下的规矩 → `conventions.md`（要点同步本文件）；方向性决定 → `decisions.md`；
+  现在的状态 → `status.md`；某个模块怎么工作、为什么、有什么坑 → 主题文档（改原文、标 `（#N）`，不在末尾追加"补充"）；需求、讨论、决定、改动、验证 → GitHub 的 issue / PR。
+  事实和想法分开：拿不准是不是事实先去查，查不了就当想法。`ideas.md`、`todo.md` 只是索引，讨论在 issue 里（`node tools/docs-index.mjs` 检查对不对得上）。
+- `README.md`、本文件、主题文档只写项目**现在**的样子，不写"从哪个版本起""哪天定的"。不一个 issue 建一份文档，不把 issue 抄进仓库；新文档在 `docs/README.md` 登记。
+- **一件事从头到尾**：开工前读 `docs/status.md`、`gh issue list`（查以前为什么这样做：主题文档里的 `#N` → `gh issue view N --json …` → `git log -S 关键词`）；
+  没有 issue 先开一条（写负责人原话，挂 Milestone），需求不清楚先问；过程中的方案和负责人改的要求记在 issue 评论里；
+  **做完按 `conventions.md` 的"整理文档"十条过一遍**（`/wrap` 和 `/deploy` 的第一步）；文档改动和代码放在同一次提交里。
+- **负责人说"记住……"**：按上面判断写在仓库的哪一页，写完告诉负责人写在哪。只跟开发机或负责人个人有关、不能进公开仓库的，写全局的 `~/.claude/CLAUDE.md`；密钥、令牌哪里都不写。
+- **收尾**：`/wrap` = 整理文档 → 提交 → 推送，不部署（只改文档 / 工具 / 脚本就合并进 `main`；动了游戏本身只推分支、建 PR，不合并）；`/deploy` = `/wrap` + 全套测试 + 合并 + 部署。
+  改动合并进 `main` 后跑 `tools/main-sync.sh` 把主目录切到最新的 `main`（新会话从主目录开始，读那里的文档）：主目录在 `main`、和远端一致、没有未提交的改动 = 整理完毕。
 
 这样其他开发者和他们的 AI 助手拉下仓库就能接手。改了代码结构要同步 `README.md` 和 `docs/architecture.md`。
 
