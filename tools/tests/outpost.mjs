@@ -74,13 +74,13 @@ const art = await p.evaluate(() => {
     model: !!model,
     tiled: Object.keys(T.materials).filter(mine).map((n) => [n, mats.has(n) && !!mats.get(n).mat.userData.tiled && mats.get(n).vcol && !mats.get(n).mat.map]),
     stains: G.stainMaterials.filter(mine).map((n) => [n, mats.has(n) && !!mats.get(n).mat.userData.stain && !mats.get(n).shadow]),
-    marks: G.markMaterials.filter(mine).map((n) => [n, mats.has(n) && mats.get(n).mat.polygonOffset && mats.get(n).mat.polygonOffsetFactor === -2]),
+    marks: Object.keys(G.decals.materials).filter(mine).map((n) => [n, mats.has(n) && !!mats.get(n).mat.userData.decal && !mats.get(n).mat.depthWrite && !mats.get(n).shadow]),
     names: [...mats.keys()],
     visibleBox: game.scene.children.filter((o) => o.isMesh && o.geometry.type === 'BoxGeometry' && o.material.visible !== false && o.position.x > -7 && o.position.x < 15 && o.position.z > -27 && o.position.z < -15 && o.position.y > 0.5).length,
   };
 });
 check(art.model && art.tiled.length >= 4 && art.tiled.every((t) => t[1]), '主楼的模型加载上了，墙、楼板、砖、铁皮顶是平铺的底 + 顶点色（#340）', art);
-check(art.stains.length && art.stains.every((t) => t[1]) && art.marks.length && art.marks.every((t) => t[1]), '主楼的污渍贴片是相乘的、不投影子，破损贴片有深度偏移', { stains: art.stains, marks: art.marks });
+check(art.stains.length && art.stains.every((t) => t[1]) && art.marks.length && art.marks.every((t) => t[1]), '主楼的污渍贴片是相乘的、不投影子，贴片都不写深度（按顺序画，#358）', { stains: art.stains, marks: art.marks });
 check(art.visibleBox === 0, '主楼的方块只管碰撞，不再画出来', art.visibleBox);
 
 // 2. 室内楼梯、东侧的外楼梯

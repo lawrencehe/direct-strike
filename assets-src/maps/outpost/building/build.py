@@ -447,8 +447,8 @@ class Sheet:
     """一张图集上的贴片：往墙上放一个个矩形面片"""
 
     def __init__(self, name, atlas, solo=False, avoid=()):
-        # solo：这张图集上的贴片互相不搭接，也不压在 avoid（别的面片的包围盒）上。写深度的贴片要这样：
-        # 两片搭在一起只能靠离墙远近分前后，隔零点几毫米，十几米外深度缓冲就分不清了，一动就闪（#355）
+        # solo：这张图集上的贴片互相不搭接，也不压在 avoid（别的面片的包围盒）上（#355 时贴片还写深度，搭在一起会闪）。
+        # 游戏里贴片现在按顺序画、不写深度（#358），搭接不会闪了；这里留着是因为剥落、掉漆、弹坑各占各的地方看着更干净
         self.name, self.atlas, self.solo, self.rects = name, atlas, solo, list(avoid)
         self.bm = bmesh.new(); self.uvl = self.bm.loops.layers.uv.new('UVMap'); self.n = 0
 

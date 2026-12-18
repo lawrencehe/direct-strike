@@ -653,7 +653,8 @@ Game.Weapon = class Weapon {
       // 找不到（从沙袋缝、车底空当穿进代理）就在代理上冒一团尘土，不留弹孔
       _ray.ray.copy(ray);
       _ray.near = Math.max(0, hit.distance - 1.5); _ray.far = hit.distance + 1.5;
-      const real = _ray.intersectObjects(visual, true).find((h) => h.face && h.object.visible && h.object.material.visible !== false);
+      // 贴片（污渍、露砖、字）不算表面：弹孔落在它底下的模型面上、画在它上面（#358）
+      const real = _ray.intersectObjects(visual, true).find((h) => h.face && h.object.visible && h.object.material.visible !== false && !h.object.material.userData.decal);
       if (!real) {
         this.effects.impact(hit.point, _n.copy(dir).negate(), dir, Game.Effects.surfaceInfo(null).color, false);
         this.impactSound(hit.point, false);
@@ -681,6 +682,7 @@ Game.Weapon = class Weapon {
     Game.Effects.holeMatrix(decal.matrix, hit.point, normal, fx.holeSize[0] + Math.random() * (fx.holeSize[1] - fx.holeSize[0]));
     decal.matrix.decompose(decal.position, decal.quaternion, decal.scale);
     decal.userData.isDecal = true;
+    decal.renderOrder = Game.Config.graphics.decals.order.hole;
     this.scene.add(decal);
     obj.attach(decal);  // 挂到被打中的物体上，靶子倒下时弹孔跟着走
 

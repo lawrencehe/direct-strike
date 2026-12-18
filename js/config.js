@@ -101,9 +101,24 @@ Game.Config = {
       offset: { brick: [0, -0.023, 0] },
       normal: 1.0,                    // 凹凸强度（0 = 不要）
     },
-    // 标记贴片（#313）：glb 里这些材质是贴在墙上、压在污渍上面的贴片（模板字、警戒漆带、弹坑、手喷字）。
-    // 它们往镜头方向的深度偏移要比污渍贴片（-1）大，不然斜着看时污渍会闪到字上面；又要比弹孔（-4）小，弹孔打在字上
-    markMaterials: ['platform_decal', 'platform_spray', 'brick_wall_decal', 'outpost_brick_patch', 'outpost_decal'],
+    // 贴片（#358）：模型表面上浮着的面片（污渍、字、喷漆、破损、弹坑）。都不写深度、不投影子，只和底下的模型面比一次深度；
+    // 贴片和贴片谁盖住谁只看画的先后，不看离墙几毫米（world.js 的"贴片怎么画"）。glb 里新加一种贴片材质必须登记在 materials 里，
+    // 不登记就按普通物体画（写深度），离远了会和别的贴片抢深度、一片一片地闪——tools/tests/decal-layers.mjs 会报
+    decals: {
+      // 画的先后（renderOrder，小的先画、被后面的盖住）。都是负数：排在烟、血雾这些半透明特效（0 起）前面
+      //   stain 污渍（相乘）→ paint 漆：字、喷漆、盐渍 → damage 破损：剥落露砖、掉漆、静态弹坑、标记牌 → hole 开枪打出来的弹孔
+      order: { stain: -40, paint: -30, damage: -20, hole: -10 },
+      offset: -2,                    // 静态贴片对模型面的深度偏移（polygonOffset 的两个值）；弹孔自己是 -4
+      // glb 里的材质名 → 哪一层
+      materials: {
+        platform_stain: 'stain', brick_wall_stain: 'stain', outpost_stain: 'stain',
+        container_label: 'paint', truck_number: 'paint', platform_spray: 'paint', brick_wall_salt: 'paint',
+        platform_decal: 'damage', brick_wall_decal: 'damage', outpost_decal: 'damage', outpost_brick_patch: 'damage', truck_decal: 'damage',
+      },
+      // 一个材质里混着实物和贴片的：UV 落在图集这一块 [u0, v0, u1, v1] 里的三角面拆出来，改叫 to、当贴片画。
+      // 卡车的 truck_glass：嵌在窗框里的玻璃、打烂的大灯是实物（照常写深度），车身上的弹孔贴片在图集左下四分之一（glTF 的 v 从上往下）
+      split: { truck_glass: { to: 'truck_decal', uv: [0, 0.5, 0.5, 1] } },
+    },
     // 污渍贴片（#301）：glb 里这些材质的面片和底下的颜色相乘（贴图是白底的污渍，白 = 不变）
     stainMaterials: ['platform_stain', 'brick_wall_stain', 'outpost_stain'],
     // 文字贴片（#301）：glb 里这些材质是贴在表面上的字（集装箱箱号、卡车门上的白字），用单独一张高清的字图。
