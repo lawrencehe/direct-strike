@@ -84,25 +84,26 @@ SOLID = [b for b in BOXES if b['n'] not in RUBBLE and b['n'] not in FITTINGS]
 
 
 def find_ramps():
-    """外楼梯的护墙：地图里是一串挨着的、一段比一段高的薄方块（碰撞只能是方块）。找出这样的串，模型里合成一道顺着楼梯的斜墙。
-    返回 [[方块…]]，按从低到高排"""
-    cand = [b for b in SOLID if b['mat'] == 'concrete' and abs(b['x1'] - b['x0'] - 0.3) < 1e-3 and abs(b['z1'] - b['z0'] - 0.6) < 1e-3 and b['y0'] == 0]
-    cand.sort(key=lambda b: (b['x0'], b['z0']))
-    runs, cur = [], []
-    for b in cand:
-        if cur and abs(b['x0'] - cur[-1]['x0']) < 1e-3 and abs(b['z0'] - cur[-1]['z1']) < 1e-3 and abs(abs(b['y1'] - cur[-1]['y1']) - 0.4) < 1e-3:
-            cur.append(b)
-        else:
-            if len(cur) >= 3:
-                runs.append(cur)
-            cur = [b]
-    if len(cur) >= 3:
-        runs.append(cur)
+    """楼梯的护墙：地图里是一串挨着的、一段比一段高的薄方块（碰撞只能是方块）。找出这样的串，模型里合成一道顺着楼梯的斜墙。
+    东侧外楼梯的护墙顺着 z 走，室内楼梯的顺着 x 走（#353），两个方向都认。
+    返回 [(方向 'z' | 'x', [方块…])]，方块按沿楼梯方向的坐标排"""
+    runs = []
+    for ax, th in (('z', 'x'), ('x', 'z')):               # ax：顺着哪个轴走；th：薄的那个轴
+        cand = [b for b in SOLID if b['mat'] == 'concrete' and abs(b[th + '1'] - b[th + '0'] - 0.3) < 1e-3 and abs(b[ax + '1'] - b[ax + '0'] - 0.6) < 1e-3 and b['y0'] == 0]
+        cand.sort(key=lambda b: (b[th + '0'], b[ax + '0']))
+        cur = []
+        for b in cand + [None]:
+            if b and cur and abs(b[th + '0'] - cur[-1][th + '0']) < 1e-3 and abs(b[ax + '0'] - cur[-1][ax + '1']) < 1e-3 and abs(abs(b['y1'] - cur[-1]['y1']) - 0.4) < 1e-3:
+                cur.append(b)
+            else:
+                if len(cur) >= 3:
+                    runs.append((ax, cur))
+                cur = [b]
     return runs
 
 
 RAMPS = find_ramps()
-RAMP_IDS = {b['n'] for r in RAMPS for b in r}
+RAMP_IDS = {b['n'] for _, r in RAMPS for b in r}
 
 
 def inside_any(x, y, z, skip=None, eps=1e-4):
@@ -278,13 +279,15 @@ def build_shell(rng):
     bm = bmesh.new()
     owner = bm.faces.layers.int.new('box')                # 面是哪个方块的（层要在建面之前加：加层会让手里的面全失效）
     groups = []
-    for run in RAMPS:                                     # 斜的护墙：侧面是一个梯形，顶面顺着楼梯斜上去（比方块的台阶状碰撞最多高 / 低 0.2 米）
+    for ax, run in RAMPS:                                 # 斜的护墙：侧面是一个梯形，顶面顺着楼梯斜上去（比方块的台阶状碰撞最多高 / 低 0.2 米）
         before = set(bm.faces)
         a, z = run[0], run[-1]
+        th = 'x' if ax == 'z' else 'z'
+        pt = (lambda t, y, u: P(t, y, u)) if ax == 'z' else (lambda t, y, u: P(u, y, t))      # t：薄的那个轴上的坐标，u：沿楼梯的坐标
         up = 1 if z['y1'] > a['y1'] else -1
         ya, yz = a['y1'] - 0.2 * up, z['y1'] + 0.2 * up
-        prof = [(a['z0'], 0.0), (z['z1'], 0.0), (z['z1'], yz), (a['z0'], ya)]
-        lo = [bm.verts.new(P(a['x0'], y, zz)) for zz, y in prof]; hi = [bm.verts.new(P(a['x1'], y, zz)) for zz, y in prof]
+        prof = [(a[ax + '0'], 0.0), (z[ax + '1'], 0.0), (z[ax + '1'], yz), (a[ax + '0'], ya)]
+        lo = [bm.verts.new(pt(a[th + '0'], y, u)) for u, y in prof]; hi = [bm.verts.new(pt(a[th + '1'], y, u)) for u, y in prof]
         for ring in (lo, hi):
             bm.faces.new(ring).material_index = PLASTER
         for i in range(4):
@@ -499,7 +502,8 @@ class Sheet:
 def build_stains(rng):
     """污渍（白底的图，游戏里和墙的颜色相乘）：墙头往下的流痕、墙根的返潮、炸点和窗口上方的熏黑"""
     S = Sheet('stain', STAINS)
-    walls = [b for b in SOLID if b['mat'] == 'concrete' and max(b['x1'] - b['x0'], b['z1'] - b['z0']) >= 1.0 and b['n'] not in RAMP_IDS]
+    walls = [b for b in SOLID if b['mat'] == 'concrete' and max(b['x1'] - b['x0'], b['z1'] - b['z0']) >= 1.0 and b['n'] not in RAMP_IDS
+             and min(b['x1'] - b['x0'], b['z1'] - b['z0']) < 1.0]      # 柱子（两个方向都粗，#353）不放大片的污渍：一张图盖满整面，看着像换了材质
     tall = [b for b in walls if b['y1'] - b['y0'] >= 2.5]
     for k in range(60):                                   # 墙头往下淌的雨水、脏水，偶尔一道锈水
         key = rng.choice(('streak-water',) * 5 + ('streak-dirt',) * 5 + ('streak-rust1', 'streak-rust2', 'streak-algae'))

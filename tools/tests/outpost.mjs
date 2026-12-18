@@ -14,6 +14,8 @@
 //  10. 二楼的视野：西南角被炸开（南墙、楼板各缺一块；#337 西墙补上了，南墙的豁口收到 3 米、留 0.8 米的下沿），人只能站在坑沿，看得到西路和中路、看不到东路；站在坑沿全身露在外面；
 //      坑里踩空掉到一楼，一楼踩着碎块也跳不上二楼；东西两路的走廊里面看不到、顶上不去、走得通；NPC 攻方会穿走廊
 // #337（第四版，收窄）：东路收 8 米（场地 x 到 26）、主楼西移 4 米（x -8..16）、西路油桶堆东移、C4 / C5 叠成双层没有梯子
+// #353（给守方加砝码）：
+//  13. 大厅两根柱子加粗到 1.2 米见方（挡得住一个人）；室内楼梯朝大厅一侧有实心护墙，楼南面外头看不到下楼的人
 // 用法（在仓库根目录）：node tools/tests/outpost.mjs      截图在 tools/out/tests/outpost-*.jpg
 import { mkdirSync } from 'node:fs';
 import { openGame } from '../lib/game-page.mjs';
@@ -231,7 +233,8 @@ const paths = await p.evaluate(() => {
     const e = path[path.length - 1];
     let drop = 0, y = a[1];
     for (const q of path) { if (!q.ladder) drop = Math.max(drop, y - q.y); y = q.y; }
-    return { n: path.length, foot: path.some((q) => Math.abs(q.x - 16.8) < 0.8 && q.z < -25 && q.y < 1), end: [r2(e.x), r2(e.y), r2(e.z)], ladders: path.filter((q) => q.ladder).map((q) => q.ladder.id), drop: r2(drop) };
+    return { n: path.length, foot: path.some((q) => Math.abs(q.x - 16.8) < 0.8 && q.z < -25 && q.y < 1), end: [r2(e.x), r2(e.y), r2(e.z)], ladders: path.filter((q) => q.ladder).map((q) => q.ladder.id), drop: r2(drop),
+      stairFoot: path.some((q) => q.x < -1 && q.x > -2.5 && q.z < -21.2 && q.z > -22.9 && q.y < 0.5), pit: path.some((q) => q.x < -3.5 && q.z > -18.5 && q.z < -14 && q.x > -8) };
   };
   return {
     room: go([8, 0, 0], [9.4, 3, -26.2]),
@@ -250,7 +253,8 @@ check(endAt(paths.ext, 16.8, 3, -21) && !paths.ext.ladders.length && paths.ext.f
 check(endAt(paths.roof, -5, 4.5, -27.5) && paths.roof.ladders.includes('LD7'), '寻路：后巷 → 楼顶豁口，爬高梯 LD7', paths.roof);
 check(endAt(paths.roofIn, 1.5, 3, -24.5) && !paths.roofIn.ladders.length && paths.roofIn.drop > 1.4, '寻路：豁口 → 二楼，直接跳进去', paths.roofIn);
 check(paths.down && paths.down.ladders.includes('LD8') && paths.down.drop < 2.5, '寻路：从 C11 箱顶下来走梯子，不往下跳（会摔伤）', paths.down);
-check(endAt(paths.out, 4, 0, -6) && paths.out.drop < 2.5, '寻路：二楼 → 货场，走楼梯，不跳窗', paths.out);
+// 室内楼梯有护墙后（#353）是一条直的夹道，路线拉直成"楼梯口 → 楼梯脚"两个点，中间差 3 米不是往下跳：按"经过楼梯脚、不经过坑"判断
+check(endAt(paths.out, 4, 0, -6) && paths.out.stairFoot && !paths.out.pit && !paths.out.ladders.length, '寻路：二楼 → 货场，走室内楼梯（经过楼梯脚），不跳窗、不跳坑', paths.out);
 console.log('    寻路格子', paths.cells, '个节点，建格子', paths.buildMs, 'ms');
 
 // 7. 小队对战的出生
@@ -527,6 +531,53 @@ await shot('door-front', [4.6, 1.6, -10.5], [3.6, 1.2, -16]);     // 正门外�
 await shot('preview', [-15, 12, 12], [4, 1, -19], 'png');
 
 check(g.problems.length === 0, '控制台没有报错', g.problems.slice(0, 3));
+// 13. 给守方加砝码（#353）：大厅两根柱子加粗到挡得住一个人；室内楼梯朝大厅一侧有实心护墙，下楼时窗外打不到
+const cover = await p.evaluate(() => {
+  game.startMode('duel'); parkBots();
+  const m = game.bots, los = (a, b) => m.hasLineOfSight(V(...a), V(...b));
+  const solid = (x, y, z) => m.colliders.some((c) => c.containsPoint(V(x, y, z)));
+  const out = { thick: [[-2.55, -18.5], [-1.45, -18.5], [-2, -19.05], [9.45, -18.5], [10.55, -18.5], [10, -17.95]].every(([x, z]) => solid(x, 1.4, z)) };
+  // 柱子：人贴着柱子北面站（碰撞宽 0.6），窗外 4 ~ 8 米、整个窗宽里的人看不到他的任何一处；往旁边挪 1.5 米就看得到（窗是通的）
+  const shooters = (x0, x1) => { const l = []; for (let x = x0; x <= x1 + 1e-6; x += 0.5) for (const z of [-10, -6]) l.push([x, 1.6, z]); return l; };
+  const body = (x, z) => [-0.28, 0, 0.28].flatMap((dx) => [0.3, 0.9, 1.5, 1.7].map((y) => [x + dx, y, z]));
+  const hid = (px, sh) => sh.reduce((n, e) => n + body(px, -19.4).filter((q) => los(e, q)).length, 0);
+  out.pillarW = hid(-2, shooters(-4, 0)); out.pillarE = hid(10, shooters(8, 12));
+  out.beside = hid(-3.5, shooters(-4, 0));
+  // 楼梯：院子里每 2 米站一个人（眼睛 1.6 米），数有多少个位置看得到每一级上的人（站着的只算楼板以下的部分）。[站着, 蹲着]
+  const eyes = []; for (let x = -17; x <= 25; x += 2) for (let z = -13; z <= 24; z += 2) eyes.push(V(x + 0.5, 1.6, z));
+  const stairs = () => { const s = []; for (let i = 0; i < 14; i++) { const x = -0.85 + 0.3 * i, y = 0.2 * (i + 1); let stand = 0, crouch = 0;
+    for (const e of eyes) { let a = false, b = false;
+      for (const z of [-22.5, -22.05, -21.6]) { for (const h of [0.3, 0.9, 1.3, 1.65]) if (!a && y + h < 2.75 && m.hasLineOfSight(e, V(x, y + h, z))) a = true; for (const h of [0.3, 0.7, 1.05]) if (!b && y + h < 2.75 && m.hasLineOfSight(e, V(x, y + h, z))) b = true; }
+      if (a) stand++; if (b) crouch++; }
+    s.push([stand, crouch]); } return s; };
+  out.eyes = eyes.length;
+  out.stairs = stairs();
+  // 对照：把护墙从挡视线的东西里拿掉再量一遍（原来的样子）
+  const all = m.obstacles, bb = new THREE.Box3();
+  const guard = all.filter((o) => { bb.setFromObject(o); return Math.abs(bb.min.z + 21.25) < 0.02 && Math.abs(bb.max.z + 20.95) < 0.02 && bb.min.y < 0.1 && bb.min.x > -1.1 && bb.max.x < 3.3; });
+  out.guard = guard.length;
+  m.obstacles = all.filter((o) => !guard.includes(o));
+  out.bare = stairs();
+  m.obstacles = all;
+  // 护墙：下半段比踏步高 1.3 米以上，上半段封到楼板底；楼梯脚朝西敞开，二楼楼梯口的栏杆还在
+  out.wall = { low: solid(-0.7, 1.65, -21.1) && !solid(-0.7, 1.75, -21.1), mid: solid(0.5, 2.45, -21.1), top: solid(2, 2.75, -21.1), foot: !solid(-1.3, 0.5, -22.05), rail: solid(1, 3.5, -21.2) };
+  // 从大厅朝楼梯中段边走边跳：翻不过护墙
+  place(0, 0, -19.8, 0, -23); tick(0.05); hold('KeyW'); press('Space');
+  let top = 0, north = 0;
+  for (let i = 0; i < 150; i++) { tick(1 / 60); const q = game.player.position; if (game.player.onGround) top = Math.max(top, q.y); north = Math.min(north, q.z); if (i % 20 === 19) press('Space'); }
+  game.input.down.clear();
+  out.hop = { top: r2(top), north: r2(north) };
+  return out;
+});
+const sum = (a, k, from, to) => a.slice(from, to).reduce((n, s) => n + s[k], 0);
+check(cover.thick && cover.pillarW === 0 && cover.pillarE === 0 && cover.beside > 0, '大厅两根柱子 1.2 米见方：贴着柱子站的人，窗外整个窗宽里都看不到（往旁边挪 1.5 米就看得到）（#353）', { thick: cover.thick, w: cover.pillarW, e: cover.pillarE, beside: cover.beside });
+// 第 7 级往上（踏步 1.4 米以上）人的眼睛还在二楼楼板上面，看不到外面：这几级是"身体刚出来就被打"的地方。护墙在这一段封到楼板底，正对着看不到；
+// 远处西南方向斜着还能越过护墙矮的前几段看到一点（斜的护墙都这样），所以不要求是 0，要求比没有护墙少四分之三以上、最上面几级少九成以上
+const blind = [sum(cover.stairs, 0, 6, 14), sum(cover.bare, 0, 6, 14)], upper = [sum(cover.stairs, 0, 8, 14), sum(cover.bare, 0, 8, 14)];
+check(cover.guard === 4 && blind[1] > 100 && blind[0] <= blind[1] * 0.25 && upper[0] <= upper[1] * 0.1, '室内楼梯上半段（人还看不到外面的那几级）：院子里看得到楼梯上的人的位置，有护墙 ' + blind[0] + ' 个、没有护墙 ' + blind[1] + ' 个（共 ' + cover.eyes + ' 个位置 × 6 级）（#353）', { stairs: cover.stairs, bare: cover.bare });
+check(sum(cover.stairs, 0, 0, 6) > 0 && sum(cover.stairs, 0, 0, 6) < sum(cover.bare, 0, 0, 6) && sum(cover.stairs, 1, 0, 6) < sum(cover.bare, 1, 0, 6) * 0.2, '室内楼梯下半段：护墙比踏步高 1.3 ~ 1.5 米，站着露出头和肩（看得出去、打得出去），蹲下挡住（只剩楼梯脚敞口那个方向）', { stairs: cover.stairs.slice(0, 6), bare: cover.bare.slice(0, 6) });
+check(Object.values(cover.wall).every(Boolean) && cover.hop.top < 0.5 && cover.hop.north > -21, '护墙跟着楼梯升高、上半段封顶，楼梯脚朝西敞开，二楼楼梯口的栏杆还在；从大厅翻不过护墙', { wall: cover.wall, hop: cover.hop });
+
 await g.close();
 
 // 9. 首页选地图：停在首页，点"哨所"→ 刷新 → 换成哨所；再点回货场
