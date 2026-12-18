@@ -10,7 +10,7 @@
 //   9. 首页能选地图：选了刷新页面，换成哨所
 // #333（第三版，削弱守方）：
 //  12. 豁口、屋顶的洞、高梯在西北角（#348，从东北角挪过来）；二楼的出生点在东北角、不围墙；小队对战里每个出生点地上有标记
-//  11. 一楼东西门不对穿（#346）：正门里一扇向里拉开的铁门 + 铁柜，东西门之间看不穿、打不穿
+//  11. 3 个人守 5 路（#363）：东门、一楼北窗砌上了，正门里的铁门还在（#346）、铁柜去掉了；二楼东窗的窗台和人一样高，站着看不到外面、跳起来才看得到
 //  10. 二楼的视野：西南角被炸开（南墙、楼板各缺一块；#337 西墙补上了，南墙的豁口收到 3 米、留 0.8 米的下沿），人只能站在坑沿，看得到西路和中路、看不到东路；站在坑沿全身露在外面；
 //      坑里踩空掉到一楼，一楼踩着碎块也跳不上二楼；东西两路的走廊里面看不到、顶上不去、走得通；NPC 攻方会穿走廊
 // #337（第四版，收窄）：东路收 8 米（场地 x 到 26）、主楼西移 4 米（x -8..16）、西路油桶堆东移、C4 / C5 叠成双层没有梯子
@@ -58,7 +58,7 @@ const lay = await p.evaluate(() => {
     guard: w.navPoints.filter((n) => n.role === 'guard').length, entry: w.navPoints.filter((n) => n.role === 'entry').length };
 });
 check(lay.id === 'yard' && lay.bounds.maxX === 26 && lay.bounds.minZ === -36, '借用货场的素材，场地往东扩到 x = 26、往北扩到 z = -36', lay.bounds);
-check(lay.assault && lay.assault.defender === 'north' && lay.guard >= 8 && lay.entry === 6, '攻守地图：守方在北头，有守位和 6 个入口（四个门、东侧外楼梯、楼顶豁口）', lay);
+check(lay.assault && lay.assault.defender === 'north' && lay.guard >= 8 && lay.entry === 5, '攻守地图：守方在北头，有守位和 5 个入口（正门、西门、北门、东侧外楼梯、楼顶豁口，#363）', lay);
 check(!lay.ladders.includes('LD5') && !lay.ladders.includes('LD6') && lay.westShut && lay.southWall, '东西两侧的集装箱和直梯去掉了，二楼西墙的门洞砌上，外楼梯南头的墙封到屋檐（#341）', lay);
 check(lay.up === 2 && lay.backup === 1 && lay.ladders.includes('LD7'), '二楼有 2 个出生点、1 个备用点，北墙的高梯在', lay);
 check(!lay.ladders.includes('LD1') && !lay.ladders.includes('LD2') && lay.stack.c4 && lay.stack.c5, 'C4 / C5 没有梯子，上面各叠着一个集装箱（#337）', { ladders: lay.ladders, stack: lay.stack });
@@ -344,7 +344,7 @@ check(npc.guard.outside === 0 && npc.atPost.every((t) => t > 5), '守方 40 秒�
 check(npc.distinct === 3, '三个守方各守各的位置', npc.distinct);
 check(npc.heard.every((h) => h.state === 'patrol' && h.post) && npc.afterHear, '守方听到楼外的枪声：不出去找，换守位', npc.heard);
 const used = Object.keys(npc.entries);
-check(used.length === 6 && Math.min(...Object.values(npc.entries)) >= 8, '攻方挑入口：6 个入口都会被挑到（近的多、要爬的少）', npc.entries);
+check(used.length === 5 && Math.min(...Object.values(npc.entries)) >= 8, '攻方挑入口：5 个入口都会被挑到（近的多、要爬的少）', npc.entries);
 check(npc.enter.tIn.every((t) => t !== null && t < 80), '两个攻方队友（没人拦）都在 80 秒内进了楼', npc.enter);
 check(npc.roof.t !== null && npc.roof.top > 4.4 && npc.roof.hp === 100, 'NPC 走楼顶豁口：爬高梯、翻进去落在二楼，不掉血', npc.roof);
 
@@ -396,7 +396,7 @@ check(sight.inWest.length === 0 && sight.inEast.length === 0, '西路走廊、�
 check(sight.exposed.north.platform >= 2 && sight.exposed.north.platformSide >= 1 && sight.exposed.east.westLane >= 1 && sight.exposed.east.front === 0, '站在坑沿的人没有贴身的掩体：北沿对中央平台台上露出上半身、对平台侧面露出头，东沿对西路露出头；豁口有 0.8 米的下沿，楼前近处看不到他（#337）', sight.exposed);
 check(sight.holeFloor === 0 && sight.fallIn.at[1] < 1.5 && sight.fallIn.hp < 100 && sight.fallIn.hp >= 80 && sight.back, '坑里没有楼板：踩空掉到一楼（掉血不死）；楼梯口上来的人看得到坑沿的人', { holeFloor: sight.holeFloor, fallIn: sight.fallIn, back: sight.back, sees: sight.sees });
 check(sight.climbTop < 2.5, '一楼踩着碎块助跑起跳也上不了二楼（3.0）和一楼的墙头（2.7）', sight.climbTop);
-check(!sight.sideW && sight.sideE, '二楼西墙补上后看不到楼的正西（出了西路走廊冲西门那一段，#337）；正东还能从窄窗看到', { w: sight.sideW, e: sight.sideE });
+check(!sight.sideW && !sight.sideE, '二楼站着看不到楼的正西（西墙补上了，#337）和正东（东窗的窗台抬到 1.7 米，#363）', { w: sight.sideW, e: sight.sideE });
 check(sight.walkW[2] <= -13.5 && Math.abs(sight.walkW[0] + 16.7) < 0.8 && sight.walkE[2] <= -12.5 && Math.abs(sight.walkE[0] - 24.6) < 0.8, '两条走廊从南口一路走得到北口', { w: sight.walkW, e: sight.walkE });
 
 const laneT = await p.evaluate(() => {
@@ -409,12 +409,12 @@ const laneT = await p.evaluate(() => {
   const mates = m.bots.filter((b) => b.team === me), foes = m.bots.filter((b) => b.team !== me);
   for (const b of foes) { b.pos.set(80, 0, 60 + Math.random()); b.updateBox(); b.update = () => false; }
   const E = (x, z) => game.world.navPoints.find((n) => n.role === 'entry' && n.x === x && n.z === z);
-  const westDoor = E(-6.6, -15.8), eastDoor = E(14.6, -15.8), front = E(4, -15.6);
+  const westDoor = E(-6.6, -15.8), eastStair = E(16.8, -21), front = E(4, -15.6);   // 东门封了（#363），东路货棚通向外楼梯
   out.approach = game.world.navPoints.filter((n) => n.role === 'approach').map((n) => n.lane).sort().join(',');
   const use = A.laneUse; A.laneUse = 1;
   const pts = (l) => l.map((n) => [n.x, n.z]);
   out.west = pts(m.pickLane({ pos: V(-9, 0, 22) }, westDoor));
-  out.east = pts(m.pickLane({ pos: V(19, 0, 22.9) }, eastDoor));
+  out.east = pts(m.pickLane({ pos: V(19, 0, 22.9) }, eastStair));
   out.front = pts(m.pickLane({ pos: V(0, 0, 24) }, front));
   out.half = pts(m.pickLane({ pos: V(-16.5, 0, 0) }, westDoor));   // 在走廊中段出生：不回头走南口那个点
   A.laneUse = 0; out.never = pts(m.pickLane({ pos: V(-9, 0, 22) }, westDoor)); A.laneUse = 1;
@@ -434,41 +434,66 @@ const laneT = await p.evaluate(() => {
   mates[1].pos.set(80, 0, 90); mates[1].updateBox(); const u1 = mates[1].update; mates[1].update = () => false;
   out.runW = run(mates[0], [-9, 22], westDoor, [[-16.7, 3.5], [-16.7, -11.5]]);
   mates[0].pos.set(80, 0, 90); mates[0].updateBox(); mates[0].update = () => false; mates[1].update = u1;
-  out.runE = run(mates[1], [19, 22.9], eastDoor, [[24.6, 6.5], [24.6, -10.5]]);
+  out.runE = run(mates[1], [19, 22.9], eastStair, [[24.6, 6.5], [24.6, -10.5]]);
   A.laneUse = use; Game.Config.squad.homeSide = 'random';
   return out;
 });
 check(laneT.approach === 'east,east,west,west', '地图里有东西两条走廊的路点（各 2 个）', laneT.approach);
-check(laneT.west.length === 2 && laneT.west[0][1] > laneT.west[1][1] && laneT.east.length === 2 && laneT.east[0][1] > laneT.east[1][1], '攻方去西门 / 东门：先穿同侧的走廊，从南口那个点走到北口那个点', { west: laneT.west, east: laneT.east });
+check(laneT.west.length === 2 && laneT.west[0][1] > laneT.west[1][1] && laneT.east.length === 2 && laneT.east[0][1] > laneT.east[1][1], '攻方去西门 / 东侧外楼梯：先穿同侧的走廊，从南口那个点走到北口那个点', { west: laneT.west, east: laneT.east });
 check(laneT.front.length === 0 && laneT.never.length === 0, '去正门的不绕去走廊；laneUse 是 0 时谁都不走', { front: laneT.front, never: laneT.never });
 check(laneT.half.length === 1 && laneT.half[0][1] < 0, '在走廊中段（中路出生点 S9）出发的不回头，只走北口那个点', laneT.half);
 check(laneT.runW.t !== null && laneT.runW.near.every((d) => d < 1.2) && laneT.runW.inside > 3, 'NPC 真的从西路走廊里穿过去，再进楼', laneT.runW);
-check(laneT.runE.t !== null && laneT.runE.near.every((d) => d < 1.2) && laneT.runE.inside > 3, 'NPC 真的从东路货棚里穿过去，再进楼', laneT.runE);
+check(laneT.runE.t !== null && laneT.runE.near.every((d) => d < 1.2) && laneT.runE.inside > 3, 'NPC 真的从东路货棚里穿过去，再走外楼梯进楼', laneT.runE);
 
 // 截图（不画界面和枪）：楼的南面、后巷看高梯和豁口、一楼大厅、二楼往洞口看；preview 是首页地图卡片的预览图
 // （docs/ui.md 的"地图预览图"，缩成 640×360 的 webp 放 assets/ui/maps/outpost.webp）
 await p.evaluate(() => { game.startMode('range'); document.getElementById('hud').style.display = 'none'; });
-// 11. 一楼东西门不对穿（#346）：正门里面一扇向里拉开的铁门 + 顶着它的铁柜，挡住东西门之间的视线和子弹；正门照样走得进来
-const thru = await p.evaluate(() => {
+// 11. 3 个人守 5 路（#363）：东门、一楼北窗砌上了；正门里的铁门还在（#346，打不穿），顶着它的铁柜去掉了，正门照样走得进来；
+//     二楼东窗没有窗罩，窗台 1.7 米（和人一样高）：站着看不到外面，跳起来才看得到
+const five = await p.evaluate(() => {
   const m = game.bots, S = game.world.shootables, los = (a, b) => m.hasLineOfSight(V(...a), V(...b));
-  const zs = [-15.05, -15.4, -15.8, -16.2, -16.55], ys = [0.4, 1.0, 1.6, 1.75];
-  // 门洞里、门外 4 米，两头所有的组合
-  let seen = 0, n = 0;
-  for (const xw of [-7.85, -12]) for (const xe of [15.85, 20]) for (const zw of zs) for (const ze of zs) for (const y of ys) { n++; if (los([xw, y, zw], [xe, y, ze])) seen++; }
+  const solid = (x, y, z) => m.colliders.some((c) => c.containsPoint(V(x, y, z)));
   const sn = Game.Config.loadout.rifle.sniper.penetration;
-  const fire = (z, y) => { const r = Game.Ballistics.trace(V(-7.85, y, z), V(1, 0, 0), S, sn, 30); return { stop: !!r.stop, at: r.stop ? r2(-7.85 + r.stopDist) : null, kind: r.stop ? Game.Ballistics.kindOf(r.stop.object) : null }; };
-  const out = { n, seen, door: fire(-15.4, 1.4), cabinet: fire(-16.3, 1.4), control: los([-7.85, 1.6, -15.8], [2.5, 1.6, -15.8]) && los([15.85, 1.6, -15.8], [4, 1.6, -15.8]) };
+  const r = Game.Ballistics.trace(V(-7.85, 1.4, -15.4), V(1, 0, 0), S, sn, 30);
+  const out = {
+    eastDoor: [0.3, 1.1, 2.0].every((y) => solid(15.85, y, -15.8)), northWin: [1.2, 1.6, 2.1].every((y) => solid(5.5, y, -27.85)),
+    westDoor: !solid(-7.85, 1.1, -15.8), northDoor: !solid(0, 1.1, -27.85), frontDoor: !solid(4, 1.1, -14.15),
+    southWins: !solid(-2.5, 1.6, -14.15) && !solid(10.5, 1.6, -14.15), northWin2: !solid(4.5, 4.6, -27.85),
+    cabinet: solid(3.05, 1, -16.3), door: { stop: !!r.stop, at: r.stop ? r2(-7.85 + r.stopDist) : null, kind: r.stop ? Game.Ballistics.kindOf(r.stop.object) : null },
+    hood: solid(16.45, 4.5, -17.65) || solid(16.45, 4.5, -16.55) || solid(16.45, 6.1, -17.1),
+    sill: solid(15.85, 4.65, -17.1) && !solid(15.85, 4.75, -17.1), lintel: !solid(15.85, 5.15, -17.1) && solid(15.85, 5.25, -17.1),
+  };
   // 从正门外走进大厅
-  place(4, 0, -12.5, 4, -20);
-  hold('KeyW');
-  for (let i = 0; i < 90; i++) tick(1 / 60);
-  game.input.down.clear();
+  place(4, 0, -12.5, 4, -20); hold('KeyW'); for (let i = 0; i < 90; i++) tick(1 / 60); game.input.down.clear();
   out.walkIn = at();
+  // 大厅西半边 → 东半边：原来铁柜的位置（z -16.3）直接走得过去
+  place(0.5, 0, -16.3, 12, -16.3); hold('KeyW'); for (let i = 0; i < 90; i++) tick(1 / 60); game.input.down.clear();
+  out.cross = at();
+  // 二楼东窗：楼正东地面上站着的人（x 18 ~ 25，对着窗和偏南偏北各 3 米）。屋里离窗 0.5 / 1 / 2 / 3 米各站一次：站着看得到几个；原地跳一次，看得到人的时间
+  const foes = []; for (let x = 18; x <= 25; x += 1) for (const z of [-20, -17.1, -14]) foes.push([x, 1.6, z]);
+  const eye = () => { const q = game.player.position; return [q.x, q.y + Game.Config.player.eyeHeight, q.z]; };
+  const sees = () => foes.filter((f) => los(eye(), f)).length;
+  out.win = [0.5, 1, 2, 3].map((back) => {
+    place(15.7 - back, 3, -17.1, 30, -17.1); tick(0.05);
+    const stand = sees();
+    press('Space');
+    let t = 0, best = 0, top = 0;
+    for (let i = 0; i < 90; i++) { tick(1 / 60); const n = sees(); if (n) t += 1 / 60; best = Math.max(best, n); top = Math.max(top, game.player.position.y - 3); if (i > 10 && game.player.onGround) break; }
+    game.input.down.clear();
+    return { back, stand, jumpT: r2(t), best, top: r2(top) };
+  });
+  // 反过来：楼正东地面上的人看不到屋里站着的人的头
+  out.lookIn = foes.filter((f) => [14.7, 13.7, 12.7].some((x) => los(f, [x, 4.6, -17.1]) || los(f, [x, 4.2, -17.1]))).length;
   return out;
 });
-check(thru.control && thru.seen === 0, '东西门之间看不穿：门洞里、门外，站着蹲着共 ' + thru.n + ' 条视线全被铁门和铁柜挡住（#346）', thru);
-check(thru.door.stop && thru.door.kind === 'plate' && Math.abs(thru.door.at - 3.2) < 0.1 && thru.cabinet.stop && thru.cabinet.at < 3, '铁门狙击也打不穿（plate），铁柜打不穿', thru);
-check(thru.walkIn[2] < -16 && Math.abs(thru.walkIn[0] - 4) < 0.6, '正门照样走得进来（门扇靠在西边，不挡门洞）', thru.walkIn);
+check(five.eastDoor && five.northWin && five.westDoor && five.northDoor && five.frontDoor && five.southWins && five.northWin2,
+  '东门、一楼北窗砌上了；正门、西门、北门、南面两扇窗、二楼的北窗还在（#363）', five);
+check(!five.cabinet && five.door.stop && five.door.kind === 'plate' && Math.abs(five.door.at - 3.2) < 0.1, '铁柜去掉了，正门里的铁门还在、狙击也打不穿（plate）', { cabinet: five.cabinet, door: five.door });
+check(five.walkIn[2] < -16 && Math.abs(five.walkIn[0] - 4) < 0.6 && five.cross[0] > 5, '正门照样走得进来；大厅里原来铁柜的位置直接走得过去', { walkIn: five.walkIn, cross: five.cross });
+check(!five.hood && five.sill && five.lintel, '二楼东窗没有窗罩，窗台 1.7 米（4.7）、窗顶 2.2 米（5.2）', { hood: five.hood, sill: five.sill, lintel: five.lintel });
+check(five.win.every((w) => w.stand === 0) && five.lookIn === 0, '二楼东窗：站着看不到楼正东地面上的人，外面也看不到屋里站着的人', { win: five.win, lookIn: five.lookIn });
+check(five.win.some((w) => w.jumpT > 0 && w.best > 0), '二楼东窗：跳起来看得到楼正东的人（看得到的时间见数据）', five.win);
+console.log('    二楼东窗跳起来看：', JSON.stringify(five.win));
 
 // 12. 豁口挪到西北角，二楼出生点开阔、有地面标记（#348）
 const nw = await p.evaluate(() => {
@@ -524,9 +549,12 @@ await p.evaluate(() => { Game.Config.squad.homeSide = 'south'; game.startMode('s
 await shot('nw-breach-in', [5, 4.6, -20.5], [-4.5, 4.2, -26.5]);     // 二楼大厅往西北角看：豁口、屋顶的洞、碎楼板（#348）
 await shot('nw-breach-out', [-9, 1.6, -36], [-4.5, 4.5, -28]);       // 后巷看北墙西头：高梯和豁口，旁边是 C11
 await shot('ne-spawn', [7.5, 4.6, -21.5], [11.5, 3, -26]);           // 二楼东北角的两个出生点和地面标记
-await shot('door-hall', [8.5, 1.6, -19.5], [3.2, 1.1, -15.6]);     // 大厅里看正门的铁门和铁柜（#346）
-await shot('door-west', [-7.2, 1.6, -15.8], [16, 1.4, -15.8]);    // 西门里往东门看：被铁门挡住
-await shot('door-east', [15.2, 1.6, -15.8], [-8, 1.4, -15.8]);    // 东门里往西门看
+await shot('door-hall', [8.5, 1.6, -19.5], [3.2, 1.1, -15.6]);     // 大厅里看正门的铁门（#346；铁柜 #363 去掉了）
+await shot('door-west', [-7.2, 1.6, -15.8], [16, 1.4, -15.8]);    // 西门里往东看：东门砌上了（#363）
+await shot('door-east', [15.2, 1.6, -15.8], [-8, 1.4, -15.8]);    // 大厅东头（背靠东墙）往西门看
+await shot('east-wall', [25, 1.7, -8], [16, 2.6, -17]);            // 东路看楼的东墙：门砌上了，二楼一扇高窗（#363）
+await shot('east-window', [11.5, 4.6, -17.1], [16, 4.9, -17.1]);   // 二楼屋里看东窗：窗台和人一样高
+await shot('north-wall', [8, 1.7, -35], [3, 1.6, -28]);            // 后巷看北墙：只剩北门（#363）
 await shot('door-front', [4.6, 1.6, -10.5], [3.6, 1.2, -16]);     // 正门外往里看
 await shot('preview', [-15, 12, 12], [4, 1, -19], 'png');
 
