@@ -32,7 +32,7 @@ HOUSE = (-7.7, 15.7, -27.7, -14.3)   # 主楼外墙里面的范围（x0, x1, z0,
 FIRST = 70                       # 编号 X70 以后的方块归这个模型
 RUBBLE = {133: 'brick', 134: 'brick', 159: 'concrete', 160: 'concrete'}     # 洞底下的碎块堆：不照方块建，换成碎砖 / 碎水泥
 ROOFS = {168, 174}               # 走廊的顶：波纹铁皮
-FITTINGS = {198: 'door', 199: 'cabinet'}   # 正门拉开的铁门和顶着它的铁柜（#346）：不照方块建，见 build_fittings
+FITTINGS = {198: 'door'}         # 正门拉开的铁门（#346；顶着它的铁柜 #363 去掉了）：不照方块建，见 build_fittings
 # 炸点（地图坐标）和熏黑的半径（里圈全黑、外圈到头）
 BLASTS = [((-7.0, 3.4, -15.2), 0.8, 4.2), ((-4.5, 5.4, -26.4), 0.8, 4.6)]
 # 不规则的断口：方块编号 → [(哪条边, 从, 到, 样式)]。边的名字见 jag_box；样式 brick = 竖着的砖墙断口（一皮一皮错开），
@@ -676,7 +676,7 @@ def cuboid(bm, x0, x1, y0, y1, z0, z1, mat, ystep=None):
 
 
 def build_fittings(bm):
-    """正门的铁门和铁柜（#346）。都建在各自的碰撞方块里面（把手、合页最多凸出 3 厘米）"""
+    """正门的铁门（#346）。建在它的碰撞方块里面（把手、合页最多凸出 3 厘米）"""
     for b in BOXES:
         kind = FITTINGS.get(b['n'])
         x0, x1, y1, z0, z1 = b['x0'], b['x1'], b['y1'], b['z0'], b['z1']      # z0 靠北（门扇的自由端），z1 靠南（门轴，贴着南墙）
@@ -696,18 +696,6 @@ def build_fittings(bm):
                     tube(bm, P(xm, y, zf), P(xs, y, zf), 0.009, METAL)
             for y in (0.28, 1.06, 1.84):                                                                  # 三个合页
                 tube(bm, P(xm, y, z1 - 0.005), P(xm, y + 0.14, z1 - 0.005), 0.024, METAL, seg=6)
-        elif kind == 'cabinet':
-            cuboid(bm, x0 + 0.05, x1 - 0.07, 0.0, 0.06, z0 + 0.04, z1 - 0.04, METAL)                      # 底座
-            cuboid(bm, x0 + 0.01, x1 - 0.03, 0.06, y1, z0 + 0.01, z1 - 0.01, STEEL, ystep=0.3)            # 柜身
-            zm = (z0 + z1) / 2
-            for za, zb in ((z0 + 0.03, zm - 0.006), (zm + 0.006, z1 - 0.03)):                             # 朝东（正门进来的方向）两扇柜门
-                cuboid(bm, x1 - 0.035, x1 - 0.012, 0.10, y1 - 0.04, za, zb, STEEL, ystep=0.3)
-            for zs in (zm - 0.05, zm + 0.05):
-                tube(bm, P(x1 - 0.002, 0.98, zs), P(x1 - 0.002, 1.12, zs), 0.009, METAL)
-            for za, zb in ((z0 + 0.12, zm - 0.10), (zm + 0.10, z1 - 0.12)):                               # 柜门上头的百叶：三道凸条
-                for y in (y1 - 0.30, y1 - 0.24, y1 - 0.18):
-                    cuboid(bm, x1 - 0.014, x1 - 0.004, y, y + 0.025, za, zb, METAL)
-
 
 def tube(bm, a, b, r, mat, seg=5):
     axis = (b - a)
