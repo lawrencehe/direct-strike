@@ -10,6 +10,12 @@ AI 助手（Claude Code）的约定在根目录的 `CLAUDE.md`，它也指向这
 | [status.md](status.md) | **项目现在的状态**：版本、现在能玩什么，已知问题和待办的 GitHub Issue 链接 |
 | [../README.md](../README.md) | 游戏玩法、操作、目录结构、每个文件的职责、"想改点什么去哪改" |
 | [GitHub Issues](https://github.com/lawrencehe/direct-strike/issues?q=) / PR | 每件事的完整过程：需求、讨论、决定、改动、验证。文档里的 `#N` 指向这里 |
+| [conventions.md](conventions.md) | **规约**：代码、测试、文档、收尾的规矩（哪样东西写在哪、做完怎么整理文档、`/wrap` 和 `/deploy`） |
+| [glossary.md](glossary.md) | **术语表**：负责人和 Claude 沟通用的词各指什么 |
+| [facts.md](facts.md) | **事实**：查证过、量出来的数据和客观限制，写清怎么知道的 |
+| [ideas.md](ideas.md) | **想法**（索引）：还没决定做的构想，一条一行 + issue 编号，讨论在 issue 里 |
+| [todo.md](todo.md) | **待办**（索引）：没及时解决但不能忘的事——要紧的、等负责人的、需求、bug、偶尔失败的测试、等真机确认的 |
+| [pitfalls.md](pitfalls.md) | **事故**：出过的问题的摘要；长复盘在 [pitfalls/](pitfalls/)（现在有 [贴片闪烁](pitfalls/decal-flicker.md)） |
 | [workflow.md](workflow.md) | 开发流程：分支、提交信息、版本号、验证、发布 |
 | [architecture.md](architecture.md) | 代码怎么组织：加载顺序、游戏循环、两套场景、各系统之间的关系、已知的坑 |
 | [decisions.md](decisions.md) | 项目方向和做过的决定，以及为什么 |
@@ -40,6 +46,7 @@ AI 助手（Claude Code）的约定在根目录的 `CLAUDE.md`，它也指向这
 
 - 项目知识（约定、决策、踩过的坑）写进这个目录或 `CLAUDE.md`，随 git 走，不留在个人笔记或 AI 的私有记忆里。
 - **文档只写现在的样子，按主题组织**；过程和历史在 GitHub 的 issue / PR 里，写到哪件事标 `（#N）`。不一个 issue 建一份文档，不把 issue 抄进仓库。
-- 每件事做完，把结果融进对应的主题文档（改原文，不在末尾追加），做完更新 `status.md`。规则见 `CLAUDE.md` 的"文档和项目状态"和 `workflow.md` 的"GitHub 上管什么"。
+- 每件事做完，按 `conventions.md` 的"整理文档"过一遍：结果融进对应的主题文档（改原文，不在末尾追加），新词、事实、想法、待办、事故、规矩各归各页，更新 `status.md`。
+- `ideas.md`、`todo.md` 只是索引，讨论在 GitHub issue 里；`node tools/docs-index.mjs` 检查两边对不对得上。事实（`facts.md`）和想法（`ideas.md`）分开。
 - 新增文档要在本页登记；改了代码结构要同步 `README.md` 的目录表和 `architecture.md`。
 - 文档用中文。
