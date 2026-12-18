@@ -87,7 +87,7 @@ Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收
 
 ## 已知问题和待办
 
-记在 GitHub Issues，这里不手写清单（规则见 `docs/workflow.md`）：
+索引在 [todo.md](todo.md)（待办：要紧的、需求、bug、等真机确认的）和 [ideas.md](ideas.md)（想法），一条一行 + issue 编号；讨论和细节在 GitHub Issues：
 
 | 看什么 | 链接 |
 |---|---|

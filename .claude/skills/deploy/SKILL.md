@@ -16,9 +16,8 @@ argument-hint: "[issue 编号…] [推送]"
 
 ## 步骤
 
-0. 检查文档（`CLAUDE.md` 的"文档和项目状态"）：结果已经融进 `docs/` 对应的主题文档（标了 `#N`）；
-   `docs/status.md` 已更新（版本）；遗留和要真机确认的都开成了 GitHub issue。要部署的话，把 `status.md` 的线上版本直接写成已上线后的样子，一起提交。
-   缺了先补，再继续。找出这次要关闭的需求 issue 编号（`gh issue list --label 需求`）。
+0. **先做 `/wrap` 的第 1 步"整理文档"**（`.claude/skills/wrap/SKILL.md`，规矩在 `docs/conventions.md` 的"整理文档"）：`/deploy` = `/wrap` 的整理和提交 + 全套测试 + 合并 + 部署。
+   要部署的话，把 `status.md` 的线上版本直接写成已上线后的样子，一起提交。缺了先补，再继续。找出这次要关闭的需求 issue 编号。
    改了模型、贴图、特效、渲染或每帧逻辑这类影响性能的东西，还没和 `main` 比过帧率的，先跑 `tools/fps.sh`（GitHub 的 Mac 约 4 分钟，`docs/workflow.md` 每次改动的步骤第 2 步）。
 1. 判断版本号：有功能或玩法改动就加一个小版本（看 `README.md` 第一行，例如 v0.12 → v0.13）；只改文档或小修复沿用当前版本，不传 `-v`。
 2. 把提交信息写到草稿目录的一个文件里（中文，首行 `vX.Y：一句话摘要`，正文分条列要点，末尾带系统要求的 Co-Authored-By 行）。
@@ -51,6 +50,10 @@ tools/ship.sh -v v0.13 -m <提交信息文件> -c 6,27 --tag
 - 从 `main` 运行 `deploy.sh`，检查线上页面、脚本、地图、模型为 200，`/refer/`、`/.git/`、`/docs/` 为 404，页面版本号正确。
 - 加了 `--tag`：部署成功后打带注释的 tag（注释是提交首行）并推送，建 GitHub Release（说明是提交正文加 PR 编号），
   同名 Milestone 的 issue 都关了就关掉 Milestone；部署失败不打。
+
+## 收工的标志
+
+上线成功后跑 `tools/main-sync.sh`：把主目录切到 `main`、拉到最新（新会话从主目录开始，读那里的文档；有未提交的改动就不动、只提示。`docs/conventions.md` 的"收尾规约"）。
 
 ## 汇报
 
