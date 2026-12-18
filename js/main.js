@@ -196,7 +196,7 @@ function startGame(mapData, { input, audio, hud, ui }) {
   weapon.onThrow = () => {
     if (mode === 'squad') player.protect = 0;   // 小队对战里扔雷也结束出生保护（#191）
   };
-  const economy = new Game.Economy({ scene, hud, audio, player, weapon, input });
+  const economy = new Game.Economy({ scene, hud, audio, player, weapon, input, world, bots });
   // 赏金只看最后一击怎么打死的
   bots.onPlayerKill = (hit) => economy.award(hit.explosion ? 'frag' : hit.part === 'head' ? 'head' : 'body');
 

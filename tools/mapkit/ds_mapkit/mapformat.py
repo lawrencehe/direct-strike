@@ -110,7 +110,7 @@ PREFIX = {
     'tires': 'T', 'ammoCrates': 'A', 'palletStack': 'P', 'truck': 'TR', 'box': 'X', 'blocker': 'K', 'proxy': 'X',
     'cableReel': 'R', 'ladder': 'LD',
     'pad': 'PAD', 'puddle': 'PUD', 'stain': 'STN', 'fence': 'F', 'building': 'BG', 'crane': 'CR', 'waterTower': 'WT',
-    'spawn': 'S', 'nav': 'N', 'rangeSpawn': 'R', 'target': 'TG', 'note': 'NOTE',
+    'spawn': 'S', 'nav': 'N', 'rangeSpawn': 'R', 'target': 'TG', 'note': 'NOTE', 'buy': 'BZ',
 }
 
 
@@ -157,6 +157,6 @@ def check(m):
             warns.append(f'{o["id"]}：高 {o.get("h", 0.9)} 米、长 {o["len"]} 米的沙袋墙没有模型（只有高 1.2 长 3 / 4、高 2 长 5），在游戏里显示成方块')
     b = m['bounds']
     for e in ents:
-        if e['type'] in ('spawn', 'nav') and not (b['minX'] <= e['x'] <= b['maxX'] and b['minZ'] <= e['z'] <= b['maxZ']):
+        if e['type'] in ('spawn', 'nav', 'buy') and not (b['minX'] <= e['x'] <= b['maxX'] and b['minZ'] <= e['z'] <= b['maxZ']):
             errors.append(f'{e["id"]} 在场地外面')
     return errors, warns

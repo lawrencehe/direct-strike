@@ -8,6 +8,9 @@
 //   赏金：只看最后一击是怎么打死的（爆头 / 枪打身体或腿 / 手雷炸死），NPC 被自己的雷炸死不算。钱有上限，到了上限再打死人也不涨。
 //   购买区：玩家这条命出生的那个点，周围 buyRadius 米内，地上有一圈橙色的环，环里绕着出生点喷几个购物车标识（#203）。
 //     所有模式一样大；小队对战的出生无敌范围（出生点上的光柱，bots.js）比它小，是另一回事。
+//   固定购买区（#345）：小队对战里，地图给每队在自家那头放了几个固定的购买点（地图的 buy 实体，world.buys），只有本队能用，
+//     位置整局不变；出生点的购买区照旧，两种都能买。地上是弱提示：一圈细环 + 圈心一个购物车，走进去才亮。对决、波次、训练场没有。
+//   弹药不足的提示（#345）：手上的枪携带（备弹）为 0 时，走出购买区提醒一下"没带备弹"，枪里也快打完了提示"弹药不足"（economy.lowAmmo）。
 //   进了购买区，屏幕左侧滑出一个购物车图标（带购买键的键帽），能买得起东西时亮橙色，买不起时变灰；不写文字提示。
 //
 // 两个购买菜单（#81、#90）：
@@ -26,8 +29,8 @@
 // 死了重生时又只有手枪，子弹和投掷物回到开局的数量（多买的随人一起没了），波次之间补给不收走多买的。
 // ============================================================
 Game.Economy = class Economy {
-  constructor({ scene, hud, audio, player, weapon, input }) {
-    Object.assign(this, { scene, hud, audio, player, weapon, input });
+  constructor({ scene, hud, audio, player, weapon, input, world, bots }) {
+    Object.assign(this, { scene, hud, audio, player, weapon, input, world, bots });
     this.enabled = false;
     this.free = false;         // 训练场：一切免费，不显示钱
     this.money = 0;
@@ -38,6 +41,8 @@ Game.Economy = class Economy {
     this.custom = Economy.loadCustom();   // "上次"套餐 [[商品, 买到多少], …]
     this.inZone = false;
     this.pulseT = 0;
+    this.mode = null;
+    this.leaveT = 0;           // 走出购买区时没带备弹：提示还亮几秒（#345）
 
     // 出生点地上的环。一开始就放进场景（材质提前编译，不在开局时卡一下），不用的时候透明度 0
     const cfg = Game.Config.economy;
@@ -64,6 +69,19 @@ Game.Economy = class Economy {
     }
     scene.add(this.mark);
 
+    // 固定购买区（#345）：地图里每个 buy 实体一圈细环 + 圈心一个购物车。和上面的环一样一开始就放进场景，不是本队的、不是小队对战时藏起来
+    const F = cfg.fixedZone, fixedGeo = new THREE.RingGeometry(F.radius - F.ringWidth, F.radius, 64), cartGeo = new THREE.PlaneGeometry(F.markSize, F.markSize);
+    this.fixed = ((world && world.buys) || []).map((b) => {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xff5f00, transparent: true, opacity: F.opacity, depthWrite: false, toneMapped: false });
+      const cartMat = new THREE.MeshBasicMaterial({ map: this.markMat.map, transparent: true, opacity: F.opacity, depthWrite: false, toneMapped: false });
+      const group = new THREE.Group();
+      for (const m of [new THREE.Mesh(fixedGeo, mat), new THREE.Mesh(cartGeo, cartMat)]) { m.rotation.x = -Math.PI / 2; m.renderOrder = 1; group.add(m); }
+      group.position.set(b.x, b.y + 0.04, b.z);   // 比出生点的环（3 厘米）、出生点标记（3.5 厘米）高一点，叠在一起时不抢同一个深度
+      group.visible = false;
+      scene.add(group);
+      return { ...b, group, mat, cartMat };
+    });
+
     // 负责人定的原则：出生后一定买得起主武器（#90）
     const L = Game.Config.loadout;
     const maxRifle = Math.max(...Object.keys(L.rifle).map((k) => cfg.gunPrices[k] || 0));
@@ -75,11 +93,32 @@ Game.Economy = class Economy {
     this.enabled = true;
     this.free = mode === 'range';
     this.money = Game.Config.economy.startMoney;
+    this.mode = mode;
     this.close();
     this.inZone = false;
+    this.leaveT = 0;
     this.hud.setBuyCue(null);
+    this.hud.setAmmoHint(null);
     this.showMoney();
     this.ring.material.opacity = this.markMat.opacity = 0;
+    for (const f of this.fixed) f.group.visible = false;
+  }
+
+  // 本队能用的固定购买区（#345）：只有小队对战有；归哪队和出生点一样按 z 在哪头算（|z| > squad.sideZ，bots.sideOf），对方那头的不能用
+  ownZones() {
+    if (this.mode !== 'squad' || !this.fixed.length) return [];
+    const side = this.bots.sideOf(this.player.team), sideZ = Game.Config.squad.sideZ;
+    return this.fixed.filter((f) => f.z * side > sideZ);
+  }
+
+  // 弹药不足的提示（#345）：只看手上这把枪。携带为 0 时——刚走出购买区提醒几秒"没带备弹"；枪里也剩不多了就一直提示"弹药不足"
+  ammoHint(dt, wasIn) {
+    const w = this.weapon, L = Game.Config.economy.lowAmmo;
+    const g = !w.unlimitedAmmo && w.isGun(w.current) && (w.current !== 'rifle' || w.hasRifle) ? w.guns[w.current] : null;
+    const empty = !!g && g.reserve === 0;
+    if (wasIn && !this.inZone && empty) this.leaveT = L.leaveTime;
+    else this.leaveT = this.inZone || !empty ? 0 : Math.max(0, this.leaveT - dt);
+    this.hud.setAmmoHint(!empty ? null : g.ammo <= g.cfg.magSize * L.magRatio ? 'low' : this.leaveT > 0 ? 'none' : null);
   }
 
   showMoney() { this.hud.setMoney(this.money, this.enabled && !this.free); }
@@ -114,8 +153,19 @@ Game.Economy = class Economy {
   update(dt) {
     if (!this.enabled) return;
     const cfg = Game.Config.economy;
-    const spawn = this.player.spawn, pos = this.player.position;
-    this.inZone = Math.hypot(pos.x - spawn.x, pos.z - spawn.z) < this.radius && Math.abs(pos.y - spawn.y) < 1.5;
+    const spawn = this.player.spawn, pos = this.player.position, wasIn = this.inZone;
+    const inside = (c, r) => Math.hypot(pos.x - c.x, pos.z - c.z) < r && Math.abs(pos.y - c.y) < 1.5;   // 楼上楼下不算同一个购买区
+    // 固定购买区（#345）：本队的显示出来，站在里面的那个亮一些
+    const own = this.ownZones(), F = cfg.fixedZone;
+    let inFixed = false;
+    for (const f of this.fixed) {
+      const mine = own.includes(f), here = mine && inside(f, F.radius);
+      f.group.visible = mine;
+      f.mat.opacity = f.cartMat.opacity = here ? F.activeOpacity : F.opacity;
+      inFixed = inFixed || here;
+    }
+    this.inZone = inside(spawn, this.radius) || inFixed;
+    this.ammoHint(dt, wasIn);
 
     // 环跟着出生点走（对决里每次重生的点不一样），在里面时亮一些
     this.pulseT += dt;
@@ -425,6 +475,9 @@ Game.Economy = class Economy {
   onPlayerDeath() {
     this.close();
     this.hud.setBuyCue(null);
+    this.hud.setAmmoHint(null);
+    this.inZone = false;
+    this.leaveT = 0;
     this.ring.material.opacity = this.markMat.opacity = 0;
   }
 

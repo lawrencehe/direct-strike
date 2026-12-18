@@ -33,7 +33,7 @@ const m = await page.evaluate(() => {
   const w = game.world, P = Game.Config.player;
   return {
     boxes: w.colliders.map((c) => [c.min.x, c.min.y, c.min.z, c.max.x, c.max.y, c.max.z]),
-    spawns: w.spawns, nav: w.navPoints, range: w.rangeSpawn, bounds: w.bounds, map: w.map, ladders: w.ladders || [],
+    spawns: w.spawns, nav: w.navPoints, range: w.rangeSpawn, sideZ: Game.Config.squad.sideZ, bounds: w.bounds, map: w.map, ladders: w.ladders || [],
     radius: P.radius, height: P.height, step: P.stepHeight,
   };
 });
@@ -95,6 +95,7 @@ const E = m.map.entities;
 const points = [
   ...E.filter((e) => e.type === 'spawn').map((e) => ({ name: e.id, x: e.x, z: e.z, kind: 'spawn', yaw: e.yaw || 0, tag: e.start ? '开局' : e.fallback ? '兜底' : '' })),
   ...E.filter((e) => e.type === 'nav').map((e) => ({ name: e.id, x: e.x, z: e.z, kind: 'nav' })),
+  ...E.filter((e) => e.type === 'buy').map((e) => ({ name: e.id, x: e.x, z: e.z, kind: 'buy' })),   // 固定购买区（#345）：圈心要走得到
 ];
 const issues = issues0;
 // 对决和波次依赖这个约定：spawns[0] 是玩家（start），z<0 的是 NPC 一侧，spawns[3] 是 NPC 的兜底位置（fallback）
@@ -102,6 +103,8 @@ if (m.spawns.length < 4) issues.push(`出生点只有 ${m.spawns.length} 个，�
 if (!m.spawns.some((s) => s.z < 0)) issues.push('没有 z<0 的出生点，NPC 没地方出生');
 if (E.filter((e) => e.type === 'spawn' && e.start).length !== 1) issues.push('要有且只有一个 start（玩家开局）的出生点');
 if (E.filter((e) => e.type === 'spawn' && e.fallback).length !== 1) issues.push('要有且只有一个 fallback（兜底）的出生点');
+// 固定购买区按 z 在哪头归队（和出生点一样）：放在中路的两队都用不了
+for (const e of E.filter((q) => q.type === 'buy')) if (Math.abs(e.z) <= m.sideZ) issues.push(`${e.id} (${e.x}, ${e.z}) 固定购买区在中路（|z| ≤ ${m.sideZ}），不属于任何一队`);
 if (m.nav.length < 2) issues.push(`巡逻点只有 ${m.nav.length} 个，NPC 没法巡逻`);
 // 点位不一定落在网格上，所以看周围一圈：能到达就算连通
 function reached(p) {
@@ -167,6 +170,10 @@ for (const p of points) {
     const ax = +X(p.x) - Math.sin(p.yaw) * 16, az = +Z(p.z) - Math.cos(p.yaw) * 16;
     svg += `<line x1="${X(p.x)}" y1="${Z(p.z)}" x2="${ax}" y2="${az}" stroke="#1565c0" stroke-width="2"/><circle cx="${X(p.x)}" cy="${Z(p.z)}" r="5" fill="${bad ? '#d32f2f' : '#1565c0'}"/>`
       + `<text x="${+X(p.x) + 7}" y="${+Z(p.z) + 4}" fill="#0d47a1" font-weight="bold">${p.name}${p.tag ? ` ${p.tag}` : ''}</text>`;
+  } else if (p.kind === 'buy') {
+    // 固定购买区（#345）：橙色的圈（和游戏里一样大）+ 编号
+    svg += `<circle cx="${X(p.x)}" cy="${Z(p.z)}" r="${(3.5 * S).toFixed(1)}" fill="#ff5f00" fill-opacity="0.12" stroke="${bad ? '#d32f2f' : '#e65100'}" stroke-width="2"/>`
+      + `<text x="${X(p.x)}" y="${+Z(p.z) + 4}" text-anchor="middle" fill="#bf360c" font-weight="bold" stroke="#fff" stroke-width="3" paint-order="stroke">${p.name} 购买</text>`;
   } else svg += `<circle cx="${X(p.x)}" cy="${Z(p.z)}" r="3" fill="${bad ? '#d32f2f' : '#2e7d32'}"/><text x="${+X(p.x) + 4}" y="${+Z(p.z) - 3}" fill="#2e7d32" font-size="9">${p.name}</text>`;
 }
 svg += gridLabels;
@@ -175,7 +182,7 @@ if (m.range) svg += `<rect x="${+X(m.range.x) - 4}" y="${+Z(m.range.z) - 4}" wid
 for (const n of E.filter((e) => e.type === 'note')) {
   svg += `<path d="M${X(n.x)} ${Z(n.z)} l-6 -12 h12 z" fill="#fbc02d" stroke="#8a6d0f"/>` + label(n.x, n.z - 1.2, `${n.id} ${n.text || ''}`, '#8a6d0f');
 }
-svg += `<g transform="translate(8,${+Hgt - 10})"><text fill="#333">每格 ${GRID} 米（字母 = 东西，数字 = 南北）格子写 P:D12，区域写 A1-C3，不带 P: 的是编号   蓝 出生点  绿 巡逻点  橙 训练场  黄 备注  红 有问题的点位  方块越深越高</text></g></svg>`;
+svg += `<g transform="translate(8,${+Hgt - 10})"><text fill="#333">每格 ${GRID} 米（字母 = 东西，数字 = 南北）格子写 P:D12，区域写 A1-C3，不带 P: 的是编号   蓝 出生点  绿 巡逻点  橙圈 固定购买区  橙 训练场  黄 备注  红 有问题的点位  方块越深越高</text></g></svg>`;
 const svgPath = path.join(dir, 'topdown.svg'), png = path.join(dir, 'topdown.png');
 fs.writeFileSync(svgPath, svg);
 // 俯视图 SVG → PNG：开发机用 rsvg-convert，Mac 上没装、用 tools 自带的 sharp（#125）

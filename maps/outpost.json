@@ -369,7 +369,11 @@
     { "id": "N74", "type": "nav", "x": -16.7, "z": -11.5, "role": "approach", "lane": "west" },
     { "id": "N75", "type": "nav", "x": 24.6, "z": 6.5, "role": "approach", "lane": "east" },
     { "id": "N76", "type": "nav", "x": 24.6, "z": -10.5, "role": "approach", "lane": "east" },
-    { "id": "R1", "type": "rangeSpawn", "x": 0.3, "y": 1.4, "z": -1.4, "yaw": 0 }
+    { "id": "R1", "type": "rangeSpawn", "x": 0.3, "y": 1.4, "z": -1.4, "yaw": 0 },
+    { "id": "BZ1", "type": "buy", "x": -12.5, "z": 22.5, "note": "攻方的固定购买区（#345）：C1 背后" },
+    { "id": "BZ2", "type": "buy", "x": 12.5, "z": 19.8, "note": "攻方的固定购买区：C2 / C3 背后" },
+    { "id": "BZ3", "type": "buy", "x": 4, "z": -26.2, "note": "守方的固定购买区：楼内，一楼后屋" },
+    { "id": "BZ4", "type": "buy", "x": 1, "z": -34, "note": "守方的固定购买区：楼外，后巷 C11 背后" }
   ],
   "regions": [
     { "id": "mid", "name": "中央平台", "x": 0.75, "z": 0.25, "w": 10, "d": 9 },

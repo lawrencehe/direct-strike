@@ -11,7 +11,7 @@ Game.Hud = class Hud {
       crosshair: $('crosshair'), scope: $('scope'), reloadBar: $('ammo-reload'),
       stats: $('stats'), shots: $('stat-shots'), hits: $('stat-hits'), heads: $('stat-heads'),
       acc: $('stat-acc'), kills: $('stat-kills'),
-      ammo: $('ammo'), ammoCur: $('ammo-cur'), ammoMax: $('ammo-max'), weapons: $('weapons'),
+      ammo: $('ammo'), ammoCur: $('ammo-cur'), ammoMax: $('ammo-max'), ammoHint: $('ammo-hint'), weapons: $('weapons'),
       flashWhite: $('flash-white'),
       money: $('money'), moneyVal: $('money-val'), moneyGain: $('money-gain'), buyCue: $('buy-cue'), buyCueKey: $('buy-cue-key'), buyCueKey2: $('buy-cue-key2'), buy: $('buy'), buyCursor: $('buy-cursor'),
       health: $('health'), healthVal: $('health-val'), healthBar: $('health-bar'), healthTrail: $('health-trail'),
@@ -40,7 +40,7 @@ Game.Hud = class Hud {
     this.el.health.style.display = battle ? 'block' : 'none';
     this.el.wave.style.display = battle ? 'flex' : 'none';
     const key = (a) => this.input ? Game.Input.bindingName(this.input.bindings[a]) : '?';
-    const common = `${key('reload')} 换弹 · ${key('aim')} 开镜（狙击枪） · ${key('lastWeapon')} / 滚轮 切枪 · ${key('buy')} / ${key('quickBuy')} 出生点购买`;   // 训练场也能买（免费，#90）
+    const common = `${key('reload')} 换弹 · ${key('aim')} 开镜（狙击枪） · ${key('lastWeapon')} / 滚轮 切枪 · ${key('buy')} / ${key('quickBuy')} 购买区购买`;   // 训练场也能买（免费，#90）
     this.el.hint.textContent = battle
       ? `${common} · ${key('scoreboard')} 战绩 · Esc 暂停`
       : `${common} · ${key('scoreboard')} 战绩 · ${key('resetStats')} 重置统计 · Esc 暂停`;
@@ -58,6 +58,15 @@ Game.Hud = class Hud {
     this.el.ammoCur.textContent = ammo;
     this.el.ammoMax.textContent = `/ ${reserve === null ? '∞' : reserve}`;
     this.el.ammo.classList.toggle('low', ammo <= mag * 0.2);
+  }
+
+  // 弹药不足的提示（#345，economy.js）：弹药数左边一行小字。'none' 走出购买区时没带备弹（过几秒收起）| 'low' 备弹为 0、枪里也快打完了 | null 不显示
+  setAmmoHint(kind) {
+    if (kind === this.ammoHintKind) return;
+    this.ammoHintKind = kind;
+    const el = this.el.ammoHint;
+    if (kind) el.textContent = Game.Hud.AMMO_HINTS[kind];   // 收起时留着原来的字，淡出的过程里不会变空
+    el.className = kind || '';
   }
 
   // 换弹进度：弹药数变暗，下面一条细线从左往右走满。progress 0 ~ 1，null 表示没在换弹
@@ -335,6 +344,8 @@ Game.Hud = class Hud {
 };
 
 // 购买菜单里的小图标（内嵌 SVG 路径，线条用 currentColor）
+// 弹药不足的提示文字（#345，setAmmoHint）
+Game.Hud.AMMO_HINTS = { none: '没带备弹', low: '弹药不足' };
 Game.Hud.BUY_ICONS = {
   rifleGun: '<path d="M1 10h14l1-1h7v3h-5l-2 1h-3l-1 2h-2l-1 4H6l1-4H4l-1 2H1z"/>',                // 主武器
   pistolGun: '<path d="M3 7h17v4h-9l-1 2H8l-1 5H3l1-6H3z"/>',                                         // 手枪

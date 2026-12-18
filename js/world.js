@@ -1345,7 +1345,7 @@ Game.World = (function () {
 
   // 玩法实体（entities）→ 游戏里用的点位列表（#115）。
   // 出生点：标了 start 的排第一个（玩家开局），标了 fallback 的排第四个（都被占了时 NPC 的兜底，bots.js 用 spawns[3]），其余按文件顺序。
-  // note（备注标记）只给人看，游戏不管
+  // buy 是固定购买区（#345）。note（备注标记）只给人看，游戏不管
   function points(map) {
     const E = map.entities, of = (t) => E.filter((e) => e.type === t);
     const sp = of('spawn'), start = sp.find((e) => e.start) || sp[0], fb = sp.find((e) => e.fallback && e !== start);
@@ -1361,6 +1361,7 @@ Game.World = (function () {
       assault: map.assault || null,   // 攻守地图（#329）：{ defender: 'north' | 'south', hold: { x, z, w, d } 守方要守的范围 }
       rangeSpawn: { x: range.x, y: range.y || 0, z: range.z, yaw: range.yaw || 0 },
       targetLayout: of('target').map(({ x, z, move }) => (move ? { x, z, move } : { x, z })),
+      buys: of('buy').map(({ id, x, y, z }) => ({ id, x, y: y || 0, z })),   // 固定购买区（#345）：归哪一队和出生点一样按 z 在哪头算，economy.js 用
     };
   }
 
