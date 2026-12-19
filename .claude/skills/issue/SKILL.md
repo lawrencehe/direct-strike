@@ -1,6 +1,6 @@
 ---
 name: issue
-description: 做负责人指定的 GitHub issue 并跟进到上线。负责人说"ISSUE51 / issue 51 / #51 / 做 51 / 继续 51"时用：看 issue 到哪一步、接手、开发、提 PR 等验收，负责人说 deploy（或 commit push & deploy）再上线。
+description: '做负责人指定的 GitHub issue 并跟进到上线。负责人说"ISSUE51 / issue 51 / #51 / 做 51 / 继续 51"时用：看 issue 到哪一步、接手、开发、提 PR 等验收，负责人说 deploy（或 commit push & deploy）再上线。'
 argument-hint: "<编号>"
 ---
 
