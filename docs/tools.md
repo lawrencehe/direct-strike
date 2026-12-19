@@ -48,7 +48,7 @@
 
 | 资源 | 在哪 | 主要干什么 | 怎么用 | 花费 |
 |---|---|---|---|---|
-| 开发机 | GCP 新加坡，4 核 12G，无 GPU | 写代码、跑 Blender 脚本、部署、GitHub | 直接用 | 固定 |
+| 开发机 | GCP 新加坡，4 核 16G，无 GPU | 写代码、跑 Blender 脚本、部署、GitHub | 直接用 | 固定 |
 | astra | 负责人的新加坡机器，4 核 ARM 24G，无 GPU | **日常的执行机**：verify、截图、单个测试（帧率不可信）；全套测试在 GitHub 和 Colab 都跑不成时的后备；开发机内存不够时跑 Blender（5.3，Docker 容器里，只能 Cycles CPU） | `tools/run.sh …`（默认就是它）、`tools/astra.sh …`（下面"astra"） | 负责人已有 |
 | GitHub 执行机 | GitHub 托管的 macOS（虚拟 M1、3 核 7 GB，Metal 虚拟 GPU），美国机房 | **全套回归测试**（`tools/regress.sh` 优先用它，拆几份同时跑）、**比帧率**（`tools/fps.sh`）；也能跑 verify、单个测试、截图 | `tools/gh/runner.mjs`（下面"GitHub 执行机"） | 公开仓库不计分钟费 |
 | Colab GPU | Google 机房，NVIDIA T4 / L4 | GitHub 跑不成时的**全套回归测试**、**比帧率**（`tools/colab/fps.sh`）；图生模型（TripoSG）、贴图、Cycles 渲染 | 下面"Colab GPU" | AI Pro 每月 200 单元，T4 每小时 1.24；全套测试一次约 0.3 ~ 0.4、比帧率一次约 0.15、生成一个模型约 0.03 |
@@ -249,7 +249,7 @@ tools/astra.sh setup                          # 重装工具链；平时不用�
 - 每个 worktree 在那边一个目录（`~/ds-runs/<worktree 名>`），不同分支的文件不会互相覆盖；Playwright 的浏览器在 `~/.cache/ms-playwright`，几个目录共用。
   **不要用 `~/direct-strike`**：负责人那边在 astra 上把仓库克隆到了 `~/direct-strike` 自己开发，执行机的目录放在里面会被那边的 git 操作删掉，测试跑到一半文件没了（#271）。
   本机删掉的 worktree，那边的目录用 `tools/astra.sh prune` 清掉（Mac 同样，`tools/mac.sh prune`）。
-- **开发机内存不够时把 Blender 挪出去**（#219）：开发机只有 12 GB，几个会话同时开 Blender 处理几百万面的 Tripo 底模（一个约 5.7 GB）会被系统 OOM 杀掉，
+- **开发机内存不够时把 Blender 挪出去**（#219）：开发机只有 16 GB，几个会话同时开 Blender 处理几百万面的 Tripo 底模（一个约 5.7 GB）会被系统 OOM 杀掉，
   而且没有任何报错、只是没有输出（`journalctl -k | grep -i oom` 能看到）。挪到哪：
   - **要烘焙、渲染（Cycles）的去 Mac mini**：Blender 5.2、有 Cycles 和 Metal，16 GB。轮胎的高模烘法线在那边 40 秒（开发机 2 分半）。
     `raw/` 不进 git、`mac.sh` 不同步，原始文件用 `tools/macmini/oss.mjs` 签链接经 OSS 传过去（150 MB 约 2 秒），输出拷到 `tools/out/` 下自动取回。
@@ -462,7 +462,7 @@ tools/drive.sh mapkit                  # Blender 地图工具打包传到 mapkit
 
 ## 这台机器的限制
 
-开发机是 GCP 实例（`e2-custom-4-12288`）：4 核 12G，x86_64，无 GPU、无显示器。跑浏览器测试时 SwiftShader 会把 4 核占满，所以测试放执行机（上面"执行机怎么选"，#176、#158、#271）。
+开发机是 GCP 实例（`e2-standard-4`）：4 核 16G，x86_64，无 GPU、无显示器。跑浏览器测试时 SwiftShader 会把 4 核占满，所以测试放执行机（上面"执行机怎么选"，#176、#158、#271）。
 
 - **没有 GPU。** WebGL 靠 SwiftShader 软件渲染，帧率只有个位数，启动可达 40 秒，这些都不代表玩家体验。日常验证放 astra，全套测试和比帧率放 GitHub 的 Mac（跑不成退 Colab，Mac mini 暂时下线）；NVIDIA 的活用 Colab；手感和玩家显示器上的帧率靠开发者模式录数据（`devmode.md`）。
 - **指针锁定没有真实测试。** 工具直接把 `game.input.locked` 设为真。
