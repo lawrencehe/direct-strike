@@ -1,6 +1,6 @@
 # 项目状态
 
-> 最近更新：2026-12-19　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
+> 最近更新：2026-12-21　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
 > 本页只写"现在怎样"，旧内容直接改掉或删掉；历史看 GitHub 的 issue、PR、Releases 和 git log。
 
 ## 版本
@@ -25,6 +25,7 @@ Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收
 - 负责人的 Google Drive（5 TB）有一个项目文件夹，做开发机和负责人之间的中转：负责人在 `inbox/` 给大文件，Claude 把要大家看的模型出预览图和转台视频放 `share/`，Blender 地图工具放 `mapkit/`（#151）；
   各资产的原始大文件（`assets-src/**/raw/`，约 950 MB）不进 git、放云盘 `assets-raw/`，参考图也在云盘 `refer/`，都用 `tools/drive.sh` 同步（#135、#136）。资产总表在 `assets-src/README.md`。
 - 负责人常开好几个会话并行开发：开发、测试可以并行，发布排队，`ship.sh` / `deploy.sh` 用全机共用的发布锁一个一个来（`tools/deploy-lock.sh`，#263），一次发布约 20 分钟，回归测试边跑边打印进度（#281）。
+- 硬规矩里能用机器查的由 Claude Code 强制（#371）：`.claude/settings.json` 的 deny / ask 规则和跑 Bash 命令前的检查 `.claude/hooks/guard.mjs`（不动 relay、不删分支和 tag、不删 `refer/`、花 Tripo 积分先问……），清单在 `conventions.md` 的"硬规矩的强制"；没把握的那批待定（#372）。
 - Claude Code 里常用流程都是斜杠命令，可以带参数（`/deploy`、`/rollback v0.50`、`/analyze <编号>`…），速查表在 `docs/tools.md`（#127）。
 - 真机问题靠开发者模式录数据上传（`devmode.md`）。画面有问题时让玩家上传前勾"附带设备信息"（默认不勾），能看到浏览器、屏幕、显卡、CPU 核数和内存；IP、语言、位置一律不收（#17）。
 

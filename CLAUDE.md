@@ -61,7 +61,7 @@
   **开 issue 只是记录**；负责人在会话里说"ISSUE51 / #51 / 做 51"才做那一条，用 `/issue` skill 走完接手 → 开发 → PR 待验收 → 上线，Claude 不自己挑 issue（`docs/workflow.md`）。
   流程标签（`Claude处理中`、`等你回复`、`待验收`）只改负责人指定的那条 issue 的，`已上线` 由 ship.sh 打。
 - **云盘**（负责人的 Google Drive 项目文件夹）：负责人说 `drive/…`（例如 `drive/inbox/`、`drive/refer/iff.jpeg`）就是指这个文件夹里的目录，不是仓库里的路径。负责人在 `inbox/` 给大文件；给朋友看的模型用 `tools/drive.sh preview` 出图和视频，**负责人说要分享才**放进 `share/`；给负责人的工具物料（Blender 地图插件）也走云盘，不放网站下载（`mapkit/`，`deploy.sh` 自动传，#151）。只碰这个文件夹，不放密钥、令牌、玩家数据，仓库里不写文件夹链接。
-- 中文：注释、文档、提交信息都用中文。提交信息格式 `vX.Y：一句话摘要`，正文列要点，每个上线的版本都打 tag（`ship.sh --tag`）。
+- 中文：注释、文档、提交信息默认用中文（负责人读中文最顺，英文也看得懂；专有名词、API 名、报错原文不硬翻）。提交信息格式 `vX.Y：一句话摘要`，正文列要点，每个上线的版本都打 tag（`ship.sh --tag`）。
 - 发版时版本号改两处：`README.md` 标题和 `index.html` 的 `<small>vX.Y</small>`。
 - `refer/` 是用户的创意草图和参考图（按 `guns/`、`props/`、`ui/` 等分类），已 gitignore，不要删、不要提交；源头在负责人云盘的 `refer/`，`tools/drive.sh refer pull` 同步。用户说"看图"就是指这里，动手前先看图。
 - 项目方向：1v1 对战框架优先，创意玩法由用户自己加，不要擅自扩展玩法。
@@ -91,6 +91,9 @@
 这样其他开发者和他们的 AI 助手拉下仓库就能接手。改了代码结构要同步 `README.md` 和 `docs/architecture.md`。
 
 ## 红线
+
+能用机器查的硬规矩由 Claude Code 强制（#371）：`.claude/settings.json` 的 deny / ask 规则，加上跑 Bash 命令前的检查 `.claude/hooks/guard.mjs`。被拦下来就按提示里的规矩办，不要换个写法绕过去；清单和怎么加见 `docs/conventions.md` 的"硬规矩的强制"。下面的话照样有效，没被机器查到的也要守。
+**规矩过时了不默默照做**（#371，`docs/conventions.md` 的"规矩的种类，和规矩过时了怎么办"）：保护类的规矩可以问、不能自己做；受当时条件限制定的规矩，让 Claude 放弃了更好的做法时在汇报里说出来，觉得理由不成立了就问负责人能不能取消、说清理由；偏好类的规矩按理由执行、不按字面死守；新规矩写上种类和理由，受条件限制定的再写失效条件。
 
 - 不要动 `/home/donkey/paseo-relay/` 的 relay 服务和它的 Caddy 容器（不重启、不重建）。
 - 改 relay 的 Caddyfile 要先问用户，改完只 `caddy reload`。

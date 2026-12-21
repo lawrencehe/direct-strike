@@ -198,6 +198,7 @@ astra 上整套约 39 分钟（大多数一个 40 ~ 100 秒），只在 GitHub �
 | `tools/tests/perf-budget.mjs` | #180：性能预算（见上面"性能预算"） |
 | `tools/tests/tires.mjs` | #219、#224：轮胎障碍物用模型、不超过 0.72 米、两侧留路、重开一局摆法一样 |
 | `tools/tests/deploy-lock.mjs` | #263：发布排队锁。临时锁文件上同时起 3 个任务严格一个接一个、后来的打印"⏳ 发布排队"；拿着锁的进程里再调用不死锁；排队超时报错、不执行命令。纯 bash，约 10 秒 |
+| `tools/tests/claude-guard.mjs` | #371：硬规矩的强制检查（`.claude/hooks/guard.mjs`）。每条规则该拦的拦、该问的问、长得像的正常命令放行；按 hook 的方式真跑一遍；`.claude/settings.json` 没写坏、接上了 hook。纯 node，1 秒 |
 | `tools/tests/cover.mjs` | #224：下蹲掩体蹲着被挡住、站起来露出来（`maps.md` 的"掩体和障碍物"） |
 
 ```bash
