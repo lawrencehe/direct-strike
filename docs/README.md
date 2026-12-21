@@ -40,6 +40,7 @@ AI 助手（Claude Code）的约定在根目录的 `CLAUDE.md`，它也指向这
 | [../assets-src/README.md](../assets-src/README.md) | **资产总表**：每个成品的母版目录、加工脚本、原始文件（云盘）、丢了怎么办；资产目录的统一结构 |
 | [../assets/LICENSES.md](../assets/LICENSES.md) | 第三方资源的来源和协议、怎么换 NPC 模型 |
 | `../js/config.js` | 所有可调参数，每项都有中文注释 |
+| `../.claude/settings.json`、`../.claude/hooks/guard.mjs` | 由 Claude Code 强制的硬规矩：deny / ask 规则和跑 Bash 命令前的检查；清单见 `conventions.md` 的"硬规矩的强制"（#371） |
 | `../.claude/skills/*/SKILL.md` | 斜杠命令（`/issue`、`/deploy`、`/rollback`、`/verify`、`/map`…）的详细步骤；速查表和参数见 `tools.md` 的"斜杠命令速查" |
 
 ## 维护规则

@@ -1,0 +1,34 @@
+{
+  "env": {
+    "TRIPO_CLIENT_APP": "claude"
+  },
+  "permissions": {
+    "deny": [
+      "Bash(git branch -d *)",
+      "Bash(git branch -D *)",
+      "Bash(git push * --delete *)",
+      "Bash(git tag -f *)",
+      "Bash(git tag -d *)",
+      "Edit(~/direct-strike-data/devlogs/**)",
+      "Read(~/.config/direct-strike/oss.ini)",
+      "Read(~/.local/share/direct-strike/oss.ini)"
+    ],
+    "ask": [
+      "Edit(//home/donkey/paseo-relay/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
