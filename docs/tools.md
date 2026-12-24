@@ -2,6 +2,8 @@
 
 开发工具都在 `tools/`，不会发布到线上。Claude Code 里用下面的斜杠命令调用（就是 `.claude/skills/<名字>/SKILL.md`），也可以直接在终端运行脚本。
 
+在 Codex CLI 或 IDE 扩展里输入 `$` 选择技能，或用 `/skills` 查看列表。例如 `$verify` 做验证，`$issue 109` 处理指定的 Issue。项目通过相对符号链接共享配置，`AGENTS.md` 指向 `CLAUDE.md`，`.agents/skills` 和 `.agents/hooks` 指向 `.claude/` 下的同名目录。钩子目录链接本身不会启用钩子（#375）。
+
 ## 斜杠命令速查
 
 命令后面的参数可以不写，也可以用中文说要做什么。不打斜杠、直接说"部署""验证一下"，Claude 也会按意思选对应的命令。
