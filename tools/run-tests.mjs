@@ -20,6 +20,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TESTS = path.join(ROOT, 'tools/tests');
 const LOGS = path.join(ROOT, 'tools/out/tests/logs');
 const DEFAULT_TIMEOUT = 300;   // 秒
+const PROGRESS_MS = 30_000;   // 长测试每 30 秒报告一次，不再单独连执行机取日志
 
 const SUITE = {
   'sandbag-ghost': { manual: '只出连续截图，人看（#133）' },
@@ -53,16 +54,31 @@ if (process.argv.includes('--list')) {
 }
 
 fs.mkdirSync(LOGS, { recursive: true });
-const run = (t) => new Promise((resolve) => {
+const totalScripts = plan.filter(t => !t.why).length;
+const run = (t, index) => new Promise((resolve) => {
   const t0 = Date.now();
   const log = fs.createWriteStream(path.join(LOGS, `${t.name}.log`));
   const child = spawn(process.execPath, [path.join(TESTS, `${t.name}.mjs`)], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
-  const take = (d) => { out += d; log.write(d); };
+  let lastOutput = t0, bytes = 0;
+  const take = (d) => {
+    lastOutput = Date.now();
+    bytes += d.length;
+    out += d;
+    log.write(d);
+  };
   child.stdout.on('data', take); child.stderr.on('data', take);
+  // 只发摘要，避免把脚本的原始日志发到公开的执行机控制台。
+  const progress = setInterval(() => {
+    const now = Date.now();
+    const elapsed = Math.floor((now - t0) / 1000);
+    const idle = Math.floor((now - lastOutput) / 1000);
+    console.log(`· [进度 ${index}/${totalScripts}] ${t.name} 已运行 ${elapsed}/${t.timeout} 秒，日志 ${bytes} 字节，${idle} 秒无新输出`);
+  }, PROGRESS_MS);
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, t.timeout * 1000);
   child.on('close', (code) => {
+    clearInterval(progress);
     clearTimeout(timer); log.end();
     const lines = out.split('\n');
     const fails = lines.filter((l) => /^FAIL\b/.test(l));
@@ -75,10 +91,11 @@ const run = (t) => new Promise((resolve) => {
 });
 
 const results = [];
+let index = 0;
 const t0 = Date.now();
 for (const t of plan) {
   if (t.why) { results.push({ name: t.name, skipped: t.why }); console.log(`·  ${t.name.padEnd(20)} 跳过（${t.why}）`); continue; }
-  const r = await run(t);
+  const r = await run(t, ++index);
   results.push(r);
   console.log(`${r.ok ? '✓' : '✗'}  ${r.name.padEnd(20)} ${String(r.seconds).padStart(4)} 秒  ${r.passes} 项通过${r.fails ? `、${r.fails} 项失败` : ''}${r.timedOut ? '、超时' : ''}`);
   if (!r.ok) for (const l of r.detail) console.log(`     ${l.slice(0, 220)}`);

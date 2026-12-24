@@ -56,7 +56,13 @@ const sim = await p.evaluate((order) => {
     pl.position.set(400, 0, 400);
     game.camera.position.set(400, pl.height, 400); game.camera.updateMatrixWorld();
   };
-  for (const key of order) {
+  // 反应时间区间有重叠。每级用相同的随机序列比较，避免少量独立抽样让两个中位数打平。
+  const originalRandom = Math.random;
+  const sample = (seed) => {
+    Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  };
+  const measure = (key) => {
+    sample(154);
     const res = { still: 0, run: 0, head: 0, first: [] };
     // 命中率：直接调 shoot()，看射线打不打得中玩家的碰撞盒
     for (const moving of [false, true]) {
@@ -72,12 +78,13 @@ const sim = await p.evaluate((order) => {
         const hp = ray.intersectBox(pl.getBox(), new THREE.Vector3());
         if (hp) { hits++; if (hp.y - pl.position.y > pl.height - 0.25) heads++; }
       };
+      sample(moving ? 202 : 101);
       for (let i = 0; i < N; i++) b.shoot();
       res[moving ? 'run' : 'still'] = hits / N;
       if (!moving) res.head = heads / N;
       delete pl.horizontalSpeed;
     }
-    // 开第一枪的时间：NPC 背对玩家 90 度站着，玩家出现在视野边上
+    // 开第一枪的时间：各等级每轮用同一个种子，不同轮次的反应时间仍有变化
     for (let trial = 0; trial < 8; trial++) {
       m.bots.forEach((b) => b.dispose()); m.bots = [];
       const b = m.spawnBot(Game.Bots.levelStats(key), null);
@@ -90,16 +97,23 @@ const sim = await p.evaluate((order) => {
       let fired = -1, t = 0;
       m.fireRay = () => { if (fired < 0) fired = t; };
       const step = 1 / 60;
+      sample(26837 * (trial + 1));
       for (; t < 4 && fired < 0; t += step) { game.camera.updateMatrixWorld(); b.update(step); }
       res.first.push(fired);
     }
-    out[key] = res;
+    return res;
+  };
+  try {
+    for (const key of order) out[key] = measure(key);
+  } finally {
+    Math.random = originalRandom;
   }
   return out;
 }, ORDER);
 const med = (a) => { const s = [...a].filter((x) => x >= 0).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 99; };
 for (const k of ORDER) console.log('   ', k, '命中率(站着)', sim[k].still.toFixed(2), '命中率(跑动)', sim[k].run.toFixed(2), '爆头率', sim[k].head.toFixed(2), '开第一枪(秒，中位数)', med(sim[k].first).toFixed(2), sim[k].first.map((v) => +v.toFixed(2)).join(' '));
 const series = (f) => ORDER.map((k) => f(sim[k]));
+check(ORDER.every((k) => sim[k].first.every((v) => v >= 0)), '每级每轮都在 4 秒内开枪');
 const inc = (a) => a.every((v, i) => i === 0 || v >= a[i - 1]);
 check(inc(series((s) => s.still)), '站着不动时命中率逐级变高', series((s) => +s.still.toFixed(2)));
 check(inc(series((s) => s.run)), '跑动时命中率逐级变高', series((s) => +s.run.toFixed(2)));
