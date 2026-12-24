@@ -8,7 +8,7 @@ window.Game = window.Game || {};
 Game.Config = {
   map: 'yard',             // 默认用哪张地图，对应 maps/<名字>.json（玩家在首页选过的存在浏览器里，settings.js 写回这里）
   // 首页能选的地图（#324）：文件名 → 按钮上的字。地图卡片上的全名读地图文件里的 name；只有一张时首页不显示选择
-  maps: { yard: '货场', outpost: '哨所' },
+  maps: { yard: '货场', outpost: '哨所', depot: '仓储站' },
 
   // 资源下载和本地缓存（js/assets.js，#85）。清单由部署脚本生成（tools/build-manifest.mjs），本地开发没有清单就不缓存
   assets: {
@@ -108,7 +108,7 @@ Game.Config = {
       // 画的先后（renderOrder，小的先画、被后面的盖住）。都是负数：排在烟、血雾这些半透明特效（0 起）前面
       //   stain 污渍（相乘）→ paint 漆：字、喷漆、盐渍 → damage 破损：剥落露砖、掉漆、静态弹坑、标记牌 → hole 开枪打出来的弹孔
       order: { stain: -40, paint: -30, damage: -20, hole: -10 },
-      offset: -2,                    // 静态贴片对模型面的深度偏移（polygonOffset 的两个值）；弹孔自己是 -4
+      offset: -3,                    // 静态贴片统一偏移，-2 在 T4 上会让车号闪烁（#377）；弹孔是 -4
       // glb 里的材质名 → 哪一层
       materials: {
         platform_stain: 'stain', brick_wall_stain: 'stain', outpost_stain: 'stain',
