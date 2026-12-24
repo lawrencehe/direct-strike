@@ -8,7 +8,7 @@ window.Game = window.Game || {};
 Game.Config = {
   map: 'yard',             // 默认用哪张地图，对应 maps/<名字>.json（玩家在首页选过的存在浏览器里，settings.js 写回这里）
   // 首页能选的地图（#324）：文件名 → 按钮上的字。地图卡片上的全名读地图文件里的 name；只有一张时首页不显示选择
-  maps: { yard: '货场', outpost: '哨所' },
+  maps: { yard: '货场', outpost: '哨所', depot: '仓储站' },
 
   // 资源下载和本地缓存（js/assets.js，#85）。清单由部署脚本生成（tools/build-manifest.mjs），本地开发没有清单就不缓存
   assets: {

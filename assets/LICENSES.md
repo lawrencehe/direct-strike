@@ -1,5 +1,7 @@
 # 第三方资源
 
+仓储站（#377）复用下表货场素材。`maps/depot/props/depot.glb` 是项目自制 Blender 灰盒，`ui/maps/depot.webp` 为游戏内截图。
+
 | 文件 | 来源 | 协议 |
 |---|---|---|
 | `models/gun/sniper.glb` | 负责人用 Tripo 生成（H3.1，`v3.1-20260211`），任务号 `ac402a4d-efb4-4d08-b073-6da5e4ffb46c`，参考图为本项目生成的狙击枪概念图（#109） | Tripo 付费账号生成，可商用（#72）。**有改动**：拆成枪身、弹匣、拉机柄三个部件，删除两脚架和游离顶点，放大到全长 1.15 米并调整朝向，贴图转 WebP；脚本 `assets-src/models/gun/sniper/build.py`（#110） |
