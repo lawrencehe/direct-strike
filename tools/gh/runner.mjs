@@ -13,6 +13,7 @@
 // 退出码：cmd 是命令自己的；tests 0 全部通过 / 1 有失败；fps 0（有报错 1）；没跑成（推不上去、没排上、执行机出错没拿回结果）3，regress.sh 据此换下一台。
 // 结果：cmd 在 tools/out/gh/，tests 在 tools/out/gh/tests/（logs/、summary.json），fps 在 tools/out/gh/fps/（fps.json）。
 import { execFileSync, spawnSync } from 'node:child_process';
+import { collectShard, summarizeShards } from './test-results.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,6 +38,8 @@ if (!['cmd', 'tests', 'fps'].includes(mode) || (mode === 'cmd' && !rest.length))
 const opt = (name, d) => { const i = rest.indexOf('--' + name); if (i < 0) return d; const v = rest[i + 1]; rest.splice(i, 2); return v; };
 
 // ---- 任务说明 ----
+const reportId = mode === 'tests' ? opt('report-id') : undefined;
+const checkpoint = data => { if (reportId) console.log(`[checkpoint ${reportId}] ${JSON.stringify(data)}`); };
 let spec;
 if (mode === 'cmd') {
   const q = (s) => /^[\w@%+=:,./-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'";
@@ -52,8 +55,10 @@ if (mode === 'cmd') {
   spec = { mode, base, baseRef: ref, rounds, jobs: Array.from({ length: machines }, () => ({})) };
 } else {
   const shards = +opt('shards', 4);
-  // 要跑哪些：问 run-tests.mjs（在这台 Linux 上列的；只在 Linux 跑的测试到 Mac 上会记"跳过"）
-  const list = run(process.execPath, ['tools/run-tests.mjs', '--list', ...rest]);
+  // 按目标平台列清单，避免把仅 Linux 的脚本记作缺失。
+  let list;
+  try { list = run(process.execPath, ['tools/run-tests.mjs', '--list', '--target-platform', 'darwin', ...rest]); }
+  catch (e) { die(String(e.stderr || e.message), 2); }
   let names = list.split('\n').filter((l) => l.startsWith('跑')).map((l) => l.slice(1).trim().split('（')[0].trim());
   // Blender 只有 mapkit 要（brew 装一次 2 ~ 4 分钟）：改了地图工具、地图、地图载入才跑，和 tools/colab/tests.sh 一样
   let need = process.env.BLENDER;
@@ -80,6 +85,7 @@ if (mode === 'cmd') {
   }
   jobs.push(...parts.filter((p) => p.only.length));
   spec = { mode, jobs };
+  checkpoint({ plan: jobs.flatMap(j => j.only) });
 }
 
 // ---- 只用免费的（负责人定，#284）：公开仓库 + 标准规格的托管机器不计费。发现要付费就停下，负责人同意了才继续 ----
@@ -143,6 +149,7 @@ log(`任务 https://github.com/${REPO}/actions/runs/${runId}`);
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-gh-'));
 const got = new Map();   // 第几份 → { dir, rc }
 const seen = new Map();
+const shards = new Map();
 let view;
 const deadline = Date.now() + 110 * 60e3;
 for (;;) {
@@ -158,7 +165,8 @@ for (;;) {
       const dir = path.join(TMP, String(i));
       spawnSync('gh', ['run', 'download', String(runId), '--repo', REPO, '-n', `out-${i}`, '-D', dir], { stdio: 'ignore' });
       const rcf = path.join(dir, 'gh-rc');
-      const rc = fs.existsSync(rcf) ? +fs.readFileSync(rcf, 'utf8').trim() : null;
+      const raw = fs.existsSync(rcf) ? fs.readFileSync(rcf, 'utf8').trim() : '';
+      const rc = /^\d+$/.test(raw) ? Number(raw) : null;
       got.set(i, { dir, rc, conclusion: j.conclusion });
       report(i, dir, rc, j);
     }
@@ -182,15 +190,20 @@ if (!view.jobs.length) die(`GitHub 一台都没起（多半是 .github/workflows
 
 function report(i, dir, rc, j) {
   const secs = Math.round((Date.parse(j.completedAt) - Date.parse(j.startedAt)) / 1000);
-  if (rc === null) { log(`第 ${i} 份没跑成（${j.conclusion}，没拿回结果），看 https://github.com/${REPO}/actions/runs/${runId}`); return; }
   if (mode === 'tests') {
-    try {
-      for (const r of JSON.parse(fs.readFileSync(path.join(dir, 'tests/summary.json'), 'utf8')).results) {
-        if (r.skipped) { console.log(`·  ${r.name.padEnd(20)} 跳过（${r.skipped}）`); continue; }
-        console.log(`${r.ok ? '✓' : '✗'}  ${r.name.padEnd(20)} ${String(r.seconds).padStart(4)} 秒  ${r.passes} 项通过${r.fails ? `、${r.fails} 项失败` : ''}${r.timedOut ? '、超时' : ''}`);
-        if (!r.ok) for (const l of r.detail) console.log(`     ${l.slice(0, 220)}`);
-      }
-    } catch { log(`第 ${i} 份没有 summary.json（退出码 ${rc}）`); }
+    let summary;
+    try { summary = JSON.parse(fs.readFileSync(path.join(dir, 'tests/summary.json'), 'utf8')); } catch {}
+    const shard = collectShard(spec.jobs[i].only, rc, summary);
+    shards.set(i, shard);
+    for (const r of shard.results) {
+      if (r.skipped) { log(`跳过 ${r.name}（${r.skipped}）`); continue; }
+      checkpoint({ name: r.name, ok: r.ok });
+      console.log(`${r.ok ? '✓' : '✗'}  ${r.name.padEnd(20)} ${String(r.seconds).padStart(4)} 秒  ${r.passes} 项通过${r.fails ? `、${r.fails} 项失败` : ''}${r.timedOut ? '、超时' : ''}`);
+      if (!r.ok) for (const l of r.detail ?? []) console.log('     ' + l.slice(0, 220));
+    }
+    if (shard.missing.length) log(`第 ${i} 份缺结果：${shard.missing.join('、')}`);
+  } else if (rc === null) {
+    log(`第 ${i} 份没跑成（${j.conclusion}，没拿回结果），看 https://github.com/${REPO}/actions/runs/${runId}`);
   } else if (mode === 'cmd') {
     const f = path.join(dir, 'gh-cmd.log');
     if (fs.existsSync(f)) process.stdout.write(fs.readFileSync(f, 'utf8'));
@@ -198,7 +211,6 @@ function report(i, dir, rc, j) {
 }
 
 // ---- 汇总 ----
-const missing = spec.jobs.map((_, i) => i).filter((i) => got.get(i)?.rc == null);
 if (mode === 'cmd') {
   const g = got.get(0);
   if (!g || g.rc == null) die('没拿回结果');
@@ -211,18 +223,16 @@ if (mode === 'tests') {
   const dest = path.join(OUT, 'tests');
   fs.rmSync(dest, { recursive: true, force: true });
   fs.mkdirSync(path.join(dest, 'logs'), { recursive: true });
-  const results = [];
+  const { plan, results, missing, code } = summarizeShards(spec.jobs, shards);
   for (const [, g] of got) {
     const lg = path.join(g.dir, 'tests/logs');
     if (fs.existsSync(lg)) fs.cpSync(lg, path.join(dest, 'logs'), { recursive: true });
-    try { results.push(...JSON.parse(fs.readFileSync(path.join(g.dir, 'tests/summary.json'), 'utf8')).results); } catch {}
   }
-  results.sort((a, b) => a.name.localeCompare(b.name));
-  fs.writeFileSync(path.join(dest, 'summary.json'), JSON.stringify({ platform: 'darwin', runner: 'gh', when: new Date().toISOString(), seconds: wall, runId, results }, null, 2));
+  fs.writeFileSync(path.join(dest, 'summary.json'), JSON.stringify({ reportId, plan, missing, platform: 'darwin', runner: 'gh', when: new Date().toISOString(), seconds: wall, runId, results }, null, 2));
   const ran = results.filter((r) => !r.skipped), bad = ran.filter((r) => !r.ok);
-  if (missing.length) die(`第 ${missing.join('、')} 份没跑成，测试不全（看 https://github.com/${REPO}/actions/runs/${runId}）`);
+  if (missing.length) log('测试不全：' + missing.join('、'));
   console.log(`回归测试：${ran.length - bad.length} 个通过，${bad.length} 个失败，${results.length - ran.length} 个跳过，用时 ${Math.floor(wall / 60)} 分 ${wall % 60} 秒（GitHub 的 Mac，${spec.jobs.length} 份同时跑）${bad.length ? '（失败：' + bad.map((r) => r.name).join('、') + '）' : ''}`);
-  process.exit(bad.length ? 1 : 0);
+  process.exit(code);
 }
 // fps：每台上基准和当前两边同时开着、按机位快速交替量（tools/gh/ab-bench.mjs），每台给一个"当前 ÷ 基准"；几台再取中位数。
 // 不同机器之间绝对值能差 70%，只比同一台上的比值（#284）

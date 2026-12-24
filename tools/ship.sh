@@ -148,10 +148,10 @@ run_tests() {
   rc=${PIPESTATUS[0]}
   set -e
   out=$(cat "$log")
-  local where; where=$(echo "$out" | grep '^\[regress\] 执行机' | tail -1 | sed 's/^\[regress\] //')
+  local where; where=$(echo "$out" | grep '^\[regress\] 执行机' | tail -1 | sed 's/^\[regress\] //' || true)
   if [ $rc = 0 ]; then echo "✓ 回归测试：$(echo "$out" | grep '^回归测试' | tail -1 | sed 's/^回归测试：//')（$where）"; return 0; fi
   [ $rc = 1 ] && die "回归测试没通过（已经提交，没推送）：修好再跑；$where，完整输出在 $log"
-  die "回归测试没跑成（退出码 $rc，GitHub、Colab 和 astra 都不行？）：按 docs/testing.md 的\"回归测试\"排查，在别处跑完全套再加 --skip-tests；输出在 $log"
+  die "回归未完成（退出码 $rc），按上方提示检查断点或执行机，完整输出在 $log"
 }
 
 # ---- 3. 并入 main 并推送（分支也推，分支不删） ----

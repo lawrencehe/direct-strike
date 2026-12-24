@@ -157,7 +157,7 @@ direct-strike/
 │   └── deploy.md         部署架构、首次接入、回滚
 ├── maps/yard.json    ★ 地图数据：布局（掩体、地面、远景）和玩法实体（出生点、巡逻点、靶子），每个都有编号
 ├── maps/outpost.json   第二张地图"货场哨所"（灰盒）：货场 + 北侧一栋方块搭的两层主楼，小队对战一攻一守（地图里的 assault 字段），素材借用货场的；首页能选的地图列在 config.js 的 maps
-├── tools/            开发工具（验证、模型、图片、骨骼、地图、资源清单 build-manifest.mjs、云盘中转 drive.sh、执行机入口 run.sh / regress.sh / fps.sh（默认用哪台在 runners.conf）、astra.sh、mac.sh（Mac mini 暂时下线），GitHub 托管的 macOS 执行机在 tools/gh/（工作流 .github/workflows/runner.yml），Colab 上跑全套测试和比帧率在 tools/colab/；Mac mini 的连接、OSS 中转、体检在 tools/macmini/，见 docs/macmini.md），不发布；tools/tests/ 是留在仓库里的针对性测试，
+├── tools/            开发工具（验证、模型、图片、骨骼、地图、资源清单 build-manifest.mjs、云盘中转 drive.sh、执行机入口 run.sh / regress.sh（regress.mjs 负责调度、复测和断点续跑）/ fps.sh（默认用哪台在 runners.conf）、astra.sh、mac.sh（Mac mini 暂时下线），GitHub 托管的 macOS 执行机在 tools/gh/（工作流 .github/workflows/runner.yml），Colab 上跑全套测试和比帧率在 tools/colab/；Mac mini 的连接、OSS 中转、体检在 tools/macmini/，见 docs/macmini.md），不发布；tools/tests/ 是留在仓库里的针对性测试，
 │                     tools/mapkit/ 是 Blender 地图工具（插件源码、打包脚本），
 │                     tools/devlog/analyze.mjs 分析开发者模式上传的数据
 ├── assets-src/       母版和加工脚本，目录和 assets/ 一一对应（assets/X/名字.glb ↔ assets-src/X/名字/），不发布；

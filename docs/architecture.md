@@ -2,6 +2,10 @@
 
 每个文件做什么见 `README.md` 的目录表，本文讲它们怎么拼在一起，以及改代码前要知道的坑。
 
+## 回归工具（#379）
+
+`tools/regress.sh` 读取共享配置，`tools/regress.mjs` 调用执行机并按本轮编号记录断点。`tools/run-tests.mjs` 报告每个脚本的完成状态，GitHub 分组由 `tools/gh/test-results.mjs` 按原任务清单核对附件。发布只认可本次完整回归结果。命令见[测试文档](testing.md)。
+
 ## 加载方式
 
 - 没有构建步骤，也没有模块系统。`index.html` 按顺序加载 `vendor/` 和 `js/` 下的脚本，每个文件往全局 `Game` 上挂一个东西

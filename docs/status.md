@@ -12,6 +12,7 @@
 
 ## 进行中
 
+- [发布回归 #379](https://github.com/lawrencehe/direct-strike/issues/379) 可单独复测失败脚本或续跑缺项，混合失败不自动换机。详见[测试文档](testing.md)。
 - [仓储站 #377](https://github.com/lawrencehe/direct-strike/issues/377) 已上线。分支首页可选货场、哨所和仓储站。西楼布局、草图和单文件试玩方法见 [地图文档](maps.md#depot-仓储站377)。
 
 Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收`，上线了的是 `已上线`（`workflow.md`）。正在做的需求看 [开启的 Milestone](https://github.com/lawrencehe/direct-strike/milestones) 和 [开着的 PR](https://github.com/lawrencehe/direct-strike/pulls)。
