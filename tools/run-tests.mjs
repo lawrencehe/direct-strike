@@ -38,6 +38,7 @@ const only = arg('only'), skip = arg('skip') || [];
 const all = fs.readdirSync(TESTS).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4)).sort();
 for (const n of [...(only || []), ...skip]) if (!all.includes(n)) { console.error(`没有这个测试：${n}`); process.exit(2); }
 
+const platform = process.argv.includes('--list') ? arg('target-platform')?.[0] || process.platform : process.platform;
 const plan = [];
 for (const name of all) {
   const s = SUITE[name] || {};
@@ -45,7 +46,7 @@ for (const name of all) {
   if (only && !only.includes(name)) continue;
   if (skip.includes(name)) why = '--skip';
   else if (s.manual && !only) why = `不进全跑：${s.manual}`;
-  else if (s.only && s.only !== process.platform) why = `只在 ${s.only} 上跑：${s.why || ''}`;
+  else if (s.only && s.only !== platform) why = `只在 ${s.only} 上跑：${s.why || ''}`;
   plan.push({ name, timeout: s.timeout || DEFAULT_TIMEOUT, why });
 }
 if (process.argv.includes('--list')) {
@@ -54,7 +55,12 @@ if (process.argv.includes('--list')) {
 }
 
 fs.mkdirSync(LOGS, { recursive: true });
-const totalScripts = plan.filter(t => !t.why).length;
+const reportId = process.argv.includes('--report-id') ? process.argv[process.argv.indexOf('--report-id') + 1] : undefined;
+const report = data => {
+  if (reportId) console.log(`[checkpoint ${reportId}] ${JSON.stringify(data)}`);
+};
+const names = plan.filter(t => !t.why).map(t => t.name);
+report({ plan: names });
 const run = (t, index) => new Promise((resolve) => {
   const t0 = Date.now();
   const log = fs.createWriteStream(path.join(LOGS, `${t.name}.log`));
@@ -73,7 +79,7 @@ const run = (t, index) => new Promise((resolve) => {
     const now = Date.now();
     const elapsed = Math.floor((now - t0) / 1000);
     const idle = Math.floor((now - lastOutput) / 1000);
-    console.log(`· [进度 ${index}/${totalScripts}] ${t.name} 已运行 ${elapsed}/${t.timeout} 秒，日志 ${bytes} 字节，${idle} 秒无新输出`);
+    console.log(`· [进度 ${index}/${names.length}] ${t.name} 已运行 ${elapsed}/${t.timeout} 秒，日志 ${bytes} 字节，${idle} 秒无新输出`);
   }, PROGRESS_MS);
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, t.timeout * 1000);
@@ -97,12 +103,13 @@ for (const t of plan) {
   if (t.why) { results.push({ name: t.name, skipped: t.why }); console.log(`·  ${t.name.padEnd(20)} 跳过（${t.why}）`); continue; }
   const r = await run(t, ++index);
   results.push(r);
+  report({ name: r.name, ok: r.ok });
   console.log(`${r.ok ? '✓' : '✗'}  ${r.name.padEnd(20)} ${String(r.seconds).padStart(4)} 秒  ${r.passes} 项通过${r.fails ? `、${r.fails} 项失败` : ''}${r.timedOut ? '、超时' : ''}`);
   if (!r.ok) for (const l of r.detail) console.log(`     ${l.slice(0, 220)}`);
 }
 const ran = results.filter((r) => !r.skipped), bad = ran.filter((r) => !r.ok);
 const total = Math.round((Date.now() - t0) / 1000);
 fs.writeFileSync(path.join(ROOT, 'tools/out/tests/summary.json'),
-  JSON.stringify({ platform: process.platform, when: new Date().toISOString(), seconds: total, results }, null, 2));
+  JSON.stringify({ reportId, plan: names, platform: process.platform, when: new Date().toISOString(), seconds: total, results }, null, 2));
 console.log(`回归测试：${ran.length - bad.length} 个通过，${bad.length} 个失败，${results.length - ran.length} 个跳过，用时 ${Math.floor(total / 60)} 分 ${total % 60} 秒${bad.length ? '（失败：' + bad.map((r) => r.name).join('、') + '）' : ''}`);
 process.exit(bad.length ? 1 : 0);

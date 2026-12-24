@@ -37,6 +37,7 @@
 | 单个测试 | `tools/run.sh node tools/tests/xxx.mjs` | astra | 大多 40 ~ 100 秒 |
 | 全套回归测试（`ship.sh` 推送前自动跑） | `tools/regress.sh [--only a,b]` | GitHub 的 Mac，跑不成退 Colab、再退 astra | GitHub 约 6 分钟、Colab 约 15 分钟、astra 约 40 分钟 |
 | 和 `main` 比帧率（影响性能的改动发版前） | `tools/fps.sh [基准]` | GitHub 的 Mac，跑不成退 Colab | GitHub 约 4 分钟、Colab 约 6 分钟 |
+| 复测失败项 / 补齐未完成项 | `tools/regress.sh --retry-failed` / `tools/regress.sh --resume` | 沿用原执行机和代码快照 | 取决于剩余项 |
 | 临时换一台 | `tools/run.sh --on gh …`、`tools/regress.sh --on astra`、`tools/fps.sh --on colab` | astra / gh / mac / local / colab | |
 
 - **为什么这样分**（#271、#284 实测）：astra 一直在线、不花钱，verify 约 1 分钟，但没有 GPU、全套要 39 分钟，所以放要马上看结果的日常活；
@@ -307,7 +308,7 @@ node tools/gh/runner.mjs tests --shards 3 --only cover,ladder   # 直接调：cm
   **发现要付费就停下，负责人同意了才继续**。`runner.mjs` 跑前查仓库是不是公开的、工作流里的机器是不是标准规格、以前有没有发现过计费，
   跑完查 GitHub 记的这次计费时长（`actions/runs/<id>/timing` 的 `billable`，现在每次都是 0），不是 0 就写下 `~/.cache/direct-strike/gh-billable`，
   之后都不再用（退出码 3，测试自动退到 Colab / astra），直到负责人同意：删掉这个文件，或者设 `GH_RUNNER_PAID_OK=1`。
-- **退出码**：`cmd` 是命令自己的；`tests` 0 通过、1 有失败；没跑成（推不上去、GitHub 没起任务、某台没拿回结果）是 3，`regress.sh`、`fps.sh` 据此换下一台。
+- **退出码**（#379）。`cmd` 沿用命令退出码。`tests` 全部通过返回 0，有失败返回 1。缺组或分组报告缺项会列出脚本名，同时有失败仍返回 1。只有缺项时返回 3，已有部分结果时保留断点，见[回归测试](testing.md#回归测试一键全跑180)。
 - **实测**：排队一般 12 ~ 16 秒（5 台都占着时要等前面的跑完）；装环境约 30 秒（npm 和 Playwright 的浏览器有缓存）；verify 49 秒；
   全套测试拆 4 份 + mapkit 一份，**从推送到出结果 5 分 29 秒**，全部通过。
 - **拆份**：按上次在这里跑的用时（`tools/out/gh/tests/summary.json`）把最长的先放进最空的那份，默认 4 份（`--shards`）。

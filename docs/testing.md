@@ -78,12 +78,19 @@ await g.close();
 tools/regress.sh                                 # 在执行机上把 tools/tests/ 跑一遍：GitHub 的 Mac 拆几份同时跑约 6 分钟，跑不成退 Colab（约 15 分钟）、再退 astra（约 40 分钟）
 tools/regress.sh --only ladder,npc-nav           # 只跑几个；--skip 排除（参数原样给 run-tests.mjs）
 tools/regress.sh --on astra                      # 指定执行机：gh | colab | astra | mac | local
+tools/regress.sh --retry-failed                  # 仅复测最近一轮失败的脚本
+tools/regress.sh --resume                        # 补跑最近一轮失败和未完成的脚本
 node tools/run-tests.mjs --list                  # 看会跑哪些
 ```
 
 `tools/run-tests.mjs` 逐个运行脚本。单个脚本每运行 30 秒，自动输出一次进度，包括序号和总数（不计跳过项）、脚本名、已用时间和超时上限、日志字节数、距上次输出的秒数。没有新日志时也会报告，静默本身不判失败。进度随标准输出传送，GitHub 分组的实时进度看对应的 Actions 作业日志。结束时打印通过或失败、项数、用时和失败的 FAIL 行。
 完整输出在 `tools/out/tests/logs/<名字>.log`（执行机上跑的拷回 `tools/out/<gh|colab|astra|mac>/tests/logs/`，`regress.sh` 最后一行写明），汇总在 `summary.json`。有失败退出码 1。
-在哪跑看 `tools/runners.conf` 的 `TESTS_ON`（现在 `gh colab astra`，#271、#284）：`regress.sh` 按顺序试，前一台**没跑成**（开不了机、没登录、连不上、GitHub 没起任务、发现要付费，退出码 3 / 255）才换下一台；**测试失败就是失败**，不换机器重跑。
+在哪跑看 `tools/runners.conf` 的 `TESTS_ON`（现在 `gh colab astra`，#271、#284）：`regress.sh` 按顺序试，前一台没取得任何结果（开不了机、没登录、连不上、GitHub 没起任务、发现要付费）才换下一台；**测试失败就是失败**，不换机器重跑。
+**复测和断点续跑（#379）**。每个工作树的最近一轮计划、逐项结果和尝试历史在 `tools/out/regress/checkpoint.json`。一般执行机每完成一个脚本写一次，GitHub 按收到的分组附件记录。失败的详细结果和已取回的日志另存到 `tools/out/regress/<本次编号>/`。新开一轮（包括 `--only`）会替换断点。一次补测后，执行机的 `summary.json` 只列这次运行的脚本。
+- 有失败返回 1，同时报告缺项。只有部分结果时保留断点、返回 3。只有未取得任何结果且没有测试失败时才自动换机。参数错误返回 2。
+- 补测自动沿用原执行机。代码快照含未提交改动和没有被忽略的新文件，变更后需重新跑。只复测失败项后仍有缺项时返回 3，可继续用 `--resume` 补齐。补测不能替代发布时的完整回归。
+- 进程退出时没拿到本轮汇总，即使所有脚本都报过通过，也要检查回传；不能拿旧报告当通过。没有未完成项时不可续跑。
+
 GitHub 的 Mac 怎么拆份、怎么触发、只用免费的，见 `tools.md` 的"GitHub 执行机"；Colab 怎么跑、Blender 什么时候装，见"Colab GPU"。
 `tools/tests/` 里新加的 `.mjs` 自动进全跑，不用登记；只出图不判断的（`sandbag-ghost*`）、要特定环境只能手动跑的（`mac-link`：要从开发机真连 Mac，#199）、特别慢的、只能在某个平台跑的写在脚本开头的 `SUITE` 里。
 
