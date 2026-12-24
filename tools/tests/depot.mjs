@@ -30,9 +30,12 @@ const result = await p.evaluate(() => {
     return pl.position.toArray();
   };
   const up = q => q.y >= 2.99 && pl.onGround;
-  const stairs = [walk(-16, 0, 0, Math.PI / 2, up)];
+  const ascent = walk(-27, 0, 0, -Math.PI / 2, q => q.x >= -16 && up(q));
+  const descent = walk(-16, 3, 0, Math.PI / 2, q => q.x <= -24 && q.y < .01 && pl.onGround);
+  const stairs = [];
   const holes = [], doors = [], views = [], exposed = new Set();
   for (const s of [-1, 1]) {
+    stairs.push(walk(-16, 3, 0, s > 0 ? Math.PI : 0, q => Math.abs(q.z) >= 4));
     stairs.push(walk(-28, 0, s * 12.8, -Math.PI / 2, up));
     doors.push(walk(-22.2, 3, s * 12.8, s > 0 ? 0 : Math.PI, q => Math.abs(q.z) < 11));
     holes.push(walk(-18.5, 3, s * 10, -Math.PI / 2, q => q.y < .01));
@@ -51,11 +54,13 @@ const result = await p.evaluate(() => {
   const ladder = walk(-28.5, 0, 0, -Math.PI / 2, q => q.x > -27 && up(q));
   let loaded = false;
   game.scene.traverse(o => { if (o.userData.prop === 'depotBuilding') loaded = true; });
-  return { teams, loaded, stairs, doors, holes, ladder, views, exposed: [...exposed].slice(0,12), assault: !!game.world.assault };
+  return { teams, loaded, ascent, descent, stairs, doors, holes, ladder, views, exposed: [...exposed].slice(0,12), assault: !!game.world.assault };
 });
 check(result.teams.filter(z => z > 18).length === 2 && result.teams.filter(z => z < -18).length === 2, '小队开局南北各两人', result.teams);
 check(result.loaded && !result.assault, '灰盒加载成功，使用普通南北对战规则');
-check(result.stairs.every(q => Math.abs(q[1] - 3) < .01), '内梯和两座外梯都能走上二楼');
+check(result.ascent[0] >= -16 && result.ascent[1] >= 2.99, '从西门向东登上二楼平台', result.ascent);
+check(result.descent[0] <= -24 && result.descent[1] < .01, '从东侧平台向西下到一楼', result.descent);
+check(result.stairs.every((q, i) => Math.abs(q[1] - 3) < .01 && (i % 2 || Math.abs(q[2]) >= 4)), '内梯平台南北可通行，两座外梯都能上楼', result.stairs);
 check(result.doors.every(q => Math.abs(q[2]) < 11 && q[1] > 2.99), '外梯平台能进二楼');
 check(result.ladder[0] > -27 && result.ladder[1] > 2.99, '西侧高梯能翻进二楼');
 check(result.holes.every(q => q[1] < .01), '两处坑沿都能掉回一楼');
@@ -74,6 +79,7 @@ const shot = async (name, cam, look, type = 'jpeg') => {
   await p.screenshot(type === 'png' ? { path: dir + 'depot-' + name + '.png', type } : { path: dir + 'depot-' + name + '.jpg', type, quality: 85 });
 };
 await shot('preview', [1, 9, 12], [-19, 2.5, 0], 'png');
+await shot('stairs', [-26, 1.6, 0], [-19, 2.3, 0]);
 await shot('hall', [-15, 1.6, -8], [-21, 1.6, 1]);
 await shot('view', [-18.3, 4.6, 11], [0, 2, 2]);
 check(!g.problems.length, '浏览器无报错', g.problems);
