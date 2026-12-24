@@ -5,10 +5,11 @@
 #
 # 多个会话同时跑时排队（tools/deploy-lock.sh，#263）：提交完就排队，前面的做完才合并 main、测试、上线。
 #
-# 用法：tools/ship.sh [-v vX.Y] [-m 提交信息文件] [-c 6,27] [--tag] [--no-deploy] [--no-pr] [--live-verify] [--skip-verify] [--skip-tests]
+# 用法：tools/ship.sh [-v vX.Y] [-m 提交信息文件] [-c 6,27] [--tag] [--no-deploy] [--no-pr] [--live-verify] [--skip-verify] [--skip-tests] [--on 执行机]
 #   -v vX.Y          发版：把 README.md 标题和 index.html 的 <small> 改成这个版本号
 #   -m 文件          提交信息（首行 "vX.Y：摘要"，版本号必须和 README 一致）。工作区没改动时可省略
 #   -c 6,27          这次 PR 关闭的 issue 编号（逗号分隔），写成 PR 正文里的 "Closes #N"，合并后 GitHub 自动关闭
+#   --on 执行机      本次 verify 和全套回归都交给指定执行机，不改共享默认值
 #   --no-pr          不走 PR，在本地把分支并入 main 再推送（gh 不能用时的备用办法）
 #   --tag            部署成功后给 main 打 tag（版本号就是 tag 名，带注释 = 提交首行）并推送，回滚靠它（docs/deploy.md）。
 #                    同一个版本的 tag 已经在别的提交上时报错，不移动已发布的 tag
@@ -21,6 +22,7 @@ set -euo pipefail
 # SHIP_DIR：要发布的仓库目录，默认是脚本所在的仓库
 cd "${SHIP_DIR:-$(dirname "$0")/..}"
 
+RUNNER=()
 VER="" MSG="" DEPLOY=1 LIVE=0 SKIPV=0 SKIPT=0 TAG=0 PR=1 CLOSES=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -29,6 +31,7 @@ while [ $# -gt 0 ]; do
     --no-deploy) DEPLOY=0; shift ;;
     --live-verify) LIVE=1; shift ;;
     --skip-verify) SKIPV=1; shift ;;
+    --on) [ -n "${2:-}" ] || die "--on 缺少执行机"; RUNNER=(--on "$2"); shift 2 ;;
     --skip-tests) SKIPT=1; shift ;;
     --tag) TAG=1; shift ;;
     -c) CLOSES="$2"; shift 2 ;;
@@ -65,7 +68,7 @@ else
   head -1 "$MSG" | grep -qE "^$CUR：" || die "提交信息首行应以 \"$CUR：\" 开头（当前版本 $CUR）"
   CHANGED=$(git diff --cached --name-only)
   if [ $SKIPV = 0 ] && echo "$CHANGED" | grep -qvE '^(docs/|\.claude/|.*\.md$)'; then
-    if OUT=$(node tools/verify.mjs --modes menu,duel 2>&1); then
+    if OUT=$(tools/run.sh "${RUNNER[@]}" node tools/verify.mjs --modes menu,duel 2>&1); then
       echo "✓ verify：$(echo "$OUT" | tail -1)"
     else
       git reset -q; echo "$OUT" | tail -8; die "verify 没通过，已取消暂存，什么都没提交"
@@ -136,10 +139,10 @@ run_tests() {
   if [ -z "$changed" ] || ! grep -qvE '^(docs/|\.claude/|.*\.md$)' <<<"$changed"; then echo "· 跳过回归测试（只改了文档）"; return 0; fi
   # 边跑边打印（#281）：每个测试跑完打一行，完整输出存 tools/out/ship-regress.log；以前收进变量跑完才出，Colab 上 15 分钟没动静像卡住了。
   # 9>&-：不把发布锁的文件描述符传给 regress.sh，它万一留下后台进程也不会一直占着锁（#263）
-  echo "· 回归测试（tools/regress.sh，GitHub 的 Mac 约 6 分钟，退到 Colab 约 15、astra 约 40 分钟），每跑完一个打一行："
+  echo "· 回归测试（tools/regress.sh），长测试每 30 秒报告进度："
   local log=tools/out/ship-regress.log; mkdir -p tools/out
   set +e
-  tools/regress.sh 9>&- 2>&1 | tee "$log" \
+  tools/regress.sh "${RUNNER[@]}" 9>&- 2>&1 | tee "$log" \
     | grep --line-buffered -E '^(✓|✗|·) |^     FAIL|^\[regress\] |^\[gh\] |^\[colab\] (开机|没改|开不了|colab|代码传|环境没|没拿回|没有)|槽位都在用|独占' \
     | sed -u 's/^/    /'
   rc=${PIPESTATUS[0]}
@@ -158,7 +161,7 @@ if [ "$BR" != main ]; then
     PRE=$(git rev-parse HEAD); sync_main
     # 合并后的代码没验证过：除非只动了文档或指定跳过，再跑一次 verify
     if [ $SKIPV = 0 ] && git diff --name-only "$PRE" HEAD | grep -qvE '^(docs/|\.claude/|.*\.md$)'; then
-      OUT=$(node tools/verify.mjs --modes menu,duel 2>&1) || { echo "$OUT" | tail -8; die "合并 main 后 verify 没通过（分支上已有合并提交，没推送）"; }
+      OUT=$(tools/run.sh "${RUNNER[@]}" node tools/verify.mjs --modes menu,duel 2>&1) || { echo "$OUT" | tail -8; die "合并 main 后 verify 没通过（分支上已有合并提交，没推送）"; }
       echo "✓ 合并后 verify：$(echo "$OUT" | tail -1)"
     fi
   fi
@@ -231,7 +234,7 @@ if [ $DEPLOY = 1 ]; then
   [ -z "$BAD" ] || { [ "$BR" != main ] && git checkout -q "$BR"; die "线上检查失败：$BAD"; }
   echo "✓ 已部署 $CUR，线上检查通过"
   if [ $LIVE = 1 ]; then
-    OUT=$(node tools/verify.mjs --url "$SITE" --modes menu,duel 2>&1) && echo "✓ 线上 verify：$(echo "$OUT" | tail -1)" \
+    OUT=$(tools/run.sh "${RUNNER[@]}" node tools/verify.mjs --url "$SITE" --modes menu,duel 2>&1) && echo "✓ 线上 verify：$(echo "$OUT" | tail -1)" \
       || { echo "$OUT" | tail -8; echo "✗ 线上 verify 没通过"; }
   fi
 fi

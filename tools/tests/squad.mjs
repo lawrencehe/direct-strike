@@ -114,6 +114,8 @@ check(!r.iff.dead.lit && !r.iff.dead.shown, '队友阵亡识别灯就灭', r.iff
 r = await p.evaluate(() => {
   const { ally, foes } = squad();
   const A = ally[0], E = foes[0], X = foes[1];
+  // 本段验证枪战和重生。冻结存活者也拦不住已经出手的雷，避免倒计时里发生第二次击杀。
+  A.nadeCooldown = E.nadeCooldown = Infinity;
   X.pos.set(60, 0, 60); X.updateBox(); X.update = () => false;
   game.player.alive = false;
   const mgr = game.bots, N = game.world.navPoints.filter((n) => !n.y);
@@ -145,7 +147,9 @@ check(r.marks === 0, '别的 NPC 打死的不出你的击杀图标', r.marks);
 check(r.respawns.length === 1, '阵亡的 NPC 排队重生', r.respawns);
 r = await p.evaluate(() => {
   for (const b of game.bots.bots) if (b.alive) b.update = () => false;   // 活着的冻住：NPC 会主动找上门（#216），等重生的这几秒里可能又打死一个
-  tick(Game.Config.squad.respawnDelay + 0.3);
+  // 在队列清空的第一帧取样，避免新生 NPC 已经开始下一场交火。
+  const limit = Math.ceil((Game.Config.squad.respawnDelay + 0.3) * 60);
+  for (let i = 0; i < limit && game.bots.respawns.length; i++) tick(1 / 60);
   const bots = game.bots.bots.filter((b) => b.alive);
   return { ally: bots.filter((b) => b.team === 0).length, foes: bots.filter((b) => b.team === 1).length, queue: game.bots.respawns.length };
 });
