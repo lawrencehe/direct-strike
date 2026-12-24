@@ -108,7 +108,7 @@ Game.Config = {
       // 画的先后（renderOrder，小的先画、被后面的盖住）。都是负数：排在烟、血雾这些半透明特效（0 起）前面
       //   stain 污渍（相乘）→ paint 漆：字、喷漆、盐渍 → damage 破损：剥落露砖、掉漆、静态弹坑、标记牌 → hole 开枪打出来的弹孔
       order: { stain: -40, paint: -30, damage: -20, hole: -10 },
-      offset: -2,                    // 静态贴片对模型面的深度偏移（polygonOffset 的两个值）；弹孔自己是 -4
+      offset: -3,                    // 静态贴片统一偏移，-2 在 T4 上会让车号闪烁（#377）；弹孔是 -4
       // glb 里的材质名 → 哪一层
       materials: {
         platform_stain: 'stain', brick_wall_stain: 'stain', outpost_stain: 'stain',
