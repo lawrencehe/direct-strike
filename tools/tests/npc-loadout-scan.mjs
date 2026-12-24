@@ -154,9 +154,11 @@ r = await p.evaluate(() => {
   const pt = clearPair.t;   // "听到的位置"：从 NPC 那一路通畅
   // 先让 NPC 面朝那边：巡逻的朝向是随机的，背对着时 20 帧还没转过来，量到的是转身的滞后、不是张望
   b.yaw = Math.atan2(-(pt.x - b.pos.x), -(pt.z - b.pos.z));
-  b.hear(new THREE.Vector3(pt.x, 0, pt.z));
+  // 只测赶路。随机听声误差可能让目标提前进入 5 米可见范围，扔雷也会停下（#377）。
+  for (const kind of Object.keys(b.nades)) b.nades[kind] = 0;
+  b.hear(new THREE.Vector3(pt.x, 0, pt.z), null, 0);
   let maxOff = 0;
-  for (let i = 0; i < 60; i++) {   // 1 秒，在 sureTime 内
+  for (let i = 0; i < 36; i++) {   // 0.6 秒，最短 8 米的路线也还没到查看范围
     tick(1 / 60);
     if (i > 20 && Math.hypot(b.vel.x, b.vel.z) > 1 && b.detourTimer <= 0) {
       maxOff = Math.max(maxOff, Math.abs(wrap(b.yaw - Math.atan2(-b.vel.x, -b.vel.z))));
@@ -173,16 +175,19 @@ r = await p.evaluate(() => {
   b.lastSeen.set(pt.x, 0, pt.z); b.sinceSeen = 0;
   b.startSearch(b.lastSeen);
   const spots = [];
-  let last = b.searchPos.clone();
-  for (let i = 0; i < 60 * 10 && b.state === 'search'; i++) {
-    tick(1 / 60);
-    if (b.searchPos.distanceTo(last) > 0.5) {
-      // 换点的这一刻检查：新点从 NPC 眼睛的位置看不到
-      const eye = new THREE.Vector3(b.pos.x, 1.6, b.pos.z);
-      spots.push({ x: b.searchPos.x, z: b.searchPos.z, hidden: !game.bots.hasLineOfSight(eye, new THREE.Vector3(b.searchPos.x, 1.2, b.searchPos.z)) });
-      last = b.searchPos.clone();
+  // 选点后同一帧还会滑行几厘米，可能刚好越过墙角。按选点时的眼高和位置查（#377）。
+  const choose = b.nextSearchSpot;
+  b.nextSearchSpot = function () {
+    const eye = this.pos.clone();
+    eye.y += this.eyeHeight();
+    const next = choose.call(this);
+    if (next) {
+      const target = new THREE.Vector3(next.x, (next.y || 0) + 1.2, next.z);
+      spots.push({ x: next.x, z: next.z, hidden: !game.bots.hasLineOfSight(eye, target) });
     }
-  }
+    return next;
+  };
+  for (let i = 0; i < 60 * 10 && b.state === 'search'; i++) tick(1 / 60);
   const origin = { x: pt.x, z: pt.z };
   const uniq = new Set(spots.map((s) => `${s.x.toFixed(1)},${s.z.toFixed(1)}`)).size;
   return { end: [+b.pos.x.toFixed(1), +b.pos.z.toFixed(1)], state: b.state, stuck: b.stuckCount, spots, visited: b.searchVisited.length, uniq, origin, far: Math.max(0, ...spots.map((s) => Math.hypot(s.x - origin.x, s.z - origin.z))) };
