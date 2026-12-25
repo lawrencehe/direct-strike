@@ -40,6 +40,8 @@ sys.path.insert(0, str(root / 'tools/mapkit'))
 from ds_mapkit.mapformat import dumps
 
 del level['models']['depotBuilding']
+# 旧客户端没有单梯平台，用 M1 自带的碰撞方块显示台面和东梯，避免载入双梯模型。
+del level['models']['centralPlatform']
 layout['objects'] = [o for o in layout['objects'] if o['id'] != 'M2']
 for o in layout['objects']:
     if o.get('model') == 'depotBuilding':

@@ -1,6 +1,7 @@
 # ============================================================
 # 中央战术平台：脚本建模（#283，照卡车 #268 的做法：规则的形体全用代码，外露的棱倒角）
 #   blender -b --factory-startup --python assets-src/maps/yard/props/central-platform/build.py
+#   DEPOT=1   仓储站专用版，仅东侧有楼梯，西侧栏杆连续（#384）
 #   GEO=1      只出几何（白模，各部件一种纯色），不烘贴图
 #   PREVIEW=目录  渲染预览图；COVER=目录  预览时摆上台上的沙袋墙、弹药箱（decode-props 还原的 glb 所在目录）
 #   COLL=1     预览时叠上碰撞方块（半透明红）
@@ -31,8 +32,12 @@ GEO = os.environ.get('GEO') == '1'
 PREVIEW = os.environ.get('PREVIEW')
 COVER = os.environ.get('COVER')
 COLL = os.environ.get('COLL') == '1'
-OUT = os.path.join(HERE, 'central-platform.glb')
-COLL_OUT = os.path.join(HERE, 'colliders.json')
+DEPOT = os.environ.get('DEPOT') == '1'
+STAIR_SIDES = (1,) if DEPOT else (-1, 1)
+DEST = os.path.join(HERE, '../../../depot/props/central-platform') if DEPOT else HERE
+os.makedirs(DEST, exist_ok=True)
+OUT = os.path.join(DEST, 'central-platform.glb')
+COLL_OUT = os.path.join(DEST, 'colliders.json')
 
 # ---- 尺寸（米） ----
 W = 5.70                 # 台子东西宽
@@ -226,9 +231,9 @@ def build_base():
 
 
 def build_stairs():
-    """东西两道楼梯：5 级踏步 + 两边的斜挡墙（东西对称）"""
+    """每道楼梯有 5 级踏步和两边的斜挡墙"""
     m = Part()
-    for s in (-1, 1):
+    for s in STAIR_SIDES:
         for i in range(STEPS):
             top = (i + 1) * RISE
             xo = X0 + (STEPS - i) * TREAD          # 这一级的外沿
@@ -316,22 +321,25 @@ def rail_run(m, a, b, out=(0, 0), dmg=None, top=RAIL_H, z=H, posts=True):
 
 
 def build_rails():
-    """台边一圈栏杆（东西两个楼梯口断开）+ 楼梯两边的斜扶手"""
+    """台边一圈栏杆（在楼梯口断开）+ 楼梯两边的斜扶手"""
     m = Part()
     xr, yr = X0 - RAIL_IN, Y0 - RAIL_IN
     runs = [((-xr, yr), (xr, yr), (0, 1)), ((-xr, -yr), (xr, -yr), (0, -1)),
             ((xr, yr), (xr, OPEN), (1, 0)), ((xr, -OPEN), (xr, -yr), (1, 0)),
             ((-xr, yr), (-xr, OPEN), (-1, 0)), ((-xr, -OPEN), (-xr, -yr), (-1, 0))]
+    t = 0.10
+    if DEPOT:
+        runs[4:] = [((-xr, yr), (-xr, -yr), (-1, 0))]
+        collide(-X0, -Y0 + t, H, -X0 + t, Y0 - t, H + RAIL_H, shoot=False)
     for i, (a, b, out) in enumerate(runs):
         rail_run(m, a, b, out, RAIL_DMG.get(i))
-    t = 0.10
     collide(-X0, Y0 - t, H, X0, Y0, H + RAIL_H, '栏杆：只挡人不挡子弹', shoot=False)
     collide(-X0, -Y0, H, X0, -Y0 + t, H + RAIL_H, shoot=False)
-    for s in (-1, 1):
+    for s in STAIR_SIDES:
         collide(s * X0, OPEN, H, s * (X0 - t), Y0 - t, H + RAIL_H, shoot=False)
         collide(s * X0, -Y0 + t, H, s * (X0 - t), -OPEN, H + RAIL_H, shoot=False)
     # 楼梯扶手：立在挡墙上，顺着踏步的斜线，比踏步前沿高 0.9
-    for s in (-1, 1):
+    for s in STAIR_SIDES:
         for yc in (-(STAIR_W / 2 + CHEEK / 2), STAIR_W / 2 + CHEEK / 2):
             xs = [X0 - RAIL_IN, X0 + RUN * 0.5, X0 + RUN - 0.05]
             def zt(x):   # 挡墙顶的高度
@@ -516,6 +524,8 @@ def build_decals():
         plate(name, c, right, w)
     # 红色手喷字（#301 从水泥贴图里拿出来做成贴片）：喷漆的毛边是半透明的，单独一个材质（alphaMode BLEND）
     for face, name, u, z, w in SPRAY:
+        if DEPOT and face == 'W' and name == 'arrow':
+            continue
         c, right = face_point(face, u, z)
         plate('spray-' + name, c, right, w, mat=1)
     # 台沿一圈黄黑警戒漆带（#301 改成贴片）：每面两条拼起来，四条图轮着用。台面板挑出来一截，所以每条分上下两片：

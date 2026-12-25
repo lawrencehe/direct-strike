@@ -1,19 +1,19 @@
 # 项目状态
 
-> 最近更新：2026-12-24　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
+> 最近更新：2026-12-25　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
 > 本页只写"现在怎样"，旧内容直接改掉或删掉；历史看 GitHub 的 issue、PR、Releases 和 git log。
 
 ## 版本
 
 | | 版本 | 说明 |
 |---|---|---|
-| 线上 https://game.lightup.host | v1.34 | 从 `main` 部署（2026-12-24） |
-| `main` | v1.34 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
+| 线上 https://game.lightup.host | v1.35 | 从 `main` 部署（2026-12-25） |
+| `main` | v1.35 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
 
 ## 进行中
 
 - [发布回归 #379](https://github.com/lawrencehe/direct-strike/issues/379) 可单独复测失败脚本或续跑缺项，混合失败不自动换机。详见[测试文档](testing.md)。
-- [仓储站 #377](https://github.com/lawrencehe/direct-strike/issues/377) [内梯调整 #382](https://github.com/lawrencehe/direct-strike/issues/382) 已上线，西楼内梯从西向东上楼。西楼布局、草图和单文件试玩方法见 [地图文档](maps.md#depot-仓储站377)。
+- [仓储站 #377](https://github.com/lawrencehe/direct-strike/issues/377) [内梯调整 #382](https://github.com/lawrencehe/direct-strike/issues/382) 已上线，西楼内梯从西向东上楼。[西楼调整 #384](https://github.com/lawrencehe/direct-strike/issues/384) 已上线，二楼仅留东墙中央破口，移除西侧直梯，降低两座外梯端板。中央平台只留东梯，西沿增设弹药箱。西楼布局、草图和单文件试玩方法见 [地图文档](maps.md#depot-仓储站377)。
 
 Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收`，上线了的是 `已上线`（`workflow.md`）。正在做的需求看 [开启的 Milestone](https://github.com/lawrencehe/direct-strike/milestones) 和 [开着的 PR](https://github.com/lawrencehe/direct-strike/pulls)。
 

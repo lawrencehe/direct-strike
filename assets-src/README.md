@@ -40,6 +40,7 @@ assets-src/<分类>/<名字>/
 | `models/human/tactical-soldier.glb` | `models/human/tactical-soldier/` | `build.sh`（`clean.py` 合并顶点后交 Tripo 绑骨）：`../tripo_prep.py`（转向、缩放、A 字摆成 T 字）→ `rig.sh add-anim` ×6 → `glb.mjs optimize` | `inbox-original.glb`（负责人 Tripo Studio 生成，1.9 万面）、`rigged.glb`（Tripo 绑骨，任务号见 `tripo.json`） | 绑骨花 Tripo 积分；原模型只有云盘这一份（#222） |
 | `models/human/future-soldier.glb` | `models/human/future-soldier/` | `build.sh`（先 `prep.py` 减面再交 Tripo 绑骨）：`../tripo_prep.py`（转向、缩放、A 字摆成 T 字）→ `rig.sh add-anim` ×6 → `glb.mjs optimize` | `inbox-original.glb`（负责人 Tripo Studio 生成，480 万面减到 2 万面）、`rigged.glb`（Tripo 绑骨，任务号见 `tripo.json`） | 绑骨花 Tripo 积分；原模型只有云盘这一份（#222） |
 | `models/gear/iff-light.glb` | `models/gear/iff-light/` | `build.py`（纯脚本建模，敌我识别灯 #190），入口 `build.sh` | 没有 | 脚本重新生成 |
+| `maps/depot/props/central-platform.glb` | `maps/depot/props/central-platform/` | `maps/yard/props/build.sh depot-platform`（仅东梯，写入碰撞，#384），再跑仓储站 `build.py` 同步单文件版 | 同货场中央平台 | 从脚本重建 |
 | `maps/depot/props/depot.glb` | `maps/depot/` | `build.py`（Blender 读取地图方块导出灰盒，#377） | 无 | 从地图重建 |
 | `maps/yard/props/container*.glb`、`jersey.glb`、`ladder.glb` | `maps/yard/props/` | `container.py`、`jersey.py`、`ladder.py`（纯脚本建模，直梯 #144），入口 `build.sh` | 用 `maps/yard/raw/` 的 Poly Haven 贴图 | 脚本自动重新下载 |
 | `maps/yard/props/sandbag.glb` | `maps/yard/props/sandbag/` | `prep_triposg.py`（raw → base）→ `build.py`（垒墙、烘贴图），入口 `build.sh sandbag` | TripoSG 原始输出 `reference-*-s*.glb`（每个 20 MB）、抠图结果；底模 `base/`、参考图 `ref/` 在 git | 按同样的图和种子在 Colab 重新生成（#132） |
