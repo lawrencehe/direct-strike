@@ -5,6 +5,7 @@
 #   sandbag 是沙袋墙：TripoSG（Colab）出四种袋子，assets-src/maps/yard/props/sandbag/build.py 随手垒成墙、烘贴图（#132；#283 颜色压深）
 #   ammo 是弹药箱堆（A1、A2 和中央平台台上的掩体，台上那两堆带沙袋底座）：assets-src/maps/yard/props/ammo-box/build.py（#283）
 #   brick 是出生点的砖墙（BW1、BW2）：assets-src/maps/yard/props/brick-wall/build.py（#283；#301 起墙身是平铺的砖 + 顶点色 + 贴片，贴片的图先跑 brick-wall/decals.sh）
+#   depot-platform 只导出仓储站的东梯版（#384），同步碰撞后用仓储站 build.py 更新单文件版
 #   platform 是中央战术平台：脚本建模 + 布料模拟的伪装网，assets-src/maps/yard/props/central-platform/build.py（#283、#300；贴花的图先跑 central-platform/decals.sh）
 #   crate 是旧的弹药箱（Tripo 底模，assets-src/maps/yard/props/ammo-crate/build.py）：只用在卡车货斗里（#283 地上的堆换成 ammo）
 #   drum 是油桶：Tripo 底模，修整脚本在 assets-src/maps/yard/props/steel-drum/build.py（#98）
@@ -61,11 +62,16 @@ for p in ${@:-container jersey ladder sandbag ammo brick platform crate drum tru
     node tools/glb.mjs optimize assets-src/maps/yard/props/military-truck/military-truck.glb "$DST/military-truck.glb" --texture-size 2048
     continue
   fi
-  if [ "$p" = platform ]; then
+  if [ "$p" = platform ] || [ "$p" = depot-platform ]; then
     # 水泥台、楼梯不烘贴图（#301：平铺的底 + 顶点色 + 贴片）；栏杆 2048、钢架 1024，贴片图集和污渍图集各 2048
-    TEX="${TEX:-2048}" blender -b --factory-startup --python assets-src/maps/yard/props/central-platform/build.py 2>&1 | grep -E "PART|DROP|WROTE|Error|Traceback" || true
-    rm -f "$DST/central-platform.glb"
-    node tools/glb.mjs optimize assets-src/maps/yard/props/central-platform/central-platform.glb "$DST/central-platform.glb" --texture-size "${TEX:-2048}"
+    map=yard
+    depot=0
+    if [ "$p" = depot-platform ]; then map=depot; depot=1; fi
+    DEPOT="$depot" TEX="${TEX:-2048}" blender -b --factory-startup --python-exit-code 1 --python assets-src/maps/yard/props/central-platform/build.py
+    dst="assets/maps/$map/props/central-platform.glb"
+    node tools/glb.mjs optimize "assets-src/maps/$map/props/central-platform/central-platform.glb" "$OUT/central-platform-$map.glb" --texture-size "${TEX:-2048}"
+    cp "$OUT/central-platform-$map.glb" "$dst"
+    if [ "$map" = depot ]; then node tools/mapkit/sync-platform.mjs depot; fi
     continue
   fi
   if [ "$p" = crate ]; then

@@ -1,4 +1,4 @@
-// #377 仓储站：实际走楼梯、爬梯、掉落，检查坑沿到出生点的视线。截图用于地图卡片。
+// #377 仓储站：实际走楼梯、掉落，检查坑沿到出生点的视线。截图用于地图卡片。
 import { mkdirSync } from 'node:fs';
 import { openGame, OUT } from '../lib/game-page.mjs';
 import { installTick, checker } from '../lib/test-kit.mjs';
@@ -29,42 +29,59 @@ const result = await p.evaluate(() => {
     game.input.down.clear();
     return pl.position.toArray();
   };
+  const east = walk(5, 0, 0, Math.PI / 2, q => q.x < 1.5);
+  const west = walk(-5, 0, 0, -Math.PI / 2, q => q.x > -3.2 || q.y > .01);
+  const covered = [-1.7, 0, 1.7].every(z => {
+    const sees = y => game.bots.hasLineOfSight(new THREE.Vector3(-7, y, z), new THREE.Vector3(0, y, z));
+    return !sees(2.4) && sees(3);
+  });
   const up = q => q.y >= 2.99 && pl.onGround;
-  const ascent = walk(-27, 0, 0, -Math.PI / 2, q => q.x >= -16 && up(q));
-  const descent = walk(-16, 3, 0, Math.PI / 2, q => q.x <= -24 && q.y < .01 && pl.onGround);
+  const ascent = walk(-27, 0, 0, -Math.PI / 2, q => q.x >= -19.2 && up(q));
+  const descent = walk(-19.2, 3, 0, Math.PI / 2, q => q.x <= -25 && q.y < .01 && pl.onGround);
   const stairs = [];
-  const holes = [], doors = [], views = [], exposed = new Set();
+  const hole = walk(-19.2, 3, 0, -Math.PI / 2, q => q.y < .01);
+  const doors = [], edges = [], views = [], exposed = new Set();
   for (const s of [-1, 1]) {
-    stairs.push(walk(-16, 3, 0, s > 0 ? Math.PI : 0, q => Math.abs(q.z) >= 4));
+    stairs.push(walk(-19.2, 3, 0, s > 0 ? Math.PI : 0, q => Math.abs(q.z) >= 4));
     stairs.push(walk(-28, 0, s * 12.8, -Math.PI / 2, up));
     doors.push(walk(-22.2, 3, s * 12.8, s > 0 ? 0 : Math.PI, q => Math.abs(q.z) < 11));
-    holes.push(walk(-18.5, 3, s * 10, -Math.PI / 2, q => q.y < .01));
+    const edge = walk(-18.5, 3, s * 10, -Math.PI / 2, q => q.x > -15 || q.y < 2.99);
+    edges.push(edge);
     let count = 0;
     for (let x = -27; x <= -14.75; x += .5) for (let z = .25; z <= 11.25; z += .5) {
-      if (z > 7.6 && x > (z > 9.2 || z < 8 ? -17.8 : -16.6)) continue;
+      // 跳过楼板缺口及东墙洞口两侧的实心墙体。
+      if (x > -18.1 && z < 3.25) continue;
       const eye = new THREE.Vector3(x, 4.6, s * z);
       const sees = (a, b, c) => game.bots.hasLineOfSight(eye, new THREE.Vector3(a, b, c));
       if (sees(0, 3, s * 2)) count++;
+      if (sees(0, 3, -s * 11)) exposed.add('侧路@' + x + ',' + s*z);
       for (const o of game.world.map.entities) {
         if (o.type === 'spawn' && Math.abs(o.z) > 18 && sees(o.x, 1.6, o.z)) exposed.add(o.id + '@' + x + ',' + s*z);
       }
     }
     views.push(count);
   }
-  const ladder = walk(-28.5, 0, 0, -Math.PI / 2, q => q.x > -27 && up(q));
+  const objects = game.world.map.layout.objects;
+  const ladder = objects.some(o => o.type === 'ladder' && o.x === -28);
+  const ends = objects.filter(o => ['X143', 'X198'].includes(o.id)).map(o => o.size[1] - 3 - Game.Config.player.height);
   let loaded = false;
   game.scene.traverse(o => { if (o.userData.prop === 'depotBuilding') loaded = true; });
-  return { teams, loaded, ascent, descent, stairs, doors, holes, ladder, views, exposed: [...exposed].slice(0,12), assault: !!game.world.assault };
+  return { teams, loaded, east, west, covered, ascent, descent, stairs, doors, edges, hole, ends, ladder, views, exposed: [...exposed].slice(0,12), assault: !!game.world.assault };
 });
 check(result.teams.filter(z => z > 18).length === 2 && result.teams.filter(z => z < -18).length === 2, '小队开局南北各两人', result.teams);
 check(result.loaded && !result.assault, '灰盒加载成功，使用普通南北对战规则');
-check(result.ascent[0] >= -16 && result.ascent[1] >= 2.99, '从西门向东登上二楼平台', result.ascent);
-check(result.descent[0] <= -24 && result.descent[1] < .01, '从东侧平台向西下到一楼', result.descent);
+check(result.east[0] < 1.5 && Math.abs(result.east[1] - 1.4) < .01, '东梯能走上中央平台', result.east);
+check(result.west[0] > -3.2 && result.west[1] < .01, '西侧平地直抵台基，无残留台阶', result.west);
+check(result.covered, '平台西沿弹药箱挡住蹲姿视线，站立可对射');
+check(result.ascent[0] >= -19.2 && result.ascent[1] >= 2.99, '从西门向东登上二楼平台', result.ascent);
+check(result.descent[0] <= -25 && result.descent[1] < .01, '从东侧平台向西下到一楼', result.descent);
 check(result.stairs.every((q, i) => Math.abs(q[1] - 3) < .01 && (i % 2 || Math.abs(q[2]) >= 4)), '内梯平台南北可通行，两座外梯都能上楼', result.stairs);
 check(result.doors.every(q => Math.abs(q[2]) < 11 && q[1] > 2.99), '外梯平台能进二楼');
-check(result.ladder[0] > -27 && result.ladder[1] > 2.99, '西侧高梯能翻进二楼');
-check(result.holes.every(q => q[1] < .01), '两处坑沿都能掉回一楼');
-check(!result.exposed.length && result.views.every(Boolean), '二楼能看到平台两翼，南北出生点都不暴露', [result.views, result.exposed]);
+check(result.edges.every(q => q[0] > -15 && q[1] > 2.99), '旧窗口下方楼板完整', result.edges);
+check(!result.ladder, '西侧无直梯');
+check(result.ends.length === 2 && result.ends.every(h => Math.abs(h) < .01), '外梯端板与头顶齐平');
+check(result.hole[1] < .01, '中央缺口踩空掉到一楼', result.hole);
+check(!result.exposed.length && result.views.every(Boolean), '二楼可看中路，看不到两侧和南北出生点', [result.views, result.exposed]);
 const shot = async (name, cam, look, type = 'jpeg') => {
   await p.evaluate(([c, l]) => {
     const pl = game.player;
@@ -81,7 +98,10 @@ const shot = async (name, cam, look, type = 'jpeg') => {
 await shot('preview', [1, 9, 12], [-19, 2.5, 0], 'png');
 await shot('stairs', [-26, 1.6, 0], [-19, 2.3, 0]);
 await shot('hall', [-15, 1.6, -8], [-21, 1.6, 1]);
-await shot('view', [-18.3, 4.6, 11], [0, 2, 2]);
+await shot('platform', [-8, 3.6, 3.8], [0, 1.65, 0]);
+await shot('east', [-6, 5.5, 2], [-14, 4, 0]);
+await shot('breach', [-21, 5.1, .4], [-14, 3.6, 0]);
+await shot('view', [-18.6, 4.6, 0], [0, 3, 0]);
 check(!g.problems.length, '浏览器无报错', g.problems);
 await g.close();
 process.exit(kit.fails() ? 1 : 0);

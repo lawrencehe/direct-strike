@@ -1,4 +1,4 @@
-// 贴片闪烁专项测试之二（#355、#358）：画出来查。两张地图里带贴片的道具（中央平台、砖墙、卡车、集装箱）和哨所主楼，表面不闪（不抢深度）。
+// 贴片闪烁专项测试之二（#355、#358）：画出来查。三张地图里带贴片的道具（中央平台、砖墙、卡车、集装箱）和哨所主楼，表面不闪（不抢深度）。
 // 怎么查：同一个机位画几遍，每遍只把镜头的近裁剪面挪千分之几——画面上所有东西的位置不变，只有深度缓冲里的数换了一种取整；
 // 两遍之间亮度变了的成片像素，就是靠取整的运气决定谁在前的像素，游戏里镜头一动它们就闪。
 // 每个机位数两样：
@@ -6,7 +6,7 @@
 //   道具身上别的地方的：哨所主楼是硬指标（方块搭接处叠着的面，#355）；货场的道具只打印（格栅、伪装网、栏杆自己的毛病，#357）
 // 机位：货场每种道具挑一个，四面各一近一远（远的用长焦，相当于开镜）；哨所是攻方从南边打主楼的 13 个位置。
 // 截图：tools/out/tests/decal-flicker/<地图>-plain.jpg / -marked.jpg（闪得最多的机位，闪的像素标红）
-// 用法（在仓库根目录）：node tools/tests/decal-flicker.mjs [--map yard|outpost]
+// 用法（在仓库根目录）：node tools/tests/decal-flicker.mjs [--map yard|outpost|depot]
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame, OUT, ROOT } from '../lib/game-page.mjs';
@@ -145,6 +145,7 @@ async function run(name, mapFile, { props, views, strictProp }) {
 }
 
 if (!only || only === 'yard') await run('yard', null, { props: ['centralPlatform', 'brickWall', 'truck', 'container'], strictProp: false });
+if (!only || only === 'depot') await run('depot', path.join(ROOT, 'maps/depot.json'), { props: ['centralPlatform'], strictProp: false });
 if (!only || only === 'outpost') await run('outpost', path.join(ROOT, 'maps/outpost.json'), { props: ['outpostBuilding'], views: OUTPOST_VIEWS, strictProp: true });
 check(problems.length === 0, '控制台没有报错', problems.slice(0, 3));
 console.log(kit.fails() ? '失败 ' + kit.fails() + ' 项' : '全部通过');

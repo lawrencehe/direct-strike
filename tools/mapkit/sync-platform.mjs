@@ -1,14 +1,16 @@
-// 把中央平台的碰撞（assets-src/maps/yard/props/central-platform/build.py 写出的 colliders.json）同步进 maps/yard.json 的 M1（#283）
-// 碰撞是按建模脚本里的尺寸算出来的，改了平台的形体重新跑 build.py，再跑这个，不要手改 yard.json 里 M1 的 colliders。
-// 用法（在仓库根目录）：node tools/mapkit/sync-platform.mjs
+// 把中央平台的碰撞（assets-src/maps/yard/props/central-platform/build.py 写出的 colliders.json）同步进对应地图的 M1（#283）
+// 碰撞是按建模脚本里的尺寸算出来的，改了平台的形体重新跑 build.py，再跑这个，不要手改地图里 M1 的 colliders。
+// 用法（在仓库根目录）：node tools/mapkit/sync-platform.mjs [depot]
 import fs from 'node:fs';
 
-const SRC = 'assets-src/maps/yard/props/central-platform/colliders.json';
-const MAP = 'maps/yard.json';
+const map = process.argv[2] || 'yard';
+if (!['yard', 'depot'].includes(map)) throw new Error('只支持 yard 或 depot');
+const SRC = `assets-src/maps/${map}/props/central-platform/colliders.json`;
+const MAP = `maps/${map}.json`;
 const cols = JSON.parse(fs.readFileSync(SRC, 'utf8'));
 const lines = fs.readFileSync(MAP, 'utf8').split('\n');
 const i = lines.findIndex((l) => l.includes('"id": "M1"'));
-if (i < 0) throw new Error('yard.json 里没有 M1');
+if (i < 0) throw new Error(MAP + ' 里没有 M1');
 let j = i;
 if (!/"colliders": \[\] \},?$/.test(lines[i])) {
   while (j < lines.length && !/^\s*\] \},?$/.test(lines[j])) j++;
