@@ -136,6 +136,8 @@ r = await p.evaluate(() => {
   const mgr = game.bots, fr = mgr.fireRay.bind(mgr);
   mgr.fireRay = () => { botShots++; };
   tick(2);   // 发现玩家、开始交火
+  // 固定上一帧在重置点以北 25 厘米，确保跨帧取样的错误稳定复现（#257）。
+  bot.pos.set(pl.position.x, 0, pl.position.z - 10.25); bot.syncModel(1 / 60);
   // 横移方向是随机的，2 秒里可能横移到 C4 的梯子边上撞住、甚至绕路（#180 在 Mac 上偶发失败）：
   // 挨打前把 NPC 放回原处、摆成"正在往右横移"，结果每次一样
   bot.pos.set(pl.position.x, 0, pl.position.z - 10); bot.updateBox();
@@ -143,15 +145,22 @@ r = await p.evaluate(() => {
   bot.vel.set(-1, 0, 0).multiplyScalar(Game.Config.bots.walkSpeed);   // 面朝南（玩家），右手边是西
   const before = botShots;
   const head = bot.model.bones.head;
-  const h0 = head ? head.getWorldPosition(new THREE.Vector3()) : null;
   // 子弹从玩家那边打过来：方向是玩家 → NPC
   const dir = bot.pos.clone().sub(pl.position).setY(0).normalize();
+  // #257：传送后上一帧的头位还在旧位置。只测同一帧中弹动作带来的位移，
+  // 排除位置重置、随机横移和跑步动画。没调用动作时保留 0，让原阈值报错。
+  const applyFlinch = bot.model.applyFlinch;
+  let lean = head ? 0 : null;
+  if (head) bot.model.applyFlinch = function (dt) {
+    const h0 = head.getWorldPosition(new THREE.Vector3());
+    applyFlinch.call(this, dt);
+    lean = +head.getWorldPosition(new THREE.Vector3()).sub(h0).dot(dir).toFixed(3);
+  };
   bot.takeDamage(34, { part: 'body', dir, point: bot.pos.clone().setY(1.2) });
   const stun0 = bot.stun;
   const p0 = bot.pos.clone();
   tick(0.06);
-  const h1 = head ? head.getWorldPosition(new THREE.Vector3()) : null;
-  const lean = h0 ? +h1.clone().sub(h0).dot(dir).toFixed(3) : null;
+  if (head) bot.model.applyFlinch = applyFlinch;
   tick(0.1);
   const during = { shots: botShots - before, moved: +bot.pos.distanceTo(p0).toFixed(3) };
   const at = botShots;

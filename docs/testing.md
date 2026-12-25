@@ -155,7 +155,7 @@ GitHub 的 Mac 怎么拆份、怎么触发、只用免费的，见 `tools.md` �
 - `real-sfx`：macOS 解码 mp3 的峰值略高（`mag-in`、`rack-forward` 1.07 / 1.11），峰值上限放到 1.15。
 - `mapkit`：要 Blender。astra 的 Blender 在容器里，只看得见 `~/blender/` 下的文件，读不到测试目录，`regress.sh` 在 astra 上自动跳过它；
   GitHub 的 Mac 和 Colab 上只在改了地图工具 / 地图相关文件时装 Blender 跑它（`tools.md`）；开发机和 Mac mini 上照常跑。
-- `hit-reaction`："NPC 头顺着子弹方向往后缩"在 astra 上偶尔失败一次（差 0.008），重跑通过，和 #180 在 Mac 上偶发的是同一处（横移方向随机）。
+- `hit-reaction`（#257、#384）：NPC 重置位置后，模型在下一次同步前仍在旧位置。测试把上一帧固定在重置点以北 25 厘米，在同一帧调用 `applyFlinch` 前后测头部沿弹道的位移，排除传送和走路动画。
 astra 上整套约 39 分钟（大多数一个 40 ~ 100 秒），只在 GitHub 和 Colab 都跑不成时用。
 
 | 脚本 | 测什么 |
