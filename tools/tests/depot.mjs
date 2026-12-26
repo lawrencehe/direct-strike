@@ -66,11 +66,24 @@ const result = await p.evaluate(() => {
   const ladder = objects.some(o => o.type === 'ladder' && o.x === -28);
   const ends = objects.filter(o => ['X143', 'X198'].includes(o.id)).map(o => o.size[1] - 3);
   let loaded = false;
-  game.scene.traverse(o => { if (o.userData.prop === 'depotBuilding') loaded = true; });
-  return { teams, loaded, east, west, covered, ascent, descent, stairs, doors, edges, flanks, lip, hole, ends, ladder, views, exposed: [...exposed].slice(0,12), assault: !!game.world.assault };
+  // 西楼的模型（#389）：配置里点名的 depot_ 材质都在模型里——墙、楼板、砖是平铺的底 + 顶点色，污渍相乘，贴片不写深度、不投影子；碰撞方块看不见
+  const G = Game.Config.graphics, mats = new Map(), mine = (n) => n.startsWith('depot_');
+  game.scene.traverse(o => { if (o.userData.prop === 'depotBuilding') { loaded = true; o.traverse(m => { if (m.isMesh) mats.set(m.material.name, { mat: m.material, vcol: !!m.geometry.attributes.color, shadow: m.castShadow }); }); } });
+  const art = {
+    tiled: Object.keys(G.tiled.materials).filter(mine).map(n => [n, mats.has(n) && !!mats.get(n).mat.userData.tiled && mats.get(n).vcol && !mats.get(n).mat.map]),
+    stains: G.stainMaterials.filter(mine).map(n => [n, mats.has(n) && !!mats.get(n).mat.userData.stain && !mats.get(n).shadow]),
+    marks: Object.keys(G.decals.materials).filter(mine).map(n => [n, mats.has(n) && !!mats.get(n).mat.userData.decal && !mats.get(n).mat.depthWrite && !mats.get(n).shadow]),
+    labels: Object.keys(G.labelMaterials).filter(mine).map(n => [n, mats.has(n) && !!mats.get(n).mat.userData.label]),
+    visibleBox: game.scene.children.filter(o => o.isMesh && o.geometry.type === 'BoxGeometry' && o.material.visible !== false && o.position.x > -28.1 && o.position.x < -13.9 && Math.abs(o.position.z) < 13.9 && o.position.y > 0.5).map(o => [o.name, o.material.name, ...o.position.toArray().map(v => +v.toFixed(1))]),
+  };
+  return { teams, loaded, art, east, west, covered, ascent, descent, stairs, doors, edges, flanks, lip, hole, ends, ladder, views, exposed: [...exposed].slice(0,12), assault: !!game.world.assault };
 });
 check(result.teams.filter(z => z > 18).length === 2 && result.teams.filter(z => z < -18).length === 2, '小队开局南北各两人', result.teams);
-check(result.loaded && !result.assault, '灰盒加载成功，使用普通南北对战规则');
+check(result.loaded && !result.assault, '西楼模型加载成功，使用普通南北对战规则');
+const art = result.art;
+check(art.tiled.length >= 4 && art.tiled.every(t => t[1]), '西楼的墙、楼板、砖是平铺的底 + 顶点色（#389）', art.tiled);
+check(art.stains.length && art.stains.every(t => t[1]) && art.marks.length >= 4 && art.marks.every(t => t[1]) && art.labels.length && art.labels.every(t => t[1]), '西楼的污渍相乘、不投影子，贴片不写深度，模板字用配置里的漆色', art);
+check(art.visibleBox.length === 0, '西楼的方块只管碰撞，不画出来', art.visibleBox.slice(0, 6));
 check(result.east[0] < 1.5 && Math.abs(result.east[1] - 1.4) < .01, '东梯能走上中央平台', result.east);
 check(result.west[0] > -3.2 && result.west[1] < .01, '西侧平地直抵台基，无残留台阶', result.west);
 check(result.covered, '平台西沿弹药箱挡住蹲姿视线，站立可对射');
@@ -106,6 +119,13 @@ await shot('east', [-6, 5.5, 2], [-14, 4, 0]);
 await shot('breach', [-21, 5.1, .4], [-14, 3.6, 0]);
 await shot('view', [-17.65, 4.6, 0], [0, 3, 0]);
 await shot('outer-stairs', [-22.2, 4.6, 12.9], [0, 2, 11]);
+// 西楼的表面（#389）：正面、北头、南外梯、后巷、一楼大厅、二楼
+await shot('front', [-3, 1.7, -5], [-14, 3.2, -1]);
+await shot('north', [-10, 1.7, -21], [-20, 3, -12]);
+await shot('south-stairs', [-30, 1.9, 19], [-23, 2.2, 13]);
+await shot('alley', [-31.3, 1.7, 9], [-28, 2.6, 0]);
+await shot('lobby', [-15.2, 1.6, 0.6], [-21, 1.5, 5]);
+await shot('upper', [-25, 4.6, -8], [-15, 4.4, 0]);
 check(!g.problems.length, '浏览器无报错', g.problems);
 await g.close();
 process.exit(kit.fails() ? 1 : 0);

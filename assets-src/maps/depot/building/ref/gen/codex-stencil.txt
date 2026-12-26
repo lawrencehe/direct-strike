@@ -1,0 +1,9 @@
+Generate ONE image with your built-in image generation tool and save it as stencil.png. Landscape 3:2 (for example 1536x1024).
+Subject: a sheet of spray-painted STENCIL markings, pure white paint on a pure flat black background (#000000). This becomes an alpha mask for a game texture: white = paint, black = no paint. Nothing else in the image.
+Layout, three rows, wide black gaps between everything, nothing touches anything else or the image edge:
+Row 1 (top, spanning most of the width): the text "DEPOT 2" in very large bold military stencil capitals (classic stencil font with the bridges/gaps in the letters).
+Row 2 (middle): two separate very large stencil capital letters far apart: "N" on the left, "S" on the right.
+Row 3 (bottom): a bold straight stencil arrow pointing right on the left, and the stencil text "EXIT" on the right.
+Look: real stencil spray paint on a rough wall, seen straight on: slightly uneven coverage, a little worn and chipped inside the letters with small specks missing, faint soft overspray at some edges. Keep the letters clearly readable and mostly solid white. No colour, no grey background texture, no drips longer than a few millimetres.
+Strict orthographic straight-on view, flat, no perspective, no shadows, no lighting, no border, no watermark, no other text.
+If you have no image generation tool, say so and stop; do not draw it with code.

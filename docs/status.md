@@ -7,10 +7,12 @@
 
 | | 版本 | 说明 |
 |---|---|---|
-| 线上 https://game.lightup.host | v1.36 | 从 `main` 部署（2026-12-26） |
-| `main` | v1.36 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
+| 线上 https://game.lightup.host | v1.37 | 从 `main` 部署（2026-12-26） |
+| `main` | v1.37 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
 
 ## 进行中
+
+- [仓储站西楼贴图 #389](https://github.com/lawrencehe/direct-strike/issues/389) 已上线，方案 C（白墙深蓝墙裙，负责人从四个方向里选的）：脏白墙 + 深蓝墙裙和腰线、黄漆门框和踏步线、炸开的破口、N / S / EXIT / DEPOT 2 模板字。真机的观感和帧率待确认。做法见 [地图文档](maps.md#depot-仓储站377)。
 
 - [仓储站 #386](https://github.com/lawrencehe/direct-strike/issues/386) 已上线，拆掉二楼破口两侧内墙，楼板向东延伸 1 米，南北外梯东端挡板降到肩高。
 

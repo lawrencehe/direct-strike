@@ -52,7 +52,25 @@ JAG = {
     157: [('a0', -27.7, -23.5, 'crack')],
 }
 PLASTER, CONCRETE, BRICK, ROOF, METAL, STEEL = 0, 1, 2, 3, 4, 5
-MATS = ['outpost_plaster', 'outpost_concrete', 'outpost_brick', 'outpost_roof', 'outpost_metal', 'outpost_steel']   # steel：刷了漆的钢板（铁门、铁柜），不平铺贴图，只有顶点色
+PREFIX = 'outpost'               # 材质名的前缀：游戏里按材质名换平铺贴图、分贴片的层（js/config.js）
+MAT_KEYS = ['plaster', 'concrete', 'brick', 'roof', 'metal', 'steel']   # steel：刷了漆的钢板（铁门、铁柜），不平铺贴图，只有顶点色
+FLOOR2 = 3.0                     # 二楼的地面高
+EAVES = (6.2, 3.8)               # 雨水印从哪往下淌：主楼的屋檐、别的墙头
+RAMP = (0.3, 0.6, 0.4)           # 楼梯护墙的一串方块：厚、每段长、每段比上一段高多少
+BAND = None                      # 外墙上一道和墙裙同色的腰线 (y0, y1)
+ACCENTS = []                     # 单独上色的面：[((x0, x1, y0, y1, z0, z1), COL 里的名字)]，面心落在范围里的整个面刷这个颜色（门框的黄漆、踏步的防滑线）
+EXTRA_CUTS = []                  # 分色线上多切的刀：[('x' | 'y' | 'z', 地图坐标)]
+DENSITY = 1.0                    # 污渍、破损贴片的数量乘多少
+STREAKS = ('streak-water',) * 5 + ('streak-dirt',) * 5 + ('streak-rust1', 'streak-rust2', 'streak-algae')     # 墙头往下淌的流痕：从这里面随机挑
+SCORCH_UP = 7                    # 窗口、门口上方烧过的黑印有几块
+CHIP_FADE = 0.45                 # 墙裙的漆一片一片褪成底下抹灰的颜色，褪多少
+BLAST_SCORCH = 16                # 每个炸点周围试着放几块熏黑的贴片
+AO_WELD = False                  # 烘出来的 AO 在同一个位置的顶点之间取最大的：两个方块平着拼在一起的缝上，各自的顶点 AO 不一样，墙面上会显出一条缝
+CEILING_PLASTER = False          # 天花板（楼板、屋面朝下的面）刷白：抹灰材质，不是裸水泥
+TEXDIR = os.path.join(HERE, 'ref', 'tex')          # decals.sh 从 codex 原图处理出来的两张图集
+SELECT = lambda o: o.get('type') in ('box', 'proxy') and o['id'].startswith('X') and int(o['id'][1:]) >= FIRST     # 地图里哪些方块归这个模型
+PREPARE = None                   # 方块读出来以后改一遍（合并、标记踏步）：PREPARE(boxes) → boxes
+EXTRA = None                     # 另外的物体（模板字）：EXTRA(rng) → [物体]
 # 顶点色（线性值，乘在平铺的贴图上）
 COL = {
     'white': (0.86, 0.82, 0.74), 'white_in': (0.74, 0.72, 0.67),       # 抹灰：外墙暖一点的灰白，屋里更灰
@@ -62,6 +80,11 @@ COL = {
     'brick': (0.82, 0.76, 0.72), 'roof': (0.85, 0.83, 0.80), 'metal': (0.10, 0.09, 0.08), 'rebar': (0.20, 0.11, 0.07),
     'steel': (0.075, 0.10, 0.07), 'rust': (0.13, 0.06, 0.03),          # 铁门、铁柜：深军绿的旧漆，底下和掉漆的地方是锈
 }
+# **别的楼共用这个脚本**（仓储站的西楼，#389）：BUILDING=<配置文件> 时在这里执行它，改上面这些量（读哪张地图、哪些方块、配色、断口……）。
+# 不给就是哨所，上面的值一个不变
+if os.environ.get('BUILDING'):
+    exec(compile(open(os.environ['BUILDING']).read(), os.environ['BUILDING'], 'exec'), globals())
+MATS = [PREFIX + '_' + k for k in MAT_KEYS]
 
 
 def P(x, y, z):
@@ -72,7 +95,7 @@ def P(x, y, z):
 def boxes():
     out = []
     for o in MAP['layout']['objects']:
-        if o.get('type') not in ('box', 'proxy') or not o['id'].startswith('X') or int(o['id'][1:]) < FIRST:
+        if not SELECT(o):
             continue
         (w, h, d), (x, y, z) = o['size'], o['pos']
         out.append({'n': int(o['id'][1:]), 'mat': o.get('material'), 'x0': x - w / 2, 'x1': x + w / 2, 'y0': y, 'y1': y + h, 'z0': z - d / 2, 'z1': z + d / 2})
@@ -80,6 +103,8 @@ def boxes():
 
 
 BOXES = boxes()
+if PREPARE:
+    BOXES = PREPARE(BOXES)
 SOLID = [b for b in BOXES if b['n'] not in RUBBLE and b['n'] not in FITTINGS]
 
 
@@ -89,11 +114,11 @@ def find_ramps():
     返回 [(方向 'z' | 'x', [方块…])]，方块按沿楼梯方向的坐标排"""
     runs = []
     for ax, th in (('z', 'x'), ('x', 'z')):               # ax：顺着哪个轴走；th：薄的那个轴
-        cand = [b for b in SOLID if b['mat'] == 'concrete' and abs(b[th + '1'] - b[th + '0'] - 0.3) < 1e-3 and abs(b[ax + '1'] - b[ax + '0'] - 0.6) < 1e-3 and b['y0'] == 0]
+        cand = [b for b in SOLID if b['mat'] == 'concrete' and abs(b[th + '1'] - b[th + '0'] - RAMP[0]) < 1e-3 and abs(b[ax + '1'] - b[ax + '0'] - RAMP[1]) < 1e-3 and b['y0'] == 0]
         cand.sort(key=lambda b: (b[th + '0'], b[ax + '0']))
         cur = []
         for b in cand + [None]:
-            if b and cur and abs(b[th + '0'] - cur[-1][th + '0']) < 1e-3 and abs(b[ax + '0'] - cur[-1][ax + '1']) < 1e-3 and abs(abs(b['y1'] - cur[-1]['y1']) - 0.4) < 1e-3:
+            if b and cur and abs(b[th + '0'] - cur[-1][th + '0']) < 1e-3 and abs(b[ax + '0'] - cur[-1][ax + '1']) < 1e-3 and abs(abs(b['y1'] - cur[-1]['y1']) - RAMP[2]) < 1e-3:
                 cur.append(b)
             else:
                 if len(cur) >= 3:
@@ -117,6 +142,8 @@ def inside_any(x, y, z, skip=None, eps=1e-4):
 
 def gen_jag(lo, hi, style, rng):
     """断口的形状：[(沿边的位置, 往外偏多少)]，按位置从小到大。正的往洞里伸，负的往墙里缩"""
+    if isinstance(style, list):               # 现成的形状（配置里算好的：断口不是一条直边，照着一串方块的头走）
+        return style
     pts = [(lo, 0.0)]
     t = lo
     if style == 'brick':                      # 竖着的断口：每一两皮砖（7.5 厘米）往里往外错半块砖
@@ -187,7 +214,7 @@ def jag_box(bm, b, specs, rng):
     face_mat = CONCRETE if slab or b['mat'] != 'concrete' else PLASTER
     made = []
     for ring in (lo_ring, hi_ring):
-        f = bm.faces.new(ring); f.material_index = face_mat; made.append(f)
+        f = bm.faces.new(ring); f.material_index = PLASTER if (slab and CEILING_PLASTER and ring is lo_ring) else face_mat; made.append(f)
     n = len(loop)
     for i in range(n):
         j = (i + 1) % n
@@ -202,7 +229,27 @@ def jag_box(bm, b, specs, rng):
     return made
 
 
+def step_box(bm, b):
+    """一级踏步（PREPARE 标的 b['step'] = (沿哪个轴上楼, '0' | '1' 哪一头是踏步的前沿)）：顶面在前沿 5 厘米处分成两块，前面那条刷防滑线"""
+    ax, side = b['step']
+    th = 'z' if ax == 'x' else 'x'
+    r0, r1 = (b[ax + '0'], b[ax + '1']) if side == '0' else (b[ax + '1'], b[ax + '0'])
+    rn = r0 + (0.05 if side == '0' else -0.05)
+    prof = [(r0, b['y0']), (r1, b['y0']), (r1, b['y1']), (rn, b['y1']), (r0, b['y1'])]
+    pt = (lambda r, y, t: P(r, y, t)) if ax == 'x' else (lambda r, y, t: P(t, y, r))
+    lo = [bm.verts.new(pt(r, y, b[th + '0'])) for r, y in prof]; hi = [bm.verts.new(pt(r, y, b[th + '1'])) for r, y in prof]
+    made = [bm.faces.new(lo), bm.faces.new(hi)]
+    for i in range(5):
+        j = (i + 1) % 5
+        made.append(bm.faces.new((lo[i], lo[j], hi[j], hi[i])))
+    for i, f in enumerate(made):
+        f.material_index = PLASTER if i == 3 else CONCRETE       # made[3]：踏步背面（最后一级才露得出来，是楼梯底下那堵墙），抹灰
+    return made
+
+
 def plain_box(bm, b):
+    if b.get('step'):
+        return step_box(bm, b)
     v = [bm.verts.new(P(x, y, z)) for y in (b['y0'], b['y1']) for z in (b['z0'], b['z1']) for x in (b['x0'], b['x1'])]
     quads = {'-y': (0, 1, 3, 2), '+y': (4, 6, 7, 5), '-z': (0, 4, 5, 1), '+z': (2, 3, 7, 6), '-x': (0, 2, 6, 4), '+x': (1, 5, 7, 3)}
     made = []
@@ -210,6 +257,8 @@ def plain_box(bm, b):
         f = bm.faces.new([v[i] for i in idx])
         if b['n'] in ROOFS:
             f.material_index = ROOF
+        elif CEILING_PLASTER and k == '-y' and b['y0'] > 0.5:
+            f.material_index = PLASTER
         elif b['mat'] != 'concrete':
             f.material_index = CONCRETE
         else:
@@ -285,7 +334,7 @@ def build_shell(rng):
         th = 'x' if ax == 'z' else 'z'
         pt = (lambda t, y, u: P(t, y, u)) if ax == 'z' else (lambda t, y, u: P(u, y, t))      # t：薄的那个轴上的坐标，u：沿楼梯的坐标
         up = 1 if z['y1'] > a['y1'] else -1
-        ya, yz = a['y1'] - 0.2 * up, z['y1'] + 0.2 * up
+        ya, yz = a['y1'] - RAMP[2] / 2 * up, z['y1'] + RAMP[2] / 2 * up
         prof = [(a[ax + '0'], 0.0), (z[ax + '1'], 0.0), (z[ax + '1'], yz), (a[ax + '0'], ya)]
         lo = [bm.verts.new(pt(a[th + '0'], y, u)) for u, y in prof]; hi = [bm.verts.new(pt(a[th + '1'], y, u)) for u, y in prof]
         for ring in (lo, hi):
@@ -335,8 +384,11 @@ def build_shell(rng):
         k = math.floor(lo / GRID) + 1
         while k * GRID < hi - 1e-4:
             cuts.append((Vector(no) * (k * GRID), no)); k += 1
-    for z in [DADO, 3.0 + DADO] + [GRID * k for k in range(1, int(max(zs) / GRID) + 1)]:
+    for z in [DADO, FLOOR2 + DADO] + [GRID * k for k in range(1, int(max(zs) / GRID) + 1)]:
         cuts.append((Vector((0, 0, z)), (0, 0, 1)))
+    for ax, v in EXTRA_CUTS:
+        no = {'x': (1, 0, 0), 'y': (0, 0, 1), 'z': (0, 1, 0)}[ax]
+        cuts.append((Vector(no) * (v if ax != 'z' else -v), no))
     top = max(zs) - 0.01
     for co, no in cuts:
         fs = [f for f in bm.faces if not (f.normal.z > 0.9 and f.calc_center_median().z > top)]     # 屋顶的顶面没人看得到，不切
@@ -374,10 +426,11 @@ def build_patches(rng, shell_bvh):
             outer, inner = [], []
             for t, off in br['jag']:
                 d = 0.26 + 0.42 * nz(t)
+                back = (off - d) if isinstance(br['style'], list) else -d      # 现成形状的断口离直边很远：露砖的宽度从断口算起
                 if br['edge'][0] == 'b':
-                    outer.append(M(t, br['fixed'] + br['sign'] * off, c)); inner.append(M(t, br['fixed'] - br['sign'] * d, c))
+                    outer.append(M(t, br['fixed'] + br['sign'] * off, c)); inner.append(M(t, br['fixed'] + br['sign'] * back, c))
                 else:
-                    outer.append(M(br['fixed'] + br['sign'] * off, t, c)); inner.append(M(br['fixed'] - br['sign'] * d, t, c))
+                    outer.append(M(br['fixed'] + br['sign'] * off, t, c)); inner.append(M(br['fixed'] + br['sign'] * back, t, c))
             vo = [bm.verts.new(p) for p in outer]; vi = [bm.verts.new(p) for p in inner]
             for i in range(len(vo) - 1):
                 if (outer[i] - outer[i + 1]).length < 1e-6 and (inner[i] - inner[i + 1]).length < 1e-6:
@@ -401,7 +454,6 @@ def build_patches(rng, shell_bvh):
 
 
 # ---------- 贴片：污渍（相乘）和破损（按透明度裁） ----------
-TEXDIR = os.path.join(HERE, 'ref', 'tex')          # decals.sh 从 codex 原图处理出来的两张图集
 STAINS = json.load(open(os.path.join(TEXDIR, 'stain-atlas.json')))
 DECALS = json.load(open(os.path.join(TEXDIR, 'decal-atlas.json')))
 PPM = 850.0                                        # 破损贴片原图每米多少像素（按图里砖的大小量的：一皮砖 7.5 厘米）
@@ -481,14 +533,20 @@ class Sheet:
         bm.to_mesh(me); bm.free()
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.scene.collection.objects.link(ob)
-        mat = bpy.data.materials.new('outpost_' + self.name)
+        mat = bpy.data.materials.new(PREFIX + '_' + self.name)
         N = lib.Nodes(mat)
         out = N.n('ShaderNodeOutputMaterial'); bs = N.n('ShaderNodeBsdfPrincipled')
         N.link(bs.outputs[0], out.inputs['Surface'])
         t = N.image(tex, ext='EXTEND')
         N.link(t.outputs['Color'], bs.inputs['Base Color'])
         bs.inputs['Roughness'].default_value = 0.9
-        if mask:                                          # 按透明度裁（边是硬的，照常投影子）：四舍五入后导出成 alphaMode MASK
+        if mask == 'blend':                               # 模板字：图只管哪里有漆（透明度），漆的颜色游戏里给（graphics.labelMaterials）
+            N.link(t.outputs['Alpha'], bs.inputs['Alpha'])
+            try:
+                mat.blend_method = 'BLEND'
+            except Exception:
+                pass
+        elif mask:                                        # 按透明度裁（边是硬的，照常投影子）：四舍五入后导出成 alphaMode MASK
             N.link(N.math('ROUND', t.outputs['Alpha']), bs.inputs['Alpha'])
             try:
                 mat.blend_method = 'CLIP'; mat.alpha_threshold = 0.5
@@ -505,30 +563,31 @@ def build_stains(rng):
     walls = [b for b in SOLID if b['mat'] == 'concrete' and max(b['x1'] - b['x0'], b['z1'] - b['z0']) >= 1.0 and b['n'] not in RAMP_IDS
              and min(b['x1'] - b['x0'], b['z1'] - b['z0']) < 1.0]      # 柱子（两个方向都粗，#353）不放大片的污渍：一张图盖满整面，看着像换了材质
     tall = [b for b in walls if b['y1'] - b['y0'] >= 2.5]
-    for k in range(60):                                   # 墙头往下淌的雨水、脏水，偶尔一道锈水
-        key = rng.choice(('streak-water',) * 5 + ('streak-dirt',) * 5 + ('streak-rust1', 'streak-rust2', 'streak-algae'))
+    for k in range(int(60 * DENSITY)):                    # 墙头往下淌的雨水、脏水，偶尔一道锈水
+        key = rng.choice(STREAKS)
         w = rng.uniform(0.9, 1.9) * (0.45 if 'rust' in key else 1.0)
         S.put(key, wall_spot(rng, tall, w, rng.uniform(1.8, 3.1), top=True, inner=False), 0.0015)
-    for k in range(34):                                   # 墙根：返潮长霉（图的下沿贴地）、脏水印
+    for k in range(int(34 * DENSITY)):                    # 墙根：返潮长霉（图的下沿贴地）、脏水印
         fl = rng.choice((0.0, 0.0, 0.0, 3.0))
         w = rng.uniform(1.0, 2.0)
         S.put(rng.choice(('blotch-damp', 'blotch-damp', 'blotch-grime')), wall_spot(rng, walls, w, w * rng.uniform(0.5, 0.8), ymin=fl, ymax=fl + 0.02 + w * 0.8, inner=(True if fl else None)), 0.0015)
     for c, r0, r1 in BLASTS:                              # 炸点周围：大片的熏黑
-        for k in range(16):
+        for k in range(BLAST_SCORCH):
             w = rng.uniform(1.6, 3.2)
             S.put(rng.choice(('scorch-haze', 'scorch-burst', 'scorch-burst', 'scorch-up', 'scorch-plume')), wall_spot(rng, walls, w, w * rng.uniform(0.8, 1.1), near=(c, r1 + 0.8)), 0.0015 + 0.0002 * (k % 4))
-    for k in range(7):                                    # 一楼几个窗口、门口上方烧过的黑印（往上散开）
+    for k in range(SCORCH_UP):                            # 一楼几个窗口、门口上方烧过的黑印（往上散开）
         w = rng.uniform(1.4, 2.4)
         S.put('scorch-up', wall_spot(rng, tall, w, w, ymin=1.6, ymax=4.6, inner=False), 0.0017)
     return S.finish(os.path.join(TEXDIR, 'stain-atlas.webp'), False)
 
 
-def build_decals(rng, patch):
-    """破损（按透明度裁的图）：抹灰剥落露出砖、墙裙掉漆、抹灰上的弹坑。互相不搭接，也不压在断口周围露砖的面片（patch）上"""
+def build_decals(rng, patch, extra=()):
+    """破损（按透明度裁的图）：抹灰剥落露出砖、墙裙掉漆、抹灰上的弹坑。互相不搭接，也不压在断口周围露砖的面片（patch）、模板字（extra）上"""
     avoid = []
-    for poly in patch.data.polygons:
-        vs = [patch.data.vertices[i].co for i in poly.vertices]
-        avoid.append(([min(v[i] for v in vs) - 0.02 for i in range(3)], [max(v[i] for v in vs) + 0.02 for i in range(3)]))
+    for ob, pad in [(patch, 0.02)] + [(o, 0.08) for o in extra]:
+        for poly in ob.data.polygons:
+            vs = [ob.data.vertices[i].co for i in poly.vertices]
+            avoid.append(([min(v[i] for v in vs) - pad for i in range(3)], [max(v[i] for v in vs) + pad for i in range(3)]))
     D = Sheet('decal', DECALS, solo=True, avoid=avoid)
     OFF = 0.004                                           # 离墙 4 毫米，都在一层（污渍 1.5 毫米在它下面）
 
@@ -543,7 +602,7 @@ def build_decals(rng, patch):
         s = rng.uniform(lo, hi)
         return DECALS[key][2] / PPM * s, DECALS[key][3] / PPM * s
 
-    for i in range(64):                                   # 抹灰剥落露砖：外墙多、屋里少；peel-4 是墙根的（下沿贴地）
+    for i in range(int(64 * DENSITY)):                                   # 抹灰剥落露砖：外墙多、屋里少；peel-4 是墙根的（下沿贴地）
         key = rng.choice(('peel-1', 'peel-1', 'peel-2', 'peel-3', 'peel-3', 'peel-4'))
         w, h = size(key, 1.0, 1.45)
         inner = rng.random() < 0.3
@@ -552,7 +611,7 @@ def build_decals(rng, patch):
             put(key, lambda: wall_spot(rng, walls, w, h, ymin=fl, ymax=fl + h + 0.03, inner=(True if fl else inner)))
         else:
             put(key, lambda: wall_spot(rng, walls, w, h, ymin=0.25, inner=inner))
-    for i in range(56):                                   # 墙裙掉漆：只在墙裙的高度里（chip-4 是墙根返潮起皮的，下沿贴地）
+    for i in range(int(56 * DENSITY)):                    # 墙裙掉漆：只在墙裙的高度里（chip-4 是墙根返潮起皮的，下沿贴地）
         key = rng.choice(('chip-1', 'chip-2', 'chip-2', 'chip-3', 'chip-3', 'chip-4', 'chip-4'))
         w, h = size(key, 1.1, 1.7)
         if h > DADO - 0.08:
@@ -563,7 +622,7 @@ def build_decals(rng, patch):
             put(key, lambda: wall_spot(rng, walls, w, h, ymin=fl, ymax=fl + h + 0.02, inner=inn))
         else:
             put(key, lambda: wall_spot(rng, walls, w, h, ymin=fl + 0.04, ymax=fl + DADO - 0.02, inner=inn))
-    for i in range(52):                                   # 弹坑：人站着的高度多，外墙多
+    for i in range(int(52 * DENSITY)):                    # 弹坑：人站着的高度多，外墙多
         key = rng.choice(('impact-1', 'impact-1', 'impact-2', 'impact-3', 'impact-4', 'impact-4'))
         w, h = size(key, 0.9, 1.25)
         fl = 3.0 if rng.random() < 0.25 else 0.0
@@ -753,6 +812,12 @@ def bake_ao(ob, hide=()):
     bpy.data.objects.remove(gp)
     vals = [ao.data[i].color[0] for i in range(len(me.vertices))]
     me.color_attributes.remove(me.color_attributes['ao'])
+    if AO_WELD:
+        best = {}
+        keys = [tuple(round(c, 3) for c in v.co) for v in me.vertices]
+        for k, a in zip(keys, vals):
+            best[k] = max(best.get(k, 0.0), a)
+        vals = [best[k] for k in keys]
     return vals
 
 
@@ -766,28 +831,33 @@ def paint(ob, ao=None, kind='shell'):
         mat = poly.material_index
         inner = in_house(fc + n * 0.25) and in_house(fc)
         ext_house = in_house(fc - n * 0.25) and not inner            # 主楼的外墙面
-        fy = fc.y - (3.0 if (inner and fc.y > 3.0) else 0.0)         # 离这一层地面多高
+        fy = fc.y - (FLOOR2 if (inner and fc.y > FLOOR2) else 0.0)   # 离这一层地面多高
+        accent = next((k for (x0, x1, y0, y1, z0, z1), k in ACCENTS if x0 < fc.x < x1 and y0 < fc.y < y1 and z0 < fc.z < z1), None)
         for li in poly.loop_indices:
             vi = me.loops[li].vertex_index
             p = to_map(me.vertices[vi].co)
             a = 1.0 if ao is None else 0.55 + 0.45 * min(1.0, ao[vi] * 1.3)
             big = 1 + 0.20 * noise.noise(p * 0.33) + 0.10 * noise.noise(p * 0.9 + Vector((1, 6, 3))); small = 1 + 0.08 * noise.noise(p * 2.6 + Vector((5, 2, 8)))
             grime = sm(0.05, 0.55, noise.noise(p * 0.6 + Vector((9, 1, 5))))                     # 一片一片发黄发脏
-            py = p.y - (3.0 if (inner and fc.y > 3.0) else 0.0)
+            py = p.y - (FLOOR2 if (inner and fc.y > FLOOR2) else 0.0)
             if kind == 'patch':
                 c = Vector(COL['brick']) * big * (0.9 + 0.1 * small)
+            elif accent and mat in (PLASTER, CONCRETE):                                            # 黄漆：旧了、蹭掉了一些，墙根一样返潮
+                c = Vector(COL[accent]) * big * small
+                c = c.lerp(Vector(COL['concrete']) * 0.8, 0.5 * sm(0.35, 0.7, 0.5 + 0.5 * noise.noise(p * 3.1 + Vector((2, 7, 5)))))
+                c = c.lerp(Vector(COL['damp']), 0.5 * max(0.0, 1 - sm(0.03, 0.4, py)) if mat == PLASTER else 0.0)
             elif mat == PLASTER:
-                if fy < DADO and abs(n.y) < 0.5:
+                if (fy < DADO or (BAND and not inner and BAND[0] < fc.y < BAND[1])) and abs(n.y) < 0.5:
                     c = Vector(COL['green_in' if inner else 'green']) * big * small
                     chip = sm(0.25, 0.6, 0.5 + 0.5 * noise.noise(p * 1.7 + Vector((11, 4, 2))))      # 漆掉了的地方发白
-                    c = c.lerp(Vector(COL['white_in' if inner else 'white']) * 0.8, 0.45 * chip)
+                    c = c.lerp(Vector(COL['white_in' if inner else 'white']) * 0.8, CHIP_FADE * chip)
                 else:
                     c = Vector(COL['white_in' if inner else 'white']) * big * small
                 c = c.lerp(Vector(COL['grime']) * big, (0.30 if inner else 0.42) * grime)
                 low = (1 - sm(0.03, 0.55, py)) * (0.7 + 0.3 * noise.noise(p * 1.7 + Vector((7, 3, 1))))
                 c = c.lerp(Vector(COL['damp']), 0.7 * max(0.0, low))
                 if not inner and abs(n.y) < 0.5:                                                   # 屋檐 / 墙头下面的雨水印：一道一道往下淌
-                    top = 6.2 if ext_house else 3.8
+                    top = EAVES[0] if ext_house else EAVES[1]
                     streak = 0.5 + 0.5 * noise.noise(Vector((p.x * 2.3, 0.0, p.z * 2.3)))
                     c = c.lerp(Vector(COL['rain']), 0.55 * sm(top - 1.3 - 0.9 * streak, top, p.y) * (0.35 + 0.65 * streak))
             elif mat == CONCRETE:
@@ -840,21 +910,24 @@ def main():
     for o in (shell, patch, debris):
         print('PART', o.name, tris(o), 'tris', flush=True)
     # 粗糙度故意各不一样：glb 压缩（tools/glb.mjs optimize）会把参数完全相同的材质合并成一个，材质名就丢了，游戏里按名字换平铺贴图
-    ROUGH = {'outpost_plaster': 0.93, 'outpost_concrete': 0.90, 'outpost_brick': 0.87, 'outpost_roof': 0.6, 'outpost_metal': 0.55, 'outpost_steel': 0.68}
-    mats = [material(n, rough=ROUGH[n], metal=1.0 if n == 'outpost_metal' else 0.0) for n in MATS]
+    ROUGH = {'plaster': 0.93, 'concrete': 0.90, 'brick': 0.87, 'roof': 0.6, 'metal': 0.55, 'steel': 0.68}
+    mats = [material(PREFIX + '_' + k, rough=ROUGH[k], metal=1.0 if k == 'metal' else 0.0) for k in MAT_KEYS]
     for o in (shell, debris):
         for m in mats:
             o.data.materials.append(m)
-    patch.data.materials.append(material('outpost_brick_patch', rough=0.84))
-    stain, decal = build_stains(rng), build_decals(rng, patch)
+    patch.data.materials.append(material(PREFIX + '_brick_patch', rough=0.84))
+    extra = EXTRA(rng) if EXTRA else []
+    stain, decal = build_stains(rng), build_decals(rng, patch, extra)
     for o in (stain, decal):
         print('PART', o.name, tris(o), 'tris', flush=True)
     ao = None if GEO else bake_ao(shell, hide=(patch, stain, decal, debris))
     paint(shell, ao)
     paint(patch, None, 'patch')
     paint(debris, None, 'debris')
-    lib.export_glb([shell, patch, debris, stain, decal], OUT, vcol=True)
-    print('PART total', sum(tris(o) for o in (shell, patch, debris, stain, decal)), 'tris')
+    for o in extra:
+        print('PART', o.name, tris(o), 'tris', flush=True)
+    lib.export_glb([shell, patch, debris, stain, decal] + extra, OUT, vcol=True)
+    print('PART total', sum(tris(o) for o in [shell, patch, debris, stain, decal] + extra), 'tris')
     print('WROTE', OUT)
 
 

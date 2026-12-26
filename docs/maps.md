@@ -384,7 +384,7 @@ S8、S9 往墙边挪了半米，离集装箱留出 1 米：出生点周围 0.6 �
 - **NPC 的点**：守位（`role: guard`）一楼 5 个、二楼 5 个，在窗后、门内、楼梯口、二楼通外楼梯的门洞里、西南角坑的东沿和北沿（N50、N52，NPC 站上去一样全身暴露）；入口（`role: entry`）5 个：正门、西门、北门的门内、东侧外楼梯的平台（`y: 3`）、豁口的墙头（`y: 4.5`）；走廊路点（`role: approach`，再写 `lane: 'west' | 'east'` 是哪条走廊，#333）每条走廊南口、北口里面各一个，攻方去同侧的入口时按顺序穿过去。`assault.hold` 是楼加外楼梯再放宽 1 ~ 2 米。逻辑见 `architecture.md` 的"攻守地图"。
 
 **主楼的模型**（#340，方案 A"军绿墙裙的旧军用仓库"，负责人从 codex 出的四个方向里选的，参考图和记录在 `assets-src/maps/outpost/ref/gen/`）：
-- **形体读地图**：`assets-src/maps/outpost/building/build.py` 读 `maps/outpost.json` 里 X70 以后的方块，生成主楼、外楼梯和两条走廊的模型（`assets/maps/outpost/props/outpost-building.glb`，地图里是 M2，原点在地图原点）。
+- **形体读地图**：`assets-src/maps/outpost/building/build.py` 读 `maps/outpost.json` 里 X70 以后的方块，生成主楼、外楼梯和两条走廊的模型（`assets/maps/outpost/props/outpost-building.glb`，地图里是 M2，原点在地图原点）。这个脚本仓储站的西楼也在用（`BUILDING=<配置文件>` 时由配置改开头的那些量，#389）：改它以后两栋楼都要重建、都要查，不给配置时哨所的输出不该变。
   **改了方块要重跑 `assets-src/maps/outpost/build.sh`**（约 15 秒），不然看到的和撞到的对不上。埋在别的方块里的面、贴地的面不生成。
 - **表面是"大平面"那套**（`performance.md`）：墙是平铺的抹灰（Poly Haven plastered_wall，2 米一铺）、楼板楼梯是平铺的水泥、断口是平铺的砖、走廊顶是平铺的波纹铁皮（`config.js` 的 `graphics.tiled`）；
   颜色全在顶点色里——上半截灰白、下半截 1.2 米军绿墙裙（屋里每层都有），发黄的脏块、墙根返潮、屋檐下的雨水印、炸点周围的熏黑、AO。顶点色记在面角上（不是顶点上），墙裙那条线才是清楚的。
@@ -465,7 +465,16 @@ S8、S9 往墙边挪了半米，离集装箱留出 1 米：出生点周围 0.6 �
 - 二楼东墙仅中央有破口。洞口两侧没有伸进室内的墙，站立视线处宽 2.4 米，上部最宽 4.26 米，残墙高 1.1 米，墙体止于东立面。楼板从东墙内侧向西缺 3 米，限制射手前探，踩空会掉回一楼。两端的楼板和东墙完整，一楼两个侧窗保留（#384、#386）。
 - 试玩重点是南北抢楼时间、两人同时架枪后地面绕行空间、楼下反攻机会。若视野太强，先收窄豁口或抬高残墙，保留上楼路线。
 
-主楼模型 M2 由 `blender -b -P assets-src/maps/depot/build.py` 从 X 系列碰撞体生成。主楼共 1644 个三角面，无贴图。脚本同时导出 [单文件试玩版](../assets-src/maps/depot/depot-play.json)，可在设置 → 开发者 → 载入地图文件中使用。单文件版沿用货场材质，中央平台按碰撞方块显示，省略网棚等细节，楼梯、弹药箱和出生点与分支版一致。改楼后重新导出，跑 `tools/run.sh node tools/tests/depot.mjs` 检查上楼、掉落和视野。截图里的 depot-preview.png 缩到 640 × 360 作为首页预览。
+**西楼的表面**（#389，方案 C"白墙深蓝墙裙的货运站"，负责人从四个方向的参考图里选的，参考图的记录在 `assets-src/maps/depot/ref/gen/`）：
+
+- **形体读地图**：西楼模型 M2（`assets/maps/depot/props/depot-building.glb`，约 1.7 万三角面、0.8 MB）由 `assets-src/maps/depot/build.sh` 照 `maps/depot.json` 里 `model` 是 `depotBuilding` 的方块生成，碰撞还是那些方块。改了楼的布局重跑一遍。
+- **和哨所主楼共用建模脚本**：`assets-src/maps/outpost/building/build.py`，这栋楼的不同之处都在 `assets-src/maps/depot/building/config.py`（脚本开头的那些量由它改）。做法一样：平铺的抹灰 / 水泥 / 砖 + 顶点色做旧 + 贴片，抹灰贴图用哨所目录里的（`surfaces` 的 `plaster`，`dir: outpost`），仓储站只多下载模型。
+- **配色**：脏白墙；墙裙（每层 1.2 米）和外墙楼层线上的一道腰线是褪色的深蓝；正门门框、每级踏步的前沿是旧黄漆；天花板刷白（裸水泥的天花板在游戏里很暗，屋里要亮、看人清楚）；屋檐下淌锈水，不放青苔和零散的黑印，熏黑只在破口周围。贴片比哨所少一半，白墙上密了显脏。
+- **破口是炸开的**：地图里二楼东墙的破口是一皮一皮的方块，模型里每边合成一块墙，断口照着方块的头走、按砖一皮（7.5 厘米）错开，离方块不超过 0.11 米；周围抹灰崩掉露砖、熏黑；下沿的残墙墙头高高低低；里面楼板缺口的边是碎的、伸着钢筋。南北外梯的护墙合成斜墙。
+- **模板字帮着认方向**（贴片的"漆"那一层，材质 `depot_stencil`，漆色在 `config.js` 的 `graphics.labelMaterials`）：楼南北对称，在里面分不清朝向，所以北半边的墙和柱子喷 N、南半边喷 S（端墙和西墙外面、一楼承重柱和后厅隔墙、二楼东西墙里面），四个门里面的门楣上喷 EXIT，东立面二楼喷 DEPOT 2。破损贴片不压在字上。
+- 贴片的图：`building/decals.sh`。剥落露砖、弹坑、熏黑、流痕和哨所是同一批原图，深蓝墙裙掉漆和模板字是 codex 另出的（`building/ref/gen/`）。
+
+[单文件试玩版](../assets-src/maps/depot/depot-play.json) 由 `blender -b -P assets-src/maps/depot/build.py` 导出，可在设置 → 开发者 → 载入地图文件中使用。单文件版沿用货场材质，西楼和中央平台按碰撞方块显示，省略网棚等细节，楼梯、弹药箱和出生点与分支版一致。改楼后重跑 `build.sh` 和 `build.py`，再跑 `tools/run.sh node tools/tests/depot.mjs` 检查上楼、掉落、视野和模型的材质，并跑贴片闪烁专项测试（`testing.md`）。截图里的 depot-preview.png 缩到 640 × 360 作为首页预览。
 
 ## 注意事项
 

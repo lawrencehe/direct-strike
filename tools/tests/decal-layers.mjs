@@ -50,7 +50,7 @@ const L = await p.evaluate(() => {
       key0 = key; d0 = d; f.tris++;
     }
   });
-  const here = Object.keys(D.materials).filter((n) => !n.startsWith('outpost_'));   // outpost_ 开头的是哨所自己的模型，由 tools/tests/outpost.mjs 查
+  const here = Object.keys(D.materials).filter((n) => !/^(outpost|depot)_/.test(n));   // outpost_、depot_ 开头的是哨所、仓储站自己的模型，由 tools/tests/outpost.mjs、depot.mjs 查
   return {
     order: D.order, found, missing: here.filter((n) => !found[n]),
     holes: [game.effects.holes.renderOrder, game.effects.holeMat.depthWrite, game.effects.holeMat.polygonOffsetFactor],
