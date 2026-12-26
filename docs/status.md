@@ -21,6 +21,8 @@ Claude 在做的 issue 看标签 `Claude处理中` / `等你回复` / `待验收
 
 ## 开发环境
 
+所有 AI 助手均须禁用项目自动记忆。Claude Code 和 Codex 的本机私人配置说明分别存放，见[文档规约](conventions.md#文档规约)（#256）。
+
 - 开发机（GCP 新加坡，4 核 16G，无 GPU）是主力，写代码、部署；浏览器验证和测试放执行机，默认用哪台写在 `tools/runners.conf`（#271，`tools.md` 的"执行机怎么选"）：
   verify、截图、单个测试在 astra（负责人的新加坡机器，4 核 ARM 24G，无 GPU，`tools/run.sh`，verify 约 1 分钟，#158）；
   全套回归测试和比帧率在 GitHub 托管的 macOS（虚拟 M1，有 Metal 虚拟 GPU，公开仓库免费，#284）：`tools/regress.sh` 拆几份同时跑约 6 分钟，`tools/fps.sh` 两边交替量约 4 分钟、误差约 ±3%；
