@@ -112,9 +112,9 @@ GitHub 的 Mac 怎么拆份、怎么触发、只用免费的，见 `tools.md` �
 
 | 测试 | 查什么 | 怎么跑 |
 |---|---|---|
-| `tools/tests/decal-geometry.mjs` | 不开游戏，扫 `assets/maps/*/props/` 里所有模型：名字像贴片的材质都登记在 `graphics.decals.materials` 里；贴片离底下的模型面 0.8 毫米以上（坐标被量化就会失败）；哨所主楼的墙、楼板没有两层面叠在同一个平面上 | `node tools/tests/decal-geometry.mjs`，几秒，开发机上直接跑 |
+| `tools/tests/decal-geometry.mjs` | 不开游戏，扫 `assets/maps/*/props/` 里所有模型：名字像贴片的材质都登记在 `graphics.decals.materials` 里；贴片离底下的模型面 0.8 毫米以上（坐标被量化就会失败）；哨所主楼、仓储站西楼的墙、楼板没有两层面叠在同一个平面上 | `node tools/tests/decal-geometry.mjs`，几秒，开发机上直接跑 |
 | `tools/tests/decal-layers.mjs` | 开游戏查规矩：登记的贴片都不写深度、进半透明那一批、同一个深度偏移、`renderOrder` 是自己那一层的、不投影子；层的顺序 污渍 < 漆 < 破损 < 弹孔 < 0；同一个物体里的贴片三角面按离墙远近排好；朝污渍、破损贴片开枪照样留弹孔；中央平台的标记贴片不被污渍盖住 | `tools/run.sh node tools/tests/decal-layers.mjs`，astra 上约 3 分钟 |
-| `tools/tests/decal-flicker.mjs` | 画出来查：固定机位把近裁剪面挪千分之几再画——画面上东西的位置不变，只有深度缓冲换了一种取整，成片变了的像素就是在抢深度。仓储站的单梯平台（#384）和货场的中央平台、砖墙、卡车、集装箱四面各一近一远（远的开镜），哨所主楼是攻方从南边的 13 个机位。贴片上的像素是硬指标（每个机位不超过 25 个；底下的模型面自己在闪、透过贴片看到的不算）；道具本体的，主楼是硬指标，货场的只打印（#357） | `tools/run.sh --on gh node tools/tests/decal-flicker.mjs [--map yard\|outpost\|depot]`，优先用免费的 GitHub Mac |
+| `tools/tests/decal-flicker.mjs` | 画出来查：固定机位把近裁剪面挪千分之几再画——画面上东西的位置不变，只有深度缓冲换了一种取整，成片变了的像素就是在抢深度。仓储站的单梯平台（#384）和货场的中央平台、砖墙、卡车、集装箱四面各一近一远（远的开镜），哨所主楼是攻方从南边的 13 个机位，仓储站西楼是中路、南北两头、后巷、屋里的 12 个机位（#389）。贴片上的像素是硬指标（每个机位不超过 25 个；底下的模型面自己在闪、透过贴片看到的不算）；道具本体的，哨所主楼和仓储站西楼是硬指标，货场的只打印（#357） | `tools/run.sh --on gh node tools/tests/decal-flicker.mjs [--map yard\|outpost\|depot]`，优先用免费的 GitHub Mac |
 
 做新东西时：
 - 新模型带贴片：贴片单独一个材质，登记进 `graphics.decals.materials`，先过 `decal-geometry`；再把它的类型加进 `decal-flicker.mjs` 的道具清单（货场的自动四面各一近一远；要指定机位的照哨所的写法），看标红的截图（红 = 贴片上的，橙 = 道具本体的）确认没有成片的红。

@@ -1,6 +1,6 @@
 # 第三方资源
 
-仓储站（#377）复用下表货场素材。`maps/depot/props/depot.glb` 是项目自制 Blender 灰盒，`ui/maps/depot.webp` 为游戏内截图。
+仓储站（#377）复用下表货场素材和哨所的抹灰贴图，`ui/maps/depot.webp` 为游戏内截图。
 
 | 文件 | 来源 | 协议 |
 |---|---|---|
@@ -28,6 +28,7 @@
 | `maps/yard/textures/brick_*.webp` | [Red Brick 03](https://polyhaven.com/a/red_brick_03)，作者 Rob Tuytel，来自 Poly Haven | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。有改动：2k jpg 转 WebP，粗糙度缩到 256（平铺底用不上，#301） |
 | `maps/outpost/textures/plaster_*.webp` | [Plastered Wall](https://polyhaven.com/a/plastered_wall)，来自 Poly Haven | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。有改动：2k jpg 转 WebP，粗糙度缩到 256（平铺底用不上）。哨所主楼和走廊的抹灰墙（#340） |
 | `maps/outpost/textures/roofsheet_*.webp` | [Worn Corrugated Iron](https://polyhaven.com/a/worn_corrugated_iron)，来自 Poly Haven | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。有改动：同上。哨所两条走廊的波纹铁皮顶（#340） |
+| `maps/depot/props/depot-building.glb` | 自己用 Blender 脚本建模（和哨所主楼同一个脚本，配置 `assets-src/maps/depot/building/config.py`，#389）：照着地图里的方块生成仓储站的西楼；剥落露砖、弹坑、熏黑、流痕的贴片图和哨所主楼是同一批，深蓝墙裙掉漆、模板字（DEPOT 2、N、S、EXIT）的图是 codex 按我们的提示词生成的（`assets-src/maps/depot/building/ref/gen/`，生成的图归使用者）；墙、楼板、砖没有自己的贴图，游戏里用 `maps/outpost/textures/` 和 `maps/yard/textures/` 的图平铺 | 模型是本项目自制；贴片是生成的图（抠图、拼成图集，`decals.sh`） |
 | `maps/outpost/props/outpost-building.glb` | 自己用 Blender 脚本建模（`assets-src/maps/outpost/building/build.py`，#340）：照着地图里的方块生成主楼、外楼梯和两条走廊；剥落露砖、墙裙掉漆、弹坑、熏黑的贴片图是 codex（gpt-image-2）按我们的提示词生成的（`assets-src/maps/outpost/building/ref/gen/`，生成的图归使用者），流痕和返潮用的是中央平台那套 codex 污渍图；墙、楼板、砖、铁皮顶没有自己的贴图，游戏里用 `maps/outpost/textures/` 和 `maps/yard/textures/` 的图平铺 | 模型是本项目自制；贴片是生成的图（抠图、拼成图集，`decals.sh`） |
 | `maps/yard/props/jersey.glb` | 自己用 Blender 脚本建模（`jersey.py`），材质烘焙时用了 Poly Haven 的 [Dirty Concrete](https://polyhaven.com/a/dirty_concrete) | 同上 |
 | `maps/yard/props/sandbag.glb` | 袋子：开源模型 [TripoSG](https://github.com/VAST-AI-Research/TripoSG)（VAST，`fc5c409`，权重 [VAST-AI/TripoSG](https://huggingface.co/VAST-AI/TripoSG)）在 Colab 上生成，4 个：主沙袋（种子 42、7）、鼓胀、破口（种子 42）；参考图是负责人用 Gemini 画的（`assets-src/maps/yard/props/sandbag/ref/`）；抠图用 [BiRefNet](https://huggingface.co/ZhengPeng7/BiRefNet)（MIT）；麻布材质用了 Poly Haven 的 [Hessian 230](https://polyhaven.com/a/hessian_230)（CC0） | TripoSG 代码和权重 [MIT](https://github.com/VAST-AI-Research/TripoSG/blob/main/LICENSE)。**有改动**：摆正、缩放到真实尺寸、减面到每个 110～160 三角形（#224，原来 200～300），换成麻布材质从高模烘到低模，用脚本随手垒成沙袋墙（#132）：现在导出 3 / 4 米长 1.2 米高的下蹲掩体（#224），顶点色压深、显得脏（#283）；脚本 `assets-src/maps/yard/props/sandbag/{prep_triposg,build}.py`，整理过的底模在 `base/`，原始输出在 `raw/`（云盘） |

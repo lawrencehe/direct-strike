@@ -91,12 +91,14 @@ Game.Config = {
       // glb 里的材质名 → 用哪种地面材质（平台的台子和楼梯是同一个材质；砖墙的墙身用砖、基座用水泥）
       materials: { platform_base: 'concrete', brick_wall_base: 'brick', brick_wall_footing: 'concrete',
         // 哨所的主楼和走廊（#340）：抹灰墙、水泥楼板和楼梯、断口露出来的砖、抹灰剥落露砖的面片、走廊的波纹铁皮顶
-        outpost_plaster: 'plaster', outpost_concrete: 'concrete', outpost_brick: 'brick', outpost_brick_patch: 'brick', outpost_roof: 'roofsheet' },
+        outpost_plaster: 'plaster', outpost_concrete: 'concrete', outpost_brick: 'brick', outpost_brick_patch: 'brick', outpost_roof: 'roofsheet',
+        // 仓储站的西楼（#389）：和哨所主楼同一套做法，配色在顶点色里（白墙、深蓝墙裙）
+        depot_plaster: 'plaster', depot_concrete: 'concrete', depot_brick: 'brick', depot_brick_patch: 'brick' },
       // 一张贴图铺多少米：水泥 2048 的图铺 1.5 米 ≈ 每米 1,365 像素（地面自己是 4 米一铺）；
       // 砖的图是 14 皮砖，铺 1.05 米正好一皮 7.5 厘米（和砖墙模型墙头缺砖的台阶一样高），≈ 每米 1,950 像素
       tile: { concrete: 1.5, brick: 1.05, plaster: 2.0, roofsheet: 1.8 },
       // 乘在贴图上的颜色，可以按地面材质给，也可以按 glb 的材质名单独给（水泥贴图本身偏白，平台要旧一点、深一点）
-      tint: { concrete: 0x7a756d, brick: 0xffffff, plaster: 0xffffff, roofsheet: 0xffffff, outpost_concrete: 0xa39d92 },   // 哨所屋里的楼板、天花板比外面的水泥墩浅一点（屋里没有直射光）
+      tint: { concrete: 0x7a756d, brick: 0xffffff, plaster: 0xffffff, roofsheet: 0xffffff, outpost_concrete: 0xa39d92, depot_concrete: 0xc4beb2 },   // 哨所屋里的楼板、天花板比外面的水泥墩浅一点（屋里没有直射光）；仓储站的西楼再浅一点，屋里要亮、看人清楚（#389）
       // 贴图挪多少米 [x, y, z]：砖缝要落在墙头台阶的高度上（基座高 0.12，往上每 7.5 厘米一皮）
       offset: { brick: [0, -0.023, 0] },
       normal: 1.0,                    // 凹凸强度（0 = 不要）
@@ -111,19 +113,20 @@ Game.Config = {
       offset: -3,                    // 静态贴片统一偏移，-2 在 T4 上会让车号闪烁（#377）；弹孔是 -4
       // glb 里的材质名 → 哪一层
       materials: {
-        platform_stain: 'stain', brick_wall_stain: 'stain', outpost_stain: 'stain',
-        container_label: 'paint', truck_number: 'paint', platform_spray: 'paint', brick_wall_salt: 'paint',
+        platform_stain: 'stain', brick_wall_stain: 'stain', outpost_stain: 'stain', depot_stain: 'stain',
+        container_label: 'paint', truck_number: 'paint', platform_spray: 'paint', brick_wall_salt: 'paint', depot_stencil: 'paint',
         platform_decal: 'damage', brick_wall_decal: 'damage', outpost_decal: 'damage', outpost_brick_patch: 'damage', truck_decal: 'damage',
+        depot_decal: 'damage', depot_brick_patch: 'damage',
       },
       // 一个材质里混着实物和贴片的：UV 落在图集这一块 [u0, v0, u1, v1] 里的三角面拆出来，改叫 to、当贴片画。
       // 卡车的 truck_glass：嵌在窗框里的玻璃、打烂的大灯是实物（照常写深度），车身上的弹孔贴片在图集左下四分之一（glTF 的 v 从上往下）
       split: { truck_glass: { to: 'truck_decal', uv: [0, 0.5, 0.5, 1] } },
     },
     // 污渍贴片（#301）：glb 里这些材质的面片和底下的颜色相乘（贴图是白底的污渍，白 = 不变）
-    stainMaterials: ['platform_stain', 'brick_wall_stain', 'outpost_stain'],
+    stainMaterials: ['platform_stain', 'brick_wall_stain', 'outpost_stain', 'depot_stain'],
     // 文字贴片（#301）：glb 里这些材质是贴在表面上的字（集装箱箱号、卡车门上的白字），用单独一张高清的字图。
     // 图只管哪里有漆，漆的颜色在这里给（网页上的 sRGB 颜色）
-    labelMaterials: { container_label: 0xe7e6e1, truck_number: 0xcfcec7 },
+    labelMaterials: { container_label: 0xe7e6e1, truck_number: 0xcfcec7, depot_stencil: 0x2b3d63 },   // 仓储站西楼的模板字：和墙裙一样的深蓝（#389）
     // 画面亮度（曝光）和环境光强度跟着天气走，在下面 weather.presets 里
   },
 

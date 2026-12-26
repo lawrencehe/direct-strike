@@ -1,0 +1,7 @@
+{
+  "size": [2048, 1720],
+  "streak-rust1": [0, 0, 240, 683], "streak-water": [240, 0, 485, 683], "streak-rust2": [725, 0, 315, 683],
+  "streak-algae": [1040, 0, 485, 683], "streak-dirt": [1525, 0, 523, 683],
+  "scorch-up": [0, 690, 512, 512], "scorch-haze": [512, 690, 512, 512], "scorch-plume": [1024, 690, 512, 512], "scorch-burst": [1536, 690, 512, 512],
+  "blotch-grime": [0, 1208, 512, 512], "blotch-damp": [512, 1208, 512, 512]
+}

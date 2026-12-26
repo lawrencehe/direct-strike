@@ -29,6 +29,15 @@ const OUTPOST_VIEWS = [
   ['楼前 5 米', 6, -9, 2, 2.5, -14, 0], ['贴着南墙往东看', -7, -12.5, 16, 2, -14.5, 0],
 ];
 
+// 仓储站的西楼（#389）：中路、南北两头、后巷、屋里
+const DEPOT_VIEWS = [
+  ['平台西侧看正面', -10, 2, -14, 3.5, 0, 0], ['平台西侧看 DEPOT 2（开镜）', -5, 4, -14, 4.8, -8, 20],
+  ['中路东侧斜看北段', 8, 6, -14, 3.5, -6, 0], ['东路远看南段（开镜）', 14, -4, -14, 4.5, 6, 20],
+  ['楼前 6 米', -8, -4, -14, 3, 0, 0], ['贴着东墙往北看', -13.2, 10, -14.1, 2.5, -6, 0],
+  ['南头斜看', -10, 22, -20, 3, 12, 0], ['南头出生点（开镜）', -6, 24, -19, 4.5, 12, 20], ['北头斜看', -10, -22, -20, 3, -12, 0],
+  ['后巷往北看', -30, 10, -28, 2.5, -4, 0], ['一楼大厅往西南看', -15.5, 1, -23, 1.6, 6, 0], ['一楼西门往东看', -27, 0, -15, 1.8, 3, 0],
+];
+
 async function run(name, mapFile, { props, views, strictProp }) {
   const g = await openGame({ width: 1280, height: 720, ...(mapFile ? { mapFile } : {}) });
   const p = g.page;
@@ -146,6 +155,7 @@ async function run(name, mapFile, { props, views, strictProp }) {
 
 if (!only || only === 'yard') await run('yard', null, { props: ['centralPlatform', 'brickWall', 'truck', 'container'], strictProp: false });
 if (!only || only === 'depot') await run('depot', path.join(ROOT, 'maps/depot.json'), { props: ['centralPlatform'], strictProp: false });
+if (!only || only === 'depot') await run('depot-building', path.join(ROOT, 'maps/depot.json'), { props: ['depotBuilding'], views: DEPOT_VIEWS, strictProp: true });
 if (!only || only === 'outpost') await run('outpost', path.join(ROOT, 'maps/outpost.json'), { props: ['outpostBuilding'], views: OUTPOST_VIEWS, strictProp: true });
 check(problems.length === 0, '控制台没有报错', problems.slice(0, 3));
 console.log(kit.fails() ? '失败 ' + kit.fails() + ' 项' : '全部通过');

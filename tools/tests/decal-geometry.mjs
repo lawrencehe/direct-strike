@@ -21,7 +21,7 @@ const D = (sandbox.Game.Config || sandbox.window.Game.Config).graphics.decals;
 const registered = new Set([...Object.keys(D.materials), ...Object.keys(D.split)]);
 const LOOKS = /decal|spray|stain|patch|label|number|salt/;
 // 模型面叠面要查的模型 → 哪些材质算墙
-const WALLS = { 'outpost/props/outpost-building.glb': /plaster|concrete|brick$|roof/ };
+const WALLS = { 'outpost/props/outpost-building.glb': /plaster|concrete|brick$|roof/, 'depot/props/depot-building.glb': /plaster|concrete|brick$/ };
 
 const kit = checker(), { check } = kit;
 const show = (list) => list.slice(0, 4).map((x) => x.a + ' × ' + x.b + ' @ ' + x.at.map((n) => n.toFixed(2)).join(',') + ' 隔 ' + (x.gap * 1000).toFixed(2) + ' 毫米');
