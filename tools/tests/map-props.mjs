@@ -51,7 +51,7 @@ check(plat.length === 1, '中央战术平台用模型显示', plat.length);
 {
   const G = await p.evaluate(() => {
     const C = Game.Config.graphics, T = C.tiled;
-    const here = (n) => !n.startsWith('outpost_');   // outpost_ 开头的是哨所地图自己的模型（#340），货场里没有，由 tools/tests/outpost.mjs 查
+    const here = (n) => !/^(outpost|depot)_/.test(n);   // outpost_、depot_ 开头的是哨所、仓储站自己的模型（#340、#389），货场里没有，由 tools/tests/outpost.mjs、depot.mjs 查
     const out = { want: C.propAnisotropy, names: Object.keys(T.materials).filter(here), stains: C.stainMaterials.filter(here), aniso: [], tiled: {}, stain: {} };
     game.scene.traverse((o) => {
       if (!o.userData.prop) return;
@@ -79,7 +79,7 @@ check(plat.length === 1, '中央战术平台用模型显示', plat.length);
 // 每个箱子的贴片用自己箱号那一行（UV 挪过了），不投影子
 {
   const Lb = await p.evaluate(() => {
-    const names = Object.keys(Game.Config.graphics.labelMaterials);
+    const names = Object.keys(Game.Config.graphics.labelMaterials).filter((n) => !/^(outpost|depot)_/.test(n));   // 仓储站西楼的模板字由 depot.mjs 查（#389）
     const out = { names, found: {}, rows: [] };
     game.scene.traverse((o) => {
       if (!o.userData.prop) return;
