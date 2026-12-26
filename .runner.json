@@ -1,0 +1,11 @@
+{
+  "mode": "fps",
+  "base": "a00753f26f668b27b324037d323700d0b810962c",
+  "baseRef": "origin/main",
+  "rounds": 20,
+  "jobs": [
+    {},
+    {},
+    {}
+  ]
+}
