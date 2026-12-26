@@ -39,22 +39,23 @@ const result = await p.evaluate(() => {
   const ascent = walk(-27, 0, 0, -Math.PI / 2, q => q.x >= -19.2 && up(q));
   const descent = walk(-19.2, 3, 0, Math.PI / 2, q => q.x <= -25 && q.y < .01 && pl.onGround);
   const stairs = [];
+  const lip = walk(-19.2, 3, 0, -Math.PI / 2, q => q.x >= -17.65 || q.y < 2.99);
   const hole = walk(-19.2, 3, 0, -Math.PI / 2, q => q.y < .01);
-  const doors = [], edges = [], views = [], exposed = new Set();
+  const flanks = [], doors = [], edges = [], views = [], exposed = new Set();
   for (const s of [-1, 1]) {
     stairs.push(walk(-19.2, 3, 0, s > 0 ? Math.PI : 0, q => Math.abs(q.z) >= 4));
     stairs.push(walk(-28, 0, s * 12.8, -Math.PI / 2, up));
     doors.push(walk(-22.2, 3, s * 12.8, s > 0 ? 0 : Math.PI, q => Math.abs(q.z) < 11));
     const edge = walk(-18.5, 3, s * 10, -Math.PI / 2, q => q.x > -15 || q.y < 2.99);
     edges.push(edge);
+    flanks.push(walk(-18.5, 3, s * 2, -Math.PI / 2, q => q.x > -15 || q.y < 2.99));
     let count = 0;
     for (let x = -27; x <= -14.75; x += .5) for (let z = .25; z <= 11.25; z += .5) {
-      // 跳过楼板缺口及东墙洞口两侧的实心墙体。
-      if (x > -18.1 && z < 3.25) continue;
+      // 跳过楼板缺口。
+      if (x > -17.3 && z < 1.2) continue;
       const eye = new THREE.Vector3(x, 4.6, s * z);
       const sees = (a, b, c) => game.bots.hasLineOfSight(eye, new THREE.Vector3(a, b, c));
       if (sees(0, 3, s * 2)) count++;
-      if (sees(0, 3, -s * 11)) exposed.add('侧路@' + x + ',' + s*z);
       for (const o of game.world.map.entities) {
         if (o.type === 'spawn' && Math.abs(o.z) > 18 && sees(o.x, 1.6, o.z)) exposed.add(o.id + '@' + x + ',' + s*z);
       }
@@ -63,10 +64,10 @@ const result = await p.evaluate(() => {
   }
   const objects = game.world.map.layout.objects;
   const ladder = objects.some(o => o.type === 'ladder' && o.x === -28);
-  const ends = objects.filter(o => ['X143', 'X198'].includes(o.id)).map(o => o.size[1] - 3 - Game.Config.player.height);
+  const ends = objects.filter(o => ['X143', 'X198'].includes(o.id)).map(o => o.size[1] - 3);
   let loaded = false;
   game.scene.traverse(o => { if (o.userData.prop === 'depotBuilding') loaded = true; });
-  return { teams, loaded, east, west, covered, ascent, descent, stairs, doors, edges, hole, ends, ladder, views, exposed: [...exposed].slice(0,12), assault: !!game.world.assault };
+  return { teams, loaded, east, west, covered, ascent, descent, stairs, doors, edges, flanks, lip, hole, ends, ladder, views, exposed: [...exposed].slice(0,12), assault: !!game.world.assault };
 });
 check(result.teams.filter(z => z > 18).length === 2 && result.teams.filter(z => z < -18).length === 2, '小队开局南北各两人', result.teams);
 check(result.loaded && !result.assault, '灰盒加载成功，使用普通南北对战规则');
@@ -79,9 +80,11 @@ check(result.stairs.every((q, i) => Math.abs(q[1] - 3) < .01 && (i % 2 || Math.a
 check(result.doors.every(q => Math.abs(q[2]) < 11 && q[1] > 2.99), '外梯平台能进二楼');
 check(result.edges.every(q => q[0] > -15 && q[1] > 2.99), '旧窗口下方楼板完整', result.edges);
 check(!result.ladder, '西侧无直梯');
-check(result.ends.length === 2 && result.ends.every(h => Math.abs(h) < .01), '外梯端板与头顶齐平');
+check(result.flanks.every(q => q[0] > -15 && q[1] > 2.99), '破口两侧可直接走到东墙', result.flanks);
+check(result.ends.length === 2 && result.ends.every(h => Math.abs(h - 1.4) < .01), '外梯端板与肩膀齐平');
+check(result.lip[0] >= -17.65 && result.lip[1] >= 2.99, '内梯出口可向东走到新坑沿', result.lip);
 check(result.hole[1] < .01, '中央缺口踩空掉到一楼', result.hole);
-check(!result.exposed.length && result.views.every(Boolean), '二楼可看中路，看不到两侧和南北出生点', [result.views, result.exposed]);
+check(!result.exposed.length && result.views.every(n => n > 4), '二楼看中路的站位增加，南北出生点不暴露', [result.views, result.exposed]);
 const shot = async (name, cam, look, type = 'jpeg') => {
   await p.evaluate(([c, l]) => {
     const pl = game.player;
@@ -101,7 +104,8 @@ await shot('hall', [-15, 1.6, -8], [-21, 1.6, 1]);
 await shot('platform', [-8, 3.6, 3.8], [0, 1.65, 0]);
 await shot('east', [-6, 5.5, 2], [-14, 4, 0]);
 await shot('breach', [-21, 5.1, .4], [-14, 3.6, 0]);
-await shot('view', [-18.6, 4.6, 0], [0, 3, 0]);
+await shot('view', [-17.65, 4.6, 0], [0, 3, 0]);
+await shot('outer-stairs', [-22.2, 4.6, 12.9], [0, 2, 11]);
 check(!g.problems.length, '浏览器无报错', g.problems);
 await g.close();
 process.exit(kit.fails() ? 1 : 0);
