@@ -39,8 +39,7 @@ const result = await p.evaluate(() => {
   const ascent = walk(-27, 0, 0, -Math.PI / 2, q => q.x >= -19.2 && up(q));
   const descent = walk(-19.2, 3, 0, Math.PI / 2, q => q.x <= -25 && q.y < .01 && pl.onGround);
   const stairs = [];
-  const lip = walk(-19.2, 3, 0, -Math.PI / 2, q => q.x >= -17.65 || q.y < 2.99);
-  const hole = walk(-19.2, 3, 0, -Math.PI / 2, q => q.y < .01);
+  const fill = walk(-19.2, 3, 0, -Math.PI / 2, q => q.x > -15 || q.y < 2.99);
   const flanks = [], doors = [], edges = [], views = [], exposed = new Set();
   for (const s of [-1, 1]) {
     stairs.push(walk(-19.2, 3, 0, s > 0 ? Math.PI : 0, q => Math.abs(q.z) >= 4));
@@ -51,8 +50,6 @@ const result = await p.evaluate(() => {
     flanks.push(walk(-18.5, 3, s * 2, -Math.PI / 2, q => q.x > -15 || q.y < 2.99));
     let count = 0;
     for (let x = -27; x <= -14.75; x += .5) for (let z = .25; z <= 11.25; z += .5) {
-      // 跳过楼板缺口。
-      if (x > -17.3 && z < 1.2) continue;
       const eye = new THREE.Vector3(x, 4.6, s * z);
       const sees = (a, b, c) => game.bots.hasLineOfSight(eye, new THREE.Vector3(a, b, c));
       if (sees(0, 3, s * 2)) count++;
@@ -66,6 +63,18 @@ const result = await p.evaluate(() => {
   const ladder = objects.some(o => o.type === 'ladder' && o.x === -28);
   const ends = objects.filter(o => ['X143', 'X198'].includes(o.id)).map(o => o.size[1] - 3);
   let loaded = false;
+  // 楼梯的踢面（#393）：三座楼梯每一级的立面都画出来了——从踢面前 5 厘米往里打一条线，要马上打到模型（建模脚本删"看不见的面"时误删过 2 米以上的几级）
+  const building = [];
+  game.scene.traverse(o => { if (o.userData.prop === 'depotBuilding') building.push(o); });
+  game.scene.updateMatrixWorld(true);
+  const steps = objects.filter(o => o.model === 'depotBuilding' && o.material === 'concreteDark' && o.size && o.size[0] === 0.3 && o.pos[1] === 0);
+  steps.push(...objects.filter(o => ['X141', 'X196'].includes(o.id)).map(o => ({ id: o.id, pos: [o.pos[0] - 0.65, 0, o.pos[2]], size: [0.3, 3] })));      // 外梯顶上的平台：朝楼梯的那个立面
+  const rc = new THREE.Raycaster(), risers = [];
+  for (const o of steps) for (const dz of [-0.6, 0, 0.6]) {
+    rc.set(new THREE.Vector3(o.pos[0] - 0.15 - 0.05, o.size[1] - 0.1, o.pos[2] + dz), new THREE.Vector3(1, 0, 0));
+    const hit = rc.intersectObjects(building, true)[0];
+    if (!hit || hit.distance > 0.06) risers.push([o.id, dz, hit ? +hit.distance.toFixed(2) : null]);
+  }
   // 西楼的模型（#389）：配置里点名的 depot_ 材质都在模型里——墙、楼板、砖是平铺的底 + 顶点色，污渍相乘，贴片不写深度、不投影子；碰撞方块看不见
   const G = Game.Config.graphics, mats = new Map(), mine = (n) => n.startsWith('depot_');
   game.scene.traverse(o => { if (o.userData.prop === 'depotBuilding') { loaded = true; o.traverse(m => { if (m.isMesh) mats.set(m.material.name, { mat: m.material, vcol: !!m.geometry.attributes.color, shadow: m.castShadow }); }); } });
@@ -76,13 +85,14 @@ const result = await p.evaluate(() => {
     labels: Object.keys(G.labelMaterials).filter(mine).map(n => [n, mats.has(n) && !!mats.get(n).mat.userData.label]),
     visibleBox: game.scene.children.filter(o => o.isMesh && o.geometry.type === 'BoxGeometry' && o.material.visible !== false && o.position.x > -28.1 && o.position.x < -13.9 && Math.abs(o.position.z) < 13.9 && o.position.y > 0.5).map(o => [o.name, o.material.name, ...o.position.toArray().map(v => +v.toFixed(1))]),
   };
-  return { teams, loaded, art, east, west, covered, ascent, descent, stairs, doors, edges, flanks, lip, hole, ends, ladder, views, exposed: [...exposed].slice(0,12), assault: !!game.world.assault };
+  return { teams, loaded, art, steps: steps.length, risers, east, west, covered, ascent, descent, stairs, doors, edges, flanks, fill, ends, ladder, views, exposed: [...exposed].slice(0,12), assault: !!game.world.assault };
 });
 check(result.teams.filter(z => z > 18).length === 2 && result.teams.filter(z => z < -18).length === 2, '小队开局南北各两人', result.teams);
 check(result.loaded && !result.assault, '西楼模型加载成功，使用普通南北对战规则');
 const art = result.art;
 check(art.tiled.length >= 4 && art.tiled.every(t => t[1]), '西楼的墙、楼板、砖是平铺的底 + 顶点色（#389）', art.tiled);
 check(art.stains.length && art.stains.every(t => t[1]) && art.marks.length >= 4 && art.marks.every(t => t[1]) && art.labels.length && art.labels.every(t => t[1]), '西楼的污渍相乘、不投影子，贴片不写深度，模板字用配置里的漆色', art);
+check(result.steps === 44 && !result.risers.length, '三座楼梯每一级的踢面都在（#393）', [result.steps, result.risers.slice(0, 8)]);
 check(art.visibleBox.length === 0, '西楼的方块只管碰撞，不画出来', art.visibleBox.slice(0, 6));
 check(result.east[0] < 1.5 && Math.abs(result.east[1] - 1.4) < .01, '东梯能走上中央平台', result.east);
 check(result.west[0] > -3.2 && result.west[1] < .01, '西侧平地直抵台基，无残留台阶', result.west);
@@ -95,8 +105,7 @@ check(result.edges.every(q => q[0] > -15 && q[1] > 2.99), '旧窗口下方楼板
 check(!result.ladder, '西侧无直梯');
 check(result.flanks.every(q => q[0] > -15 && q[1] > 2.99), '破口两侧可直接走到东墙', result.flanks);
 check(result.ends.length === 2 && result.ends.every(h => Math.abs(h - 1.4) < .01), '外梯端板与肩膀齐平');
-check(result.lip[0] >= -17.65 && result.lip[1] >= 2.99, '内梯出口可向东走到新坑沿', result.lip);
-check(result.hole[1] < .01, '中央缺口踩空掉到一楼', result.hole);
+check(result.fill[0] > -15 && result.fill[1] > 2.99, '破口里面的楼板补上了：从内梯出口一直走到破口下沿的残墙前，不掉下去（#394）', result.fill);
 check(!result.exposed.length && result.views.every(n => n > 4), '二楼看中路的站位增加，南北出生点不暴露', [result.views, result.exposed]);
 const shot = async (name, cam, look, type = 'jpeg') => {
   await p.evaluate(([c, l]) => {
