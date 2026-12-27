@@ -17,6 +17,7 @@
 # ============================================================
 import bpy, bmesh, sys, os, math, random, json
 from mathutils import Vector, Matrix, noise
+from mathutils.geometry import tessellate_polygon
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '../../../..'))
 sys.path.insert(0, os.path.join(ROOT, 'assets-src/maps/yard/props'))
@@ -138,6 +139,29 @@ def inside_any(x, y, z, skip=None, eps=1e-4):
         if b['x0'] + eps < x < b['x1'] - eps and b['y0'] + eps < y < b['y1'] - eps and b['z0'] + eps < z < b['z1'] - eps:
             return True
     return False
+
+
+def face_samples(f, step=0.05):
+    """面上密密的点（Blender 坐标，间隔不超过 step，都在面的里面、不贴边）。
+    四边形按两个方向各自的长度分格（又长又窄的面不会多出一大堆点），别的形状先切成三角形"""
+    cos = [v.co for v in f.verts]
+    if len(cos) == 4:
+        a, b, c, d = cos
+        nu = max(1, math.ceil(max((b - a).length, (c - d).length) / step)); nv = max(1, math.ceil(max((d - a).length, (c - b).length) / step))
+        for i in range(nu):
+            u = (i + 0.5) / nu
+            p, q = a.lerp(b, u), d.lerp(c, u)
+            for j in range(nv):
+                yield p.lerp(q, (j + 0.5) / nv)
+        return
+    for i, j, k in ([(0, 1, 2)] if len(cos) == 3 else tessellate_polygon([cos])):
+        a, b, c = cos[i], cos[j], cos[k]
+        n = min(60, max(1, math.ceil(max((a - b).length, (b - c).length, (c - a).length) / step)))
+        for u in range(n):
+            for v in range(n - u):
+                yield a + (b - a) * ((u + 1 / 3) / n) + (c - a) * ((v + 1 / 3) / n)
+                if u + v < n - 1:
+                    yield a + (b - a) * ((u + 2 / 3) / n) + (c - a) * ((v + 2 / 3) / n)
 
 
 def gen_jag(lo, hi, style, rng):
@@ -372,9 +396,17 @@ def build_shell(rng):
             n = to_map(f.normal); c = to_map(f.calc_center_median())
             if n.y < -0.9 and c.y < 0.01:
                 dead.append(f); continue
-            pts = [c] + [c.lerp(to_map(v.co), 0.8) for v in f.verts]
-            if all(inside_any(*(q + n * 0.01), skip=b if b['n'] > 0 else None) for q in pts):
+            # 面上密密地取点，有一个露在外面就留着。只看面心和四个角附近不行（#393）：踏步是从地面起的整块，踢面只有最上面 0.2 米露着，
+            # 台阶高过 2 米以后那几个点全落在埋住的那一截，整个踢面被删掉，楼梯上半截是空的。
+            # eps 取负的：点正好落在两个方块的接缝上也算埋住
+            skip = b if b['n'] > 0 else None
+            old = os.environ.get('DEBUG_HIDDEN') and all(inside_any(*(q + n * 0.01), skip=skip) for q in [c] + [c.lerp(to_map(v.co), 0.8) for v in f.verts])
+            hidden = all(inside_any(*(to_map(q) + n * 0.01), skip=skip, eps=-1e-5) for q in face_samples(f))
+            if hidden:
                 dead.append(f)
+            if os.environ.get('DEBUG_HIDDEN') and old != hidden:
+                print('HIDDEN %s X%d area %.2f normal %s at %s' % ('old-only' if old else 'new-only', b['n'], f.calc_area(), [round(v) for v in n], [round(v, 2) for v in c]), flush=True)
+    print('PART hidden faces removed', len(dead), flush=True)
     bmesh.ops.delete(bm, geom=dead, context='FACES')
     dedupe_coplanar(bm, groups)
     # 切成网格：顶点色要有顶点才记得住；墙裙的高度上也切一刀

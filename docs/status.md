@@ -1,16 +1,18 @@
 # 项目状态
 
-> 最近更新：2026-12-26　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
+> 最近更新：2026-12-27　｜　**每次做完一件事都要更新本页**，规则见 `CLAUDE.md` 的"文档和项目状态"。
 > 本页只写"现在怎样"，旧内容直接改掉或删掉；历史看 GitHub 的 issue、PR、Releases 和 git log。
 
 ## 版本
 
 | | 版本 | 说明 |
 |---|---|---|
-| 线上 https://game.lightup.host | v1.37 | 从 `main` 部署（2026-12-26） |
-| `main` | v1.37 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
+| 线上 https://game.lightup.host | v1.38 | 从 `main` 部署（2026-12-27） |
+| `main` | v1.38 | 各版本的改动看 [Releases](https://github.com/lawrencehe/direct-strike/releases) |
 
 ## 进行中
+
+- [楼梯踢面 #393](https://github.com/lawrencehe/direct-strike/issues/393)：仓储站三座楼梯、哨所两座楼梯上面几级空着的立面补上了（建模脚本误删）。[仓储站破口里的楼板 #394](https://github.com/lawrencehe/direct-strike/issues/394) 先补平给负责人试玩，留不留等试玩结论（[#395](https://github.com/lawrencehe/direct-strike/issues/395)）。
 
 - [仓储站西楼贴图 #389](https://github.com/lawrencehe/direct-strike/issues/389) 已上线，方案 C（白墙深蓝墙裙，负责人从四个方向里选的）：脏白墙 + 深蓝墙裙和腰线、黄漆门框和踏步线、炸开的破口、N / S / EXIT / DEPOT 2 模板字。真机的观感和帧率待确认。做法见 [地图文档](maps.md#depot-仓储站377)。
 
