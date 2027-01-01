@@ -224,15 +224,39 @@
 
     // ---------- 胜负 ----------
     // result：'win' | 'lose'；delay 秒后（决胜一击的慢动作放完）徽章砸下来
-    bigMoment(result, mine, theirs, delay = 0) {
+    // label（关卡过关用，#397）：{ text, en, sub } 换掉"胜利 / VICTORY"和下面那行比分
+    bigMoment(result, mine, theirs, delay = 0, label = null) {
       const el = $('big-moment');
       const win = result === 'win';
       el.style.setProperty('--d', delay + 's');
       el.innerHTML = '<div class="wing"><span class="bar"></span>' + svg(win ? ICONS.star : ICONS.enemy) + '<span class="bar r"></span></div>' +
-        stamp(win ? '胜利' : '失败', win ? 'VICTORY' : 'DEFEAT', win ? '' : 'lose') +
-        '<div class="sub"><b>' + mine + '</b> : <i>' + theirs + '</i></div>';
+        (label ? stamp(label.text, label.en) : stamp(win ? '胜利' : '失败', win ? 'VICTORY' : 'DEFEAT', win ? '' : 'lose')) +
+        '<div class="sub">' + (label ? label.sub : '<b>' + mine + '</b> : <i>' + theirs + '</i>') + '</div>';
       el.className = 'show ' + (win ? 'win' : 'lose');
       if (this.audio) setTimeout(() => (win ? this.audio.victory() : this.audio.defeat()), delay * 1000);
+    },
+
+    // ---------- 关卡（#397） ----------
+    // 计分牌：第几关 + 这条命杀了几个 / 定额，定额每人一格，杀一个亮一格（阵亡清零时全灭）。没变就不动 DOM
+    setLevel(n, kills, quota) {
+      this.levelInfo = { n, kills, quota };   // 暂停界面要显示
+      const key = 'L' + n + '/' + kills + '/' + quota;
+      if (key === this.fx.waveKey) return;
+      this.fx.waveKey = key;
+      const el = this.el.wave;
+      el.className = 'waves level';
+      el.style.setProperty('--pip', Math.max(6, Math.min(14, 150 / quota - 5)) + 'px');
+      el.innerHTML = '<span class="lbl">LEVEL ' + n + '</span><b>' + kills + '</b><span class="of">/ ' + quota + '</span><span class="en">' +
+        Array.from({ length: quota }, (_, i) => '<i class="' + (i < kills ? '' : 'x') + '"></i>').join('') + '</span>';
+    },
+
+    levelBanner(n) {
+      const el = $('wave-banner');
+      el.innerHTML = '<div class="strip"></div>' + stamp('第 ' + n + ' 关', 'LEVEL ' + String(n).padStart(2, '0'), 'gold');
+      el.className = '';
+      void el.offsetWidth;
+      el.className = 'show';
+      if (this.audio) this.audio.waveStart();
     },
 
     // ---------- 波次 ----------

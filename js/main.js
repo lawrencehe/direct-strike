@@ -7,6 +7,7 @@
 //   duel   1v1 对决：和一个 NPC 互相击杀，先到 N 杀获胜
 //   squad  小队对战（#187）：你 + NPC 队友 对 一队 NPC，哪队先到 N 杀获胜
 //   waves  波次：一波波的敌人，看能撑到第几波
+//   levels 关卡（#397）：敌人一批一批出，累计击杀到定额过关，阵亡重生、已杀的数清零
 // ============================================================
 // 界面流程（首页 → 简报 → 战斗 → 暂停 / 结算）在 ui.js，这里只负责开局、锁鼠标、全屏这些动作。
 // ============================================================
@@ -202,8 +203,8 @@ function startGame(mapData, { input, audio, hud, ui }) {
 
   let mode = null;
   let respawnTimer = 0;   // 对决、小队对战里玩家阵亡后的重生倒计时
-  const BATTLE = ['duel', 'squad', 'waves'];        // 有 NPC 的模式
-  const RESPAWN = ['duel', 'squad'];                // 阵亡后重生、按杀数分胜负的模式
+  const BATTLE = ['duel', 'squad', 'waves', 'levels'];   // 有 NPC 的模式
+  const RESPAWN = ['duel', 'squad', 'levels'];           // 阵亡后重生、按杀数分胜负的模式
   let slowmo = 0;         // 决胜一击的慢动作还剩几秒（真实时间，#162）
 
   function refreshShootables() {
@@ -226,6 +227,9 @@ function startGame(mapData, { input, audio, hud, ui }) {
   const matchInfo = () => ({
     score: bots.score, wave: hud.waveNum, alive: hud.waveAlive, total: hud.waveTotal,
     stats: hud.stats, accuracy: hud.accuracy(),
+    // 关卡（#397）：第几关、定额、这条命杀了几个、阵亡几次、过关用时、有没有下一关
+    level: mode === 'levels' ? { n: bots.lvIndex + 1, quota: bots.winScore, kills: bots.score.player, deaths: bots.score.bot, time: bots.clearTime,
+      next: bots.lvIndex + 1 < Game.Config.levels.list.length } : null,
   });
 
   // 结算：先显示结算界面再解锁鼠标，这样 onLockChange 不会把它当成暂停
@@ -238,7 +242,12 @@ function startGame(mapData, { input, audio, hud, ui }) {
   bots.onDuelEnd = (result) => {
     const F = Game.Config.eventFx;
     slowmo = F.slowmo.time;
-    hud.bigMoment(result, bots.score.player, bots.score.bot, F.slowmo.time);
+    if (mode === 'levels') {
+      // 过关（#397）：记进通关进度（存在浏览器里）
+      const done = Game.Settings.get('levelsDone');
+      if (!done.includes(bots.lvIndex)) Game.Settings.set('levelsDone', [...done, bots.lvIndex]);
+      hud.bigMoment(result, 0, 0, F.slowmo.time, { text: '过关', en: 'LEVEL ' + String(bots.lvIndex + 1).padStart(2, '0') + ' CLEAR', sub: '<b>' + bots.winScore + '</b> / ' + bots.winScore });
+    } else hud.bigMoment(result, bots.score.player, bots.score.bot, F.slowmo.time);
     const m = mode;
     setTimeout(() => {
       if (mode !== m || ui.screen === 'home') return;   // 这期间已经回首页或换了模式
@@ -348,6 +357,21 @@ function startGame(mapData, { input, audio, hud, ui }) {
     startMode(mode);
     input.lock(Game.Config.view.fullscreen);
   };
+  // 结算里点"下一关"（#397）：同一张地图直接开；换地图要刷新页面（场景一个页面只建一次，#324），回首页、选好下一关，玩家再点一次"进入战斗"
+  ui.onNextLevel = () => {
+    const L = Game.Config.levels, i = bots.lvIndex + 1;
+    if (!L.list[i]) return;
+    Game.Settings.set('level', i);
+    if (L.list[i].map !== Game.Config.map) {
+      ui.onQuit();   // 先回首页：离开对局，刷新时不弹"确定离开吗"（#277）
+      Game.Settings.set('map', L.list[i].map);
+      location.reload();
+      return;
+    }
+    audio.init();
+    startMode('levels');
+    input.lock(Game.Config.view.fullscreen);
+  };
   // 首页背景：停在 config.ui.menuCamera 的镜头上（没锁鼠标时游戏循环不更新玩家，镜头会一直停在这）
   function menuShot() {
     const c = Game.Config.ui.menuCamera;
@@ -367,7 +391,7 @@ function startGame(mapData, { input, audio, hud, ui }) {
   input.onLockChange = (locked) => {
     if (locked) { ui.show(null); return; }
     if (ui.screen) return;   // 结算、回首页这些是先切界面再解锁的，不用管
-    if (bots.phase === 'over') finish(bots.score.player > bots.score.bot ? 'win' : 'lose');
+    if (bots.phase === 'over') finish(mode === 'levels' || bots.score.player > bots.score.bot ? 'win' : 'lose');   // 关卡只有过关一种结束（#397）
     else if (!player.alive && respawnTimer <= 0) finish('dead');
     else ui.showPause(mode, matchInfo());   // 对决里等重生时按 Esc 只是暂停
   };

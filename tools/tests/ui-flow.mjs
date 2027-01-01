@@ -66,8 +66,9 @@ const over = await p.evaluate(() => ({ phase: game.bots.phase, score: { ...game.
 check(over.phase === 'over' && over.score.player === 10 && over.score.bot === 0, '打到 10 杀：分出胜负', over);
 // 结算由真实时间的定时器触发（慢动作 + resultDelay）
 await p.waitForFunction(() => game.ui.screen === 'result', null, { timeout: (C.fx.slowmo.time + C.fx.resultDelay) * 1000 + 15000 }).catch(() => {});
-const res = await p.evaluate(() => ({ screen: game.ui.screen, title: document.getElementById('result-title').textContent, score: document.getElementById('result-score').textContent.replace(/\s/g, '') }));
-check(res.screen === 'result' && res.title === '胜利' && res.score === '10:0', '结算界面：胜利 10 : 0', res);
+const res = await p.evaluate(() => ({ screen: game.ui.screen, title: document.getElementById('result-title').textContent, score: document.getElementById('result-score').textContent.replace(/\s/g, ''),
+  next: getComputedStyle(document.getElementById('btn-next')).display }));
+check(res.screen === 'result' && res.title === '胜利' && res.score === '10:0' && res.next === 'none', '结算界面：胜利 10 : 0，没有"下一关"（只有关卡有，#397）', res);
 await p.evaluate(() => game.ui.onQuit());
 const home = await p.evaluate(() => ({ screen: game.ui.screen, active: game.bots.active, npcs: game.bots.bots.filter((b) => b.model.root.visible).length }));
 check(home.screen === 'home' && !home.active && home.npcs === 0, '回首页：NPC 收掉，场景回到训练场', home);
@@ -100,7 +101,7 @@ const menu = await p.evaluate(() => {
   Game.Settings.set('mode', 'waves');   // 存的值不认波次（读存档也是同一个校验），退回 / 保持对决
   return { modes, mode: Game.Settings.get('mode') };
 });
-check(menu.modes.join() === 'duel,squad,range', '首页模式只有对决、小队对战、训练场', menu.modes);
+check(menu.modes.join() === 'levels,duel,squad,range', '首页模式只有关卡（#397）、对决、小队对战、训练场', menu.modes);
 check(menu.mode === 'duel', '模式存不进波次（以前存的退回对决）', menu.mode);
 const range = await p.evaluate(() => {
   game.ui.onDeploy('range'); game.input.onLockChange(true);

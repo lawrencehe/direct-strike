@@ -1450,6 +1450,7 @@ Game.Bots = (function () {
   // mode = 'duel'：一个对手，互相击杀后在远处重生，先到 winScore 杀获胜
   // mode = 'squad'：小队对战（#187），玩家 + 队友 对 一队 NPC，哪队先到 winScore 杀获胜；死了各自倒计时重生
   // mode = 'waves'：一波波的敌人，清完一波来更多更强的
+  // mode = 'levels'：关卡（#397），敌人一批一批出，累计击杀到定额过关；玩家阵亡重生、已杀的数清零。score.player 是这条命杀了几个，score.bot 是阵亡几次
   // score.player / score.bot 在小队对战里是"我方 / 敌方"两队的杀数
   class Manager {
     constructor({ scene, camera, world, player, audio, hud, effects }) {
@@ -1506,9 +1507,33 @@ Game.Bots = (function () {
         this.updateHud();
       } else if (mode === 'squad') {
         this.startSquad();
+      } else if (mode === 'levels') {
+        this.startLevel();
       } else {
         this.nextWave();
       }
+    }
+
+    // ---- 关卡（#397） ----
+    // 开局：按关卡表定下定额、每批几人、对手等级（这一局不变），出第一批
+    startLevel() {
+      const L = Game.Config.levels;
+      this.lvIndex = Math.min(L.current, L.list.length - 1);
+      this.lv = L.list[this.lvIndex];
+      this.level = this.lv.skill;
+      this.winScore = this.lv.quota;
+      this.clearTime = 0;
+      this.phase = 'fighting';
+      this.spawnBatch();
+      this.hud.levelBanner(this.lvIndex + 1);
+      this.updateHud();
+    }
+
+    // 出一批敌人：每批 lv.batch 个，离定额不够一批就只出差的那几个；按对决的规则挑离玩家远、玩家看不见的点，一批里不挑同一个点
+    spawnBatch() {
+      const n = Math.max(1, Math.min(this.lv.batch, this.winScore - this.score.player));
+      const used = [];
+      for (let i = 0; i < n; i++) used.push(this.spawnBot(levelStats(this.level), this.player.position, used).home);
     }
 
     // ---- 小队对战（#187） ----
@@ -2137,6 +2162,16 @@ Game.Bots = (function () {
           this.timer = Game.Config.duel.respawnDelay;
         }
       }
+      // 关卡（#397）：你打死的才算数，够定额就过关；这一批死光了由 update 出下一批
+      if (this.mode === 'levels' && !hit.byBot && this.phase !== 'over') {
+        this.score.player++;
+        this.updateHud();
+        if (this.score.player >= this.winScore) {
+          this.phase = 'over';
+          this.clearTime = this.clock;
+          if (this.onDuelEnd) this.onDuelEnd('win');
+        }
+      }
       if (this.onChange) this.onChange();
     }
 
@@ -2155,6 +2190,13 @@ Game.Bots = (function () {
         const k = this.player.lastHit && this.player.lastHit.bot;
         if (k && k.team !== this.player.team) this.teamScored(k.team);
         return this.phase !== 'over';
+      }
+      // 关卡（#397）：阵亡重生，这一关已杀的数清零
+      if (this.mode === 'levels') {
+        this.score.bot++;
+        this.score.player = 0;
+        this.updateHud();
+        return true;
       }
       if (this.mode !== 'duel') return false;
       this.score.bot++;
@@ -2180,6 +2222,8 @@ Game.Bots = (function () {
     updateHud() {
       if (this.mode === 'duel' || this.mode === 'squad') {
         this.hud.setScore(this.score.player, this.score.bot, this.winScore, this.mode === 'squad');
+      } else if (this.mode === 'levels') {
+        this.hud.setLevel(this.lvIndex + 1, this.score.player, this.winScore);
       } else {
         this.hud.setWave(this.wave, this.bots.filter((b) => b.alive).length, this.total);
       }
@@ -2244,6 +2288,18 @@ Game.Bots = (function () {
             this.phase = 'fighting';
             this.spawnBot(levelStats(this.level), this.player.position, [], 1, this.memory);
           }
+        }
+        return;
+      }
+
+      // 关卡（#397）：这一批死光了，歇一下出下一批
+      if (this.mode === 'levels') {
+        if (this.phase === 'fighting' && !this.bots.some((b) => b.alive)) {
+          this.phase = 'pause';
+          this.timer = Game.Config.levels.batchPause;
+        } else if (this.phase === 'pause') {
+          this.timer -= dt;
+          if (this.timer <= 0) { this.phase = 'fighting'; this.spawnBatch(); }
         }
         return;
       }

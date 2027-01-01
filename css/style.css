@@ -213,6 +213,11 @@ body[data-screen="home"]:not(.game-ready) #overlay {
 }
 .seg button:hover { color: var(--ink); border-color: var(--line-2); }
 .seg button.on { color: var(--ink); border-color: var(--accent); background: rgba(255, 95, 0, .14); }
+/* 选关卡（#397）：一关一个小方格，打通过的右上角带勾 */
+.seg.level-pick { flex-wrap: wrap; }
+.seg.level-pick button { flex: none; min-width: 34px; padding: 6px 0; position: relative; font-family: var(--font-d); }
+.seg.level-pick button.done::after { content: '✓'; position: absolute; top: -2px; right: 2px; font-size: 9px; color: var(--accent); }
+#level-info { font-size: 12px; color: var(--muted); }
 
 /* 对手等级（#154）：左边六边形雷达图，右边名字和一句描述 */
 .bot-card { display: flex; align-items: center; gap: 10px; }
@@ -826,6 +831,10 @@ b.enemy { color: var(--enemy) !important; }
 #wave-info.waves .en { display: flex; gap: 5px; }
 #wave-info.waves .en i { width: 14px; height: 18px; background: var(--enemy); clip-path: polygon(50% 0, 100% 30%, 100% 100%, 0 100%, 0 30%); transition: background .3s; }
 #wave-info.waves .en i.x { background: rgba(233, 228, 212, .18); }
+/* 关卡（#397）：LEVEL n + 杀了几个 / 定额，定额一人一格，杀一个亮一格 */
+#wave-info.level .of { font-family: var(--font-d); font-size: 20px; color: var(--dim); margin-left: -6px; }
+#wave-info.level .en { gap: 4px; }
+#wave-info.level .en i { width: var(--pip, 14px); background: var(--accent); }
 
 /* ---- 钢印大字：金属渐变、横向两道切口、斜体；上方英文、下方带菱形的横线 ---- */
 .stamp { position: relative; display: inline-block; transform: skewX(-10deg); }

@@ -91,7 +91,7 @@
       <header class="topbar">
         <a class="brand" href="#" data-tab="play">
           <img src="assets/brand/logo-dark.png" alt="" width="63" height="32">
-          <span>DIRECT-STRIKE <small>v1.38</small></span>
+          <span>DIRECT-STRIKE <small>v1.39</small></span>
         </a>
         <nav class="tabs">
           <a href="#" data-tab="play" class="on">作战</a>
@@ -129,6 +129,12 @@
             <div class="opt">
               <span class="eyebrow">天气 / 时段</span>
               <div class="seg" id="weather-pick"></div>
+            </div>
+            <!-- 关卡（#397）：关卡表在 config.js 的 levels.list，打通过的带勾；点到别的地图的关卡要刷新页面 -->
+            <div class="opt" id="opt-level">
+              <span class="eyebrow">关卡</span>
+              <div class="seg level-pick" id="level-pick"></div>
+              <small id="level-info"></small>
             </div>
             <div class="opt" id="opt-duel">
               <span class="eyebrow">获胜条件</span>
@@ -252,6 +258,7 @@
         <div id="result-score"></div>
         <div class="result-stats" id="result-stats"></div>
         <div class="menu-btns row-btns">
+          <button class="primary" id="btn-next" style="display:none">下一关</button>
           <button class="primary" id="btn-again">再来一局</button>
           <button id="btn-home">返回首页</button>
         </div>

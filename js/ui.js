@@ -6,7 +6,7 @@
 //   brief   作战简报：点"进入战斗"后进入全屏并显示，再点一下锁定鼠标开始
 //   null    战斗中：所有界面隐藏，只剩 HUD
 //   pause   暂停：按 Esc 解锁鼠标时出现，可以继续、改设置、重开、回首页
-//   result  结算：对决、小队对战分出胜负，波次阵亡
+//   result  结算：对决、小队对战分出胜负，波次阵亡，关卡过关（能直接进下一关，#397）
 //
 // 本文件只管界面，开局、锁鼠标这些动作通过 on* 回调交给 main.js 做。
 // 浏览器规定全屏和指针锁定必须在点击里同步发起，所以回调里不能 await。
@@ -41,6 +41,7 @@ Game.UI = class UI {
     this.onResume = null;    // 暂停里点"继续"
     this.onRestart = null;   // 重新开始 / 再来一局
     this.onQuit = null;      // 回首页
+    this.onNextLevel = null; // 结算里点"下一关"（#397）
 
     this.buildHome();
     this.buildSettings();
@@ -72,7 +73,7 @@ Game.UI = class UI {
   showBrief(mode) {
     const m = UI.MODES[mode];
     this.$('brief-mode').textContent = `作战简报 · ${m.title}`;
-    this.$('brief-map').textContent = this.world.mapName;
+    this.$('brief-map').textContent = mode === 'levels' ? `第 ${Game.Config.levels.current + 1} 关 · ${this.world.mapName}` : this.world.mapName;
     const k = (a) => Game.Input.bindingName(this.input.bindings[a]);
     this.$('brief-goal').textContent = m.goal(k);
     const keys = [
@@ -92,6 +93,7 @@ Game.UI = class UI {
     this.$('pause-mode').textContent = UI.MODES[mode].title;
     let html = '';
     if (mode === 'duel' || mode === 'squad') html = `比分 <b class="me">${info.score.player}</b> : <b class="enemy">${info.score.bot}</b>　先到 ${Game.Config.duel.winScore} 杀　对手 ${UI.levelName()}`;
+    else if (mode === 'levels') html = `第 <b>${info.level.n}</b> 关　击杀 <b class="me">${info.level.kills}</b> / ${info.level.quota}　阵亡 <b class="enemy">${info.level.deaths}</b> 次`;
     else if (mode === 'waves') html = `第 <b>${info.wave}</b> 波　剩余敌人 <b class="enemy">${info.alive}</b> / ${info.total}`;
     else html = `射击 <b>${info.stats.shots}</b>　命中率 <b>${info.accuracy}</b>`;
     this.$('pause-info').innerHTML = html;
@@ -103,14 +105,20 @@ Game.UI = class UI {
     const s = info.stats;
     this.$('result-mode').textContent = `${UI.MODES[mode].title} · ${this.world.mapName}`;
     const title = this.$('result-title');
-    title.textContent = { win: '胜利', lose: '失败', dead: '阵亡' }[kind];
+    const lv = mode === 'levels' ? info.level : null;   // 关卡（#397）：过关，能直接进下一关
+    title.textContent = lv ? '过关' : { win: '胜利', lose: '失败', dead: '阵亡' }[kind];
     title.className = kind;
-    this.$('result-score').innerHTML = mode === 'duel' || mode === 'squad'
+    this.$('result-score').innerHTML = lv ? `第 <b>${lv.n}</b> 关${lv.next ? '' : '　最后一关'}`
+      : mode === 'duel' || mode === 'squad'
       ? `<b class="me">${info.score.player}</b><i>:</i><b class="enemy">${info.score.bot}</b>`
       : `坚持到第 <b>${info.wave}</b> 波`;
-    const cells = [
-      ['击杀', s.kills], ['爆头', s.heads], ['命中率', info.accuracy], ['射击', s.shots], ['命中', s.hits],
-    ];
+    const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    const cells = lv
+      ? [['击杀', s.kills], ['爆头', s.heads], ['命中率', info.accuracy], ['阵亡', lv.deaths], ['用时', clock(lv.time)]]
+      : [['击杀', s.kills], ['爆头', s.heads], ['命中率', info.accuracy], ['射击', s.shots], ['命中', s.hits]];
+    const next = !!lv && lv.next;
+    this.$('btn-next').style.display = next ? '' : 'none';
+    this.$('btn-again').classList.toggle('primary', !next);
     this.$('result-stats').innerHTML = cells.map(([l, v]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
     this.show('result');
   }
@@ -180,6 +188,21 @@ Game.UI = class UI {
       });
       pick.appendChild(b);
     }
+
+    // 选关卡（#397）：一关一个按钮。别的地图的关卡：存下关卡和地图、刷新页面（和选地图一样）
+    const levelPick = $('level-pick');
+    Game.Config.levels.list.forEach((lv, i) => {
+      const b = document.createElement('button');
+      b.textContent = i + 1;
+      b.dataset.i = i;
+      b.title = Game.Config.maps[lv.map] || lv.map;
+      b.addEventListener('click', () => {
+        Game.Settings.set('level', i);
+        if (lv.map !== Game.Config.map) { Game.Settings.set('map', lv.map); location.reload(); return; }
+        this.renderMode();
+      });
+      levelPick.appendChild(b);
+    });
 
     // 天气 / 时段（#77）：存进设置，main.js 收到变化后换场景
     const weather = $('weather-pick');
@@ -253,13 +276,14 @@ Game.UI = class UI {
   renderMode() {
     const $ = this.$;
     const m = UI.MODES[this.mode];
+    this.renderLevels();
     $('mode-title').textContent = m.title;
     $('mode-desc').textContent = m.desc;
     $('mode-tags').innerHTML = m.tags().map((t) => `<span>${t}</span>`).join('');
     for (const b of document.querySelectorAll('#mode-list .mode')) b.classList.toggle('on', b.dataset.mode === this.mode);
     $('opt-duel').style.display = this.mode === 'duel' || this.mode === 'squad' ? '' : 'none';   // 获胜杀数：对决和小队对战共用
     for (const b of $('duel-len').children) b.classList.toggle('on', Number(b.dataset.n) === Game.Config.duel.winScore);
-    $('opt-bot').style.display = m.npc ? '' : 'none';
+    $('opt-bot').style.display = m.npc && this.mode !== 'levels' ? '' : 'none';   // 关卡的对手等级由关卡定（#397）
     this.renderBot();
 
     const blocked = this.deployBlocked();
@@ -269,6 +293,29 @@ Game.UI = class UI {
     const chip = $('npc-status');
     chip.textContent = this.npcNote;
     chip.style.display = this.npcNote ? '' : 'none';
+  }
+
+  // 关卡模式的首页（#397）：选关卡的一排按钮和这一关的参数；地图、对手等级由关卡定，不单独选
+  renderLevels() {
+    const $ = this.$;
+    const on = this.mode === 'levels';
+    const L = Game.Config.levels, done = Game.Settings.get('levelsDone');
+    $('opt-level').style.display = on ? '' : 'none';
+    $('map-pick').style.display = on ? 'none' : '';   // 关卡定地图。用 display：.seg 的 display: flex 会盖掉 hidden 属性
+    if (!on) return;
+    // 选着的关卡不在现在这张地图上（在别的模式里换过地图）：换成这张地图上第一个没打通的关卡
+    if (L.list[L.current].map !== Game.Config.map) {
+      const here = L.list.map((_, i) => i).filter((i) => L.list[i].map === Game.Config.map);
+      const pick = here.find((i) => !done.includes(i));
+      if (here.length) Game.Settings.set('level', pick === undefined ? here[0] : pick);
+    }
+    for (const b of $('level-pick').children) {
+      const i = Number(b.dataset.i);
+      b.classList.toggle('on', i === L.current);
+      b.classList.toggle('done', done.includes(i));
+    }
+    const lv = L.list[L.current];
+    $('level-info').textContent = `${Game.Config.maps[lv.map] || lv.map} · 击杀 ${lv.quota} 人 · 同时 ${lv.batch} 个敌人 · 对手 ${Game.Config.bots.skill.levels[lv.skill].name}`;
   }
 
   // 对手等级和它的六项能力雷达图（#154）
@@ -399,6 +446,7 @@ Game.UI = class UI {
     });
 
     click('btn-again', () => this.onRestart && this.onRestart());
+    click('btn-next', () => this.onNextLevel && this.onNextLevel());
     click('btn-home', () => this.onQuit && this.onQuit());
   }
 
@@ -465,6 +513,13 @@ Game.UI.squadSize = () => (window.game && window.game.bots ? window.game.bots.sq
 
 // 模式介绍。只是界面文字，规则本身在 bots.js / main.js
 Game.UI.MODES = {
+  // 关卡（#397）：规则在 config.levels 和 bots.js 的 Manager
+  levels: {
+    title: '关卡', en: 'LEVELS', sub: '杀够定额过关，一关比一关难', npc: true,
+    desc: '一个人打一关一关的敌人。敌人一批一批出现，累计击杀到定额就过关；阵亡后几秒重生，但这一关已经杀的数清零。出生只有手枪，在出生点买主武器。',
+    tags: () => { const lv = Game.Config.levels.list[Game.Config.levels.current]; return [`第 ${Game.Config.levels.current + 1} 关`, `击杀 ${lv.quota} 人`, `对手 · ${Game.Config.bots.skill.levels[lv.skill].name}`, '阵亡清零']; },
+    goal: (k) => `击杀 ${Game.Config.levels.list[Game.Config.levels.current].quota} 个敌人过关。阵亡会重生，但已经杀的数清零。出生只有手枪，在出生点按 ${k('quickBuy')} 一键买齐主武器和子弹。`,
+  },
   duel: {
     title: '1v1 对决', en: 'DUEL', sub: '和一名 NPC 对手互相猎杀', npc: true,
     desc: '在集装箱堆场里和一名 NPC 对手正面交锋。出生只有手枪，在出生点买主武器；阵亡后几秒重生，先拿到指定击杀数的一方获胜。',
