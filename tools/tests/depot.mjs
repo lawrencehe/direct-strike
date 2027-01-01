@@ -7,6 +7,7 @@ mkdirSync(dir, { recursive: true });
 const kit = checker(), { check } = kit;
 const g = await openGame({ width: 960, height: 540, cold: true });
 const p = g.page;
+await p.click('#mode-list [data-mode="duel"]');   // 默认的关卡模式里地图由关卡定、不显示选地图（#397），先切到对决
 await Promise.all([p.waitForNavigation({ waitUntil: 'commit' }), p.click('#map-pick button[data-key="depot"]')]);
 await p.waitForFunction(() => window.Game?.Main?.ready || window.gameError);
 check(await p.evaluate(() => Game.Config.map === 'depot' && document.querySelector('#map-name').textContent.includes('仓储站')), '首页选择仓储站');
