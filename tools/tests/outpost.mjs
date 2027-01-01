@@ -611,6 +611,7 @@ await g.close();
 // 9. 首页选地图：停在首页，点"哨所"→ 刷新 → 换成哨所；再点回货场
 const h = await openGame({ width: 1280, height: 720, cold: true });
 const q = h.page;
+await q.click('#mode-list [data-mode="duel"]');   // 默认的关卡模式里地图由关卡定、不显示选地图（#397），先切到对决（存进设置，刷新后还是对决）
 const before = await q.evaluate(() => ({ map: Game.Config.map, name: document.getElementById('map-name').textContent,
   btns: [...document.querySelectorAll('#map-pick button')].map((b) => [b.dataset.key, b.textContent, b.classList.contains('on')]) }));
 check(before.map === 'yard' && before.btns.length === Object.keys(await q.evaluate(() => Game.Config.maps)).length && before.btns.find((b) => b[2])[0] === 'yard',

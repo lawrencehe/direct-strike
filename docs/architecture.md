@@ -74,7 +74,11 @@ bots.Manager（NPC 和对决 / 小队对战 / 波次规则）  ← 每个 NPC = 
 - `shootables` 是开枪射线能打到的网格数组，`main.js` 按模式和 NPC 生死原地更新（`refreshShootables`）。
   **坑**：模型道具（集装箱、沙袋墙、油桶、弹药箱、轮胎、卡车、平台）进 `shootables` 的不是模型本身，是看不见的代理方块 / 圆柱（`world.js` 的 `proxyMat`），
   比模型规整，表面和模型差着几厘米到几十厘米。要在"打中的地方"画东西，先顺着 `userData.visual`（建地图时指向这个物体的模型）对模型补一次射线，见下面的"打中墙和道具"（#259）。
-- 四种模式（range / duel / squad / waves）由 `main.js` 的 `startMode` 切换。游戏创建后回首页，背后是 `range`（没有 NPC），镜头停在 `config.ui.menuCamera`。
+- **关卡**（`levels`，#397，参数在 `config.levels`）：`Manager.startLevel()` 按 `levels.list[levels.current]` 定下定额（`winScore`）、每批几人、对手等级（这一局不变），`spawnBatch()` 用对决的挑点规则（离玩家远、玩家看不见）出一批，离定额不够一批只出差的那几个。
+  `score.player` 是这条命杀了几个（只算玩家打死的，NPC 自己的雷炸死的不算），`score.bot` 是阵亡几次。一批死光后 `phase` 变 `pause`，`batchPause` 秒后出下一批；玩家阵亡 `onPlayerKilled` 返回 true（重生）、`score.player` 清零；
+  够定额时 `phase = 'over'`、记 `clearTime`，走对决的 `onDuelEnd('win')`（慢动作 → 徽章 → 结算），`main.js` 在这里把关卡记进 `levelsDone`。**坑**：关卡里 `score.bot`（阵亡次数）可以比 `score.player` 大，"分出胜负后解锁鼠标"不能再按两个数比大小判输赢（`onLockChange`）。
+  经济、出生保护和对决一样。测试 `tools/tests/levels.mjs`。
+- 五种模式（range / duel / squad / waves / levels）由 `main.js` 的 `startMode` 切换。游戏创建后回首页，背后是 `range`（没有 NPC），镜头停在 `config.ui.menuCamera`。
 - 界面流程（首页 → 简报 → 战斗 → 暂停 / 结算）见 `ui.md`。
 
 ## 游戏循环

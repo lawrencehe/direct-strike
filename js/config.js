@@ -646,6 +646,27 @@ Game.Config = {
     respawnDelay: 3,       // 被击杀后几秒重生
   },
 
+  // 关卡（#397）：单人打 NPC 的定额关卡。敌人一批一批出（出在离你远的地方），累计击杀到定额过关；
+  // 你阵亡后重生，这一关已杀的数清零（场上的敌人不动）。经济、买枪和对决一样。逻辑在 bots.js 的 Manager（startLevel / spawnBatch）
+  levels: {
+    current: 0,            // 现在选的是第几关（从 0 数；玩家在首页选过的存在浏览器里，settings.js 写回这里）
+    respawnDelay: 3,       // 阵亡后几秒重生
+    batchPause: 2.5,       // 清完一批，隔几秒出下一批
+    // 关卡表，一行一关，按顺序排：map 哪张地图（config.maps 里的）、quota 击杀定额、batch 同时在场几个敌人、skill 对手等级（bots.skill.levels 里的）
+    // 换地图要刷新页面（场景一个页面只建一次，#324），所以同一张地图的关卡排在一起
+    list: [
+      { map: 'yard',    quota: 5,  batch: 1, skill: 'rookie' },
+      { map: 'yard',    quota: 8,  batch: 2, skill: 'rookie' },
+      { map: 'yard',    quota: 10, batch: 2, skill: 'average' },
+      { map: 'depot',   quota: 8,  batch: 2, skill: 'average' },
+      { map: 'depot',   quota: 10, batch: 3, skill: 'average' },
+      { map: 'depot',   quota: 12, batch: 3, skill: 'tough' },
+      { map: 'outpost', quota: 10, batch: 3, skill: 'average' },
+      { map: 'outpost', quota: 12, batch: 3, skill: 'tough' },
+      { map: 'outpost', quota: 15, batch: 4, skill: 'tough' },
+    ],
+  },
+
   // 小队对战（#187）：玩家 + NPC 队友 对 一队 NPC，按队伍杀数算赢（队友的击杀算本队），死了重生，不分回合。
   // 获胜杀数和对决共用（duel.winScore，首页选），对手等级敌我 NPC 都用首页选的那个。逻辑在 bots.js 的 Manager
   squad: {

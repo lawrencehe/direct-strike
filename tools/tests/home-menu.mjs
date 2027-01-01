@@ -21,7 +21,7 @@ const state = () => p.evaluate(() => ({
 // 首页不显示的模式（hidden，波次 #239）不在列表里，也存不进设置，不查
 const modes = await p.evaluate(() => Object.entries(Game.UI.MODES).filter(([, m]) => !m.hidden).map(([key, m]) => ({ key, title: m.title, npc: m.npc })));
 const good = (s, m) => !s.error && !s.created && s.home && s.on.join() === m.key && s.title === m.title
-  && s.duelOpt === ['duel', 'squad'].includes(m.key) && s.botOpt === m.npc && s.tags.length > 0;
+  && s.duelOpt === ['duel', 'squad'].includes(m.key) && s.botOpt === (m.npc && m.key !== 'levels') && s.tags.length > 0;   // 关卡的对手等级由关卡表定，不单独选（#397）
 
 for (const m of modes) {
   await p.click(`#mode-list [data-mode="${m.key}"]`);
